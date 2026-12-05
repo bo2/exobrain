@@ -1486,6 +1486,50 @@ test_worktree_links_claude_local_settings() {
     assert_eq '{"permissions":{}}' "$(cat "$wt/.claude/settings.local.json")"
 }
 
+# A connected fake main checkout (claude) plus a real sibling worktree.
+make_claude_worktree() {
+    local r; r="$(setup_fake_exobrain)"
+    declare_skill "$r" global core always force
+    write_config "$r" "" claude
+    wire_sandbox "$r" claude >/dev/null 2>&1 || return 1
+    git -C "$r" config core.hooksPath /dev/null
+    git -C "$r" add -A
+    git -C "$r" -c user.email=t@t -c user.name=t commit -qm fixture || return 1
+    (cd "$r" && bash scripts/create-worktree.sh feature 2>/dev/null)
+}
+
+# Claude loads always-tier skills from .claude/skills: a worktree without one runs
+# with none of them.
+test_claude_worktree_skills() {
+    local wt; wt="$(make_claude_worktree)" || return 1
+    assert_file "$wt/.claude/skills/core/SKILL.md" "skill discoverable in worktree" || return 1
+    [[ -d "$wt/.claude/skills" && ! -L "$wt/.claude/skills" ]] || { echo 'skills parent must be a real directory'; return 1; }
+    assert_eq "$(cd "$wt/skills/core" && pwd -P)" "$(readlink "$wt/.claude/skills/core")" "link uses branch-local source"
+}
+
+# The connector's Codex marker is a file; an A/B sandbox makes it a directory. A
+# worktree carries it in the same form, so a relink there reaches Codex.
+test_worktree_carries_codex_marker_in_either_form() {
+    local wt; wt="$(make_codex_worktree)" || return 1
+    [[ -f "$wt/.codex" && ! -L "$wt/.codex" ]] || { echo "the file marker is missing, or not a file"; return 1; }
+    rm "$wt/.codex" "$TEST_DIR/exobrain/.codex"; mkdir "$TEST_DIR/exobrain/.codex"
+    bash "$wt/scripts/link-worktree-context.sh" "$TEST_DIR/exobrain" "$wt" >/dev/null 2>&1 || return 1
+    [[ -d "$wt/.codex" && ! -L "$wt/.codex" ]] || { echo "the directory marker is missing, or not a directory"; return 1; }
+}
+
+# On a branch whose .gitignore lacks a rule, a link there would sit untracked, one
+# `git add -A` from a commit: the linker names it and leaves it out.
+test_worktree_linker_skips_what_the_branch_does_not_ignore() {
+    local wt out; wt="$(make_codex_worktree)" || return 1
+    rm "$wt/AGENTS.override.md" "$wt/.codex"
+    grep -vx 'AGENTS.override.md' "$wt/.gitignore" > "$wt/.gitignore.new"; mv "$wt/.gitignore.new" "$wt/.gitignore"
+    out="$(bash "$wt/scripts/link-worktree-context.sh" "$TEST_DIR/exobrain" "$wt" 2>&1)" || { echo "$out"; return 1; }
+    assert_no_file "$wt/AGENTS.override.md" "not linked where the branch does not ignore it" || return 1
+    assert_contains "$out" "skipped AGENTS.override.md" "the skip is named" || return 1
+    assert_file "$wt/.codex" "an ignored path is still written" || return 1
+    assert_eq " M .gitignore" "$(git -C "$wt" status --short --untracked-files=all)" "nothing linked is untracked"
+}
+
 test_codex_health_missing_surfaces() {
     local r out; r="$(setup_fake_exobrain)"
     write_config "$r" "" codex; touch "$r/.codex"
@@ -1663,6 +1707,9 @@ run_test "codex worktree discovers local skills" test_codex_worktree_skills
 run_test "codex worktree rewire preserves main" test_codex_worktree_rewire_preserves_main
 run_test "codex worktree keeps owned files"     test_codex_worktree_linker_preserves_owned_files
 run_test "worktree links claude local settings" test_worktree_links_claude_local_settings
+run_test "claude worktree discovers local skills" test_claude_worktree_skills
+run_test "worktree carries codex marker, either form" test_worktree_carries_codex_marker_in_either_form
+run_test "worktree linker skips unignored paths" test_worktree_linker_skips_what_the_branch_does_not_ignore
 run_test "codex health catches missing surfaces" test_codex_health_missing_surfaces
 run_test "codex health checks active worktree"  test_codex_health_checks_worktree
 run_test "codex health ignores personal home"  test_codex_health_ignores_personal_home
