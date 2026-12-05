@@ -1026,7 +1026,7 @@ test_local_mount_declared_in_local() {
     mounts "$h" enable diary >/dev/null || return 1
     assert_file "$h/src/diary/knowledge/projects/README.md" "enabled and cloned" || return 1
     wire "$h" claude >/dev/null 2>&1 || return 1
-    assert_contains "$(index "$h")" "| diary/projects | $h/src/diary/knowledge/projects/README.md | Diary projects. |" "indexed" || return 1
+    assert_contains "$(index "$h")" $'`src/diary/knowledge/<name>/README.md`\n- projects: Diary projects.' "indexed" || return 1
     assert_contains "$(health "$h" 2>&1)" "diary: the charter's never.policy, never-policy.md, is not in the checkout" "the healthcheck reads it" || return 1
     out="$(mounts "$h" status diary)" && { echo "should report drift: $out"; return 1; }
     assert_contains "$out" "drift: the never policy never-policy.md is not in the checkout" || return 1
