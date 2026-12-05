@@ -22,6 +22,8 @@
 #   - Relative markdown links escaping the repository in changed files — they
 #     break in every other clone, and from a mounted checkout they reach into the
 #     instance that mounts it. Diff-scoped like the path check below.
+#   - A Markdown link from a file outside workspaces/ into a dated workspace, in
+#     the lines a branch adds (TIMELINE.md and feed cards exempt).
 #   - A changed AGENTS.md or agent sidecar past its word budget (scopes.json's
 #     `budgets`, else the defaults in the check).
 #   - In the lines a branch adds to markdown: a `§` reference after a file's name
@@ -604,6 +606,13 @@ fi
 # another instance (its src/<name>/) it reaches into that instance, which a mount
 # never references (knowledge/exobrain/mounts.md). Diff-scoped like the path
 # check above; _raw/ exempt.
+#
+# Links into a workspace — a workspace is point-in-time, so a surface that must
+# stay current (a knowledge domain, a skill, a spec, a tool doc) cites one in prose
+# as provenance, never by link (AGENTS.md § Two kinds of content). A link from a
+# file outside workspaces/ into a dated workspace (workspaces/YYYY/…) is refused in
+# the lines a branch adds; a link to workspaces/README.md, the guide, passes. A
+# record cites a workspace by design, so TIMELINE.md and a feed card are exempt.
 # ---------------------------------------------------------------------------
 
 # link_escapes <repo-relative-file> <relative-target> — true when the target,
@@ -623,6 +632,24 @@ link_escapes() {
     return 1
 }
 
+# link_into_workspace <repo-relative-file> <relative-target> — true when a file
+# outside workspaces/ links into a dated workspace, the target resolved from the
+# file's directory.
+link_into_workspace() {
+    case "$1" in workspaces/*|tmp/*) return 1 ;; esac
+    local dir resolved="" seg
+    dir="$(dirname "$1")"; [[ "$dir" == "." ]] && dir=""
+    local IFS=/
+    for seg in $dir $2; do
+        case "$seg" in
+            ""|.) ;;
+            ..)   if [[ "$resolved" == */* ]]; then resolved="${resolved%/*}"; else resolved=""; fi ;;
+            *)    resolved="${resolved:+$resolved/}$seg" ;;
+        esac
+    done
+    [[ "$resolved" =~ ^workspaces/[0-9]{4}/ ]]
+}
+
 if [[ -n "$default_ref" ]]; then
     while IFS= read -r f; do
         [[ "$f" == *.md ]] || continue
@@ -636,6 +663,17 @@ if [[ -n "$default_ref" ]]; then
                 record "relative link escapes the repository — link inside it, or name the other repository (knowledge/exobrain/mounts.md): $f:${hit%%:*}"
             fi
         done < <(grep -noE '\]\([^)[:space:]]+' "$REPO_DIR/$f" 2>/dev/null)
+        case "$f" in TIMELINE.md|*/TIMELINE.md|seed/feed/*) continue ;; esac
+        while IFS= read -r hit; do
+            [[ -n "$hit" ]] || continue
+            while IFS= read -r target; do
+                target="${target#](}"; target="${target%%#*}"
+                case "$target" in ""|*://*|mailto:*|/*|"~"*) continue ;; esac
+                if link_into_workspace "$f" "$target"; then
+                    record "link into a workspace from a surface that must stay current — promote what is durable, and cite the workspace in prose as provenance (AGENTS.md § Two kinds of content): $f:${hit%%:*}"
+                fi
+            done < <(grep -oE '\]\([^)[:space:]]+' <<< "${hit#*:}")
+        done < <(added_lines "$f")
     done < <(changed_files)
 fi
 

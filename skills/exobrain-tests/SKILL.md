@@ -106,7 +106,9 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   caught in each form `section-refs.py` reads, while a prefix, a numbered heading, an
   unresolvable path, and a grandfathered, workspace, test or feed line pass; a knob's
   numeric default beside its name is caught and a `NAME=value` usage passes; a merge
-  subject in a new timeline row is caught.
+  subject in a new timeline row is caught; a link into a dated workspace from a domain,
+  skill or spec is caught, while the workspaces guide, a timeline, a feed card, a link
+  between workspaces and a link already on the default branch pass.
 - **`test-spec-budget.sh`** — the auto-load word budgets: a changed root or scope spec
   past its budget is refused naming the budget and what set it (the default, a
   scope key, or a per-file entry winning over it), an unchanged offender and a README

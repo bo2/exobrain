@@ -2,8 +2,9 @@
 # test-cross-refs.sh — the added-line checks in validate-exobrain.sh that keep a
 # markdown file's references current: a `§ Heading` after a file's name that names
 # no heading or bold label of that file (scripts/section-refs.py), a knob's numeric
-# default beside its EXOBRAIN_* / PERSIST_* name, and a TIMELINE.md row carrying a
-# merge commit's subject. A line already on the default branch is grandfathered.
+# default beside its EXOBRAIN_* / PERSIST_* name, a TIMELINE.md row carrying a merge
+# commit's subject, and a link from a surface that must stay current into a dated
+# workspace. A line already on the default branch is grandfathered.
 #
 #   skills/exobrain-tests/unit/test-cross-refs.sh            # run all
 #   skills/exobrain-tests/unit/test-cross-refs.sh <pattern>  # filter by name
@@ -131,11 +132,46 @@ test_merge_subject_in_a_timeline_row_is_refused() {
     assert_not_contains "$out" "TIMELINE.md:5" "the row already on the base is grandfathered"
 }
 
+test_link_into_a_workspace_is_refused() {
+    make_repo || return 1
+    printf '# Health\n\nFindings: [audit](../../workspaces/2026/09/01-audit/README.md).\n' >> knowledge/health/README.md
+    printf 'See [it](../../../workspaces/2026/09/01-audit/README.md#x).\n' > knowledge/health/sub/notes.md
+    printf -- '---\nname: triage\n---\n# Triage\n\n## Add a case\n\n[audit](../../workspaces/2026/09/01-audit/README.md)\n' > skills/triage/SKILL.md
+    printf '# Exobrain\n\n[audit](workspaces/2026/09/01-audit/README.md)\n' >> AGENTS.md
+    commit_all
+    local out; out="$(check)" && { echo "should fail: $out"; return 1; }
+    assert_contains "$out" "link into a workspace from a surface that must stay current" || return 1
+    assert_contains "$out" "knowledge/health/README.md:" "a domain" || return 1
+    assert_contains "$out" "knowledge/health/sub/notes.md:1" "a nested file resolves .. correctly" || return 1
+    assert_contains "$out" "skills/triage/SKILL.md:8" "a skill" || return 1
+    assert_contains "$out" ": AGENTS.md:" "a root-level file resolves without a directory"
+}
+
+test_workspace_guide_links_records_and_old_links_pass() {
+    make_repo || return 1
+    printf 'Old: [audit](../../workspaces/2026/09/01-audit/README.md).\n' > knowledge/health/notes.md
+    commit_all
+    git update-ref refs/remotes/origin/main HEAD
+    {
+        printf 'Old: [audit](../../workspaces/2026/09/01-audit/README.md).\n'
+        printf 'How to: [workspaces](../../workspaces/README.md). Provenance: workspaces/2026/09/01-audit.\n'
+    } > knowledge/health/notes.md
+    printf '| 2026-09-01 | t | [audit](../../workspaces/2026/09/01-audit/README.md) |\n' >> knowledge/tracked/TIMELINE.md
+    mkdir -p workspaces/2026/10/01-next
+    printf '# Next\n\nContinues [the audit](../../09/01-audit/README.md).\n' > workspaces/2026/10/01-next/README.md
+    printf -- '---\nid: 0002\n---\nFrom [the audit](../../workspaces/2026/09/01-audit/README.md).\n' > seed/feed/0002-card.md
+    commit_all
+    local out; out="$(check)" || { echo "$out"; return 1; }
+    assert_not_contains "$out" "link into a workspace"
+}
+
 run_test "a dead section reference is refused"              test_dead_section_reference_is_refused
 run_test "references that resolve pass"                      test_references_that_resolve_pass
 run_test "grandfathered, workspace, test and feed lines pass" test_section_references_are_grandfathered_and_scoped
 run_test "a knob's default beside its name is refused"       test_knob_default_beside_its_name_is_refused
 run_test "a merge subject in a timeline row is refused"      test_merge_subject_in_a_timeline_row_is_refused
+run_test "a link into a workspace is refused"                test_link_into_a_workspace_is_refused
+run_test "guide links, records and old links pass"           test_workspace_guide_links_records_and_old_links_pass
 
 echo ""
 printf "Ran %d  ${GREEN}passed %d${RESET}  ${RED}failed %d${RESET}\n" "$TESTS_RUN" "$TESTS_PASSED" "$TESTS_FAILED"
