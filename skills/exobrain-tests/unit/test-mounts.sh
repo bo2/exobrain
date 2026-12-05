@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: scripts/mounts.sh, the mounted knowledge index, the mount checks in the healthcheck and validator, and the isolation gate (scripts/mount-isolation.py) through persist
 # test-mounts.sh — mounts: scripts/mounts.sh, the mounted sections of the
 # knowledge index connect-agent.sh composes, the mount checks in
 # exobrain-healthcheck.sh, and the mounts.json and escaping-link gates in

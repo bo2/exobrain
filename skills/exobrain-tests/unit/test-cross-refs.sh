@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: the added-line reference checks in validate-exobrain.sh and scripts/section-refs.py (a § naming no heading of its file, a knob default beside its name, a merge subject in a timeline row, a link into a dated workspace)
 # test-cross-refs.sh — the added-line checks in validate-exobrain.sh that keep a
 # markdown file's references current: a `§ Heading` after a file's name that names
 # no heading or bold label of that file (scripts/section-refs.py), a knob's numeric

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: scripts/strip-agent-attribution.sh (the commit-msg hook) and the agent-attribution check in validate-exobrain.sh
 # test-agent-attribution.sh — agent-neutral commit history (CLAUDE.md § Git history
 # hygiene): scripts/strip-agent-attribution.sh, which the commit-msg hook runs on
 # every commit, and the validator check that catches a commit that bypassed it.

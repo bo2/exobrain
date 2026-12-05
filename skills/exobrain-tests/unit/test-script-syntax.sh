@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: the syntax gates in validate-exobrain.sh (bash -n and python compile over changed scripts)
 # test-script-syntax.sh — the script-syntax checks in validate-exobrain.sh: a
 # changed shell script that does not parse under `bash -n`, or Python that does
 # not compile, blocks the push. Scripts are recognised by shebang as well as

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: the scratch report in exobrain-healthcheck.sh (tmp/ entries and _cache/ dirs untouched past the window)
 # test-scratch-retention.sh — the scratch report in exobrain-healthcheck.sh: a tmp/
 # entry or a _cache/ directory with no file touched in the window is named with its
 # age and size, one touched inside the window is not, the listing is capped, the

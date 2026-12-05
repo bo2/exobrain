@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: scripts/openclaw-cron-sync.py (crons.json validation + gateway reconciliation)
 # test-openclaw-cron-sync.sh — tests for scripts/openclaw-cron-sync.py: registry
 # validation (--check), the reconciliation plan (--dry-run), and the add / edit /
 # rm calls of a real sync — against a fake `openclaw` binary that records every

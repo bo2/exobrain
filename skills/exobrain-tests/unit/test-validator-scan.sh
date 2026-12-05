@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: find_repo pruning in validate-exobrain.sh (gitignored bulk directories are never walked)
 # test-validator-scan.sh — find_repo's pruning in validate-exobrain.sh: bulk
 # directories .gitignore excludes are never walked. Every whole-tree check calls
 # find_repo, so one unpruned cache multiplies across all of them; a checkout whose

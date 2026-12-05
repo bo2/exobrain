@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: scripts/models.sh (the production and fast model models.json declares per agent) and the models.json shape check in validate-exobrain.sh
 # test-models.sh — models.json and what reads it: scripts/models.sh (the declared
 # production and fast models, nothing for an undeclared agent) and the models.json
 # shape check in validate-exobrain.sh.

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: scripts/envfile.py (the atomic, locked .env reader/writer tool clients share)
 # test-envfile.sh — scripts/envfile.py, the one reader/writer of .env the credential
 # scripts share: a save replaces the file atomically (a failure leaves the old file
 # whole and no temporary behind), under a lock (concurrent savers lose nothing),

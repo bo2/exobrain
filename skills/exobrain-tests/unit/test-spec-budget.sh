@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: the auto-load word budgets: a changed spec past its budget in validate-exobrain.sh, the scopes.json budgets shape, and the context total in exobrain-healthcheck.sh
 # test-spec-budget.sh — the auto-load word budgets: validate-exobrain.sh refuses a
 # changed AGENTS.md or agent sidecar past its budget (scopes.json's budgets block —
 # spec_words_for.<path>, else spec_words_root / spec_words — else the defaults) and

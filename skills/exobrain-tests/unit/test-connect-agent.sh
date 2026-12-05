@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: scripts/connect-agent.sh + scripts/skills-registry.sh
 # test-connect-agent.sh — tests for the connector + skills registry under the
 # scope-tree / opt-in model. Exercises the framework scripts in <repo>/scripts/ of
 # whichever instance this suite is installed in.

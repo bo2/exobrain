@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: the compat-shim gates in validate-exobrain.sh + exobrain-healthcheck.sh
 # test-compat-ledger.sh — tests for the compatibility-shim ledger
 # (knowledge/exobrain/compat.md): the marker↔row consistency checks in
 # validate-exobrain.sh and the past-the-date advisory in exobrain-healthcheck.sh.
