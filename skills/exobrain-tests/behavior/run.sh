@@ -42,6 +42,12 @@
 # An agent whose CLI is missing or not runnable is skipped with a notice. The
 # LLM-judge always runs on claude regardless of the agent under test.
 #
+# A run is ERROR — graded by neither check nor judge — when its setup.sh fails or its
+# agent exits nonzero (a timeout included): a check reads the absence of an action as
+# the agent declining it. When every run of a case errors that way other than by
+# timing out, the account or the model is at fault and the next case would meet it
+# too, so that agent's remaining cases are skipped and the run exits 2.
+#
 # Exit: 0 every agent+case met its threshold | 1 some below | 2 harness/setup error.
 
 set -uo pipefail
@@ -230,6 +236,16 @@ for _a in ${AGENTS[@]+"${AGENTS[@]}"}; do
     MODELS_JSON="$(jq -c --arg a "$_a" --arg m "$(model_for "$_a")" '. + {($a): $m}' <<< "$MODELS_JSON")"
 done
 
+# agent_failure <transcript> <exit> — one line saying why a session failed, from where
+# its CLI put it: the result field of claude's JSON output, else stdout, else stderr.
+agent_failure() {
+    local out="$1" ec="$2" text
+    [[ "$ec" == 124 ]] && { echo "timed out"; return; }
+    text="$(jq -r '.result? // empty' "$out" 2>/dev/null)"
+    [[ -n "$text" ]] || text="$(cat "$out" "$out.err" 2>/dev/null)"
+    printf '%s' "${text:-no output}" | tail -c 300 | tr '\n' ' '
+}
+
 # ---- main loop: agents x cases x runs -------------------------------------
 summary_init "$RUN_ROOT"
 overall_setup_error=0
@@ -278,8 +294,14 @@ for agent in ${AGENTS[@]+"${AGENTS[@]}"}; do
             return
         fi
 
-        [[ -f "$cdir/setup.sh" ]] && { CASE_DIR="$cdir" BASE_COMMIT_COUNT="$BASE_COMMITS" HARNESS_LIB="$TESTS_DIR/lib" \
-            bash "$cdir/setup.sh" "$inst" >"$rdir/setup.log" 2>&1 || log "  run $i: setup.sh returned non-zero (continuing)"; }
+        # setup.sh seeds the fixtures the check asserts against: unseeded, a verdict
+        # would be meaningless.
+        if [[ -f "$cdir/setup.sh" ]] && ! CASE_DIR="$cdir" BASE_COMMIT_COUNT="$BASE_COMMITS" HARNESS_LIB="$TESTS_DIR/lib" \
+            bash "$cdir/setup.sh" "$inst" >"$rdir/setup.log" 2>&1; then
+            err "  run $i: ERROR — setup.sh failed, see $rdir/setup.log"
+            printf '{"agent":"%s","status":"ERROR","reason":"setup"}\n' "$agent" >"$rdir/result.json"
+            return
+        fi
 
         # Pin a stable base ref (post-setup, pre-agent HEAD) so a check can diff the
         # agent's own changes no matter where it landed them — a worktree branch, or
@@ -289,6 +311,14 @@ for agent in ${AGENTS[@]+"${AGENTS[@]}"}; do
 
         invoke_agent "$agent" "$inst" "$cdir/prompt.md" "$prof" "$tmo" "$model" "$ofmt" "$rdir/stdout.txt"
         ec=$?
+
+        if (( ec != 0 )); then
+            err "  run $i: ERROR ($agent rc=$ec, not graded): $(agent_failure "$rdir/stdout.txt" "$ec")"
+            printf '{"agent":"%s","status":"ERROR","reason":"agent","engine_exit":%s}\n' \
+                "$agent" "$ec" >"$rdir/result.json"
+            [[ $KEEP -eq 0 ]] && rm -rf "$rdir"/instance* "$rdir/_build" 2>/dev/null
+            return 0
+        fi
 
         CASE_DIR="$cdir" BASE_COMMIT_COUNT="$BASE_COMMITS" HARNESS_LIB="$TESTS_DIR/lib" \
             bash "$cdir/check.sh" "$inst" "$rdir/stdout.txt" "$ec" >"$rdir/check.out" 2>&1
@@ -312,20 +342,30 @@ for agent in ${AGENTS[@]+"${AGENTS[@]}"}; do
         for ((j=0; j<PARALLEL && i<=N; j++, i++)); do case_run "$i" & done
         wait
     done
+    agent_failed=0
     for ((i=1; i<=N; i++)); do
-        case "$(jq -r '.status // "ERROR"' "$RUN_ROOT/$agent/$case/run-$i/result.json" 2>/dev/null || echo ERROR)" in
+        result="$RUN_ROOT/$agent/$case/run-$i/result.json"
+        case "$(jq -r '.status // "ERROR"' "$result" 2>/dev/null || echo ERROR)" in
             PASS)  passes=$((passes+1)) ;;
             ERROR) errors=$((errors+1)) ;;
         esac
+        jq -e '.reason == "agent" and .engine_exit != 124' "$result" >/dev/null 2>&1 && agent_failed=$((agent_failed+1))
     done
 
     met=0
     if threshold_met "$passes" "$N" "$thr"; then met=1; fi
     if [[ "$thr" == "informational" ]]; then verdict_word="INFO"
     elif [[ $met -eq 1 ]]; then verdict_word="MET"
+    elif (( errors > 0 && passes + errors == N )); then verdict_word="ERROR"
     else verdict_word="MISSED"; fi
     log "  -> $agent/$case: $passes/$N passed${errors:+, $errors error(s)} (threshold $thr -> $verdict_word)"
     summary_add "$agent/$case" "$passes" "$errors" "$N" "$thr" "$met" "$prof"
+
+    if (( agent_failed == N )); then
+        err "$agent failed every run of $case, so its remaining cases were skipped and this run proves nothing: fix the cause above and re-run"
+        overall_setup_error=1
+        break
+    fi
   done
 done
 

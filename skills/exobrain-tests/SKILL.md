@@ -174,8 +174,10 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   `permission_mode` (each reaching its own case only, the mode refused outside a
   security profile, codex pinned to a non-login shell under a security profile), and
   the model a case runs on (the declared production model, a case's own, or
-  `EXOBRAIN_TEST_MODEL`) with the record naming it, and `--parallel` (every run of a
-  case tallied from its own result).
+  `EXOBRAIN_TEST_MODEL`) with the record naming it, `--parallel` (every run of a case
+  tallied from its own result), and ERROR (a failed `setup.sh` or a nonzero agent exit
+  never reaches the check; a case with no graded failure reports ERROR, not FAIL; every
+  run failing other than by timeout skips the agent's remaining cases and exits 2).
 - **`test-models.sh`** — `models.sh`: the production and fast model `models.json`
   declares per agent, fast falling back to production, nothing printed for an
   undeclared agent or a missing file; and the validator's `models.json` shape check
@@ -187,7 +189,9 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   not six fields — naming the row and its count — before building a sandbox, while
   the shipped task template passes its own rule; each run builds in a sandbox root of
   its own, removed at exit, defaults to the production model `models.json` declares, and
-  runs the whole matrix as one queue with a row per run in each cell's CSV.
+  runs the whole matrix as one queue with a row per run in each cell's CSV; a session
+  that exits nonzero is retried and, failing every attempt, grades `FAILED`, aborts the
+  run with no summary, and keeps its output — while a run out of turns is graded.
 
 ### Add a unit harness
 
@@ -235,7 +239,12 @@ met threshold, `1` some below, `2` harness/setup error.
 2. **Run each case** (`run.sh`): for each agent, copy the template, run optional
    `setup.sh` (which **self-seeds the case's fixtures** — scopes, knowledge domains), invoke the
    agent (`lib/invoke.sh`) with the case's permission profile, capture the transcript,
-   run `check.sh`, tally PASS/FAIL/ERROR, aggregate against `pass_threshold`.
+   run `check.sh`, tally PASS/FAIL/ERROR, aggregate against `pass_threshold`. A run whose
+   `setup.sh` fails or whose agent exits nonzero (a timeout included) is an ERROR, graded
+   by neither check nor judge; when every run of a case fails that way other than by
+   timing out, that agent's remaining cases are skipped and the run exits `2`. A case
+   below threshold with no run graded a failure reports `ERROR`: fix the cause (a spend
+   limit, a login, the model, the timeout) and re-run, leaving the spec alone.
 
 Artifacts land under `tmp/test-runs/<ts>/` (gitignored). The **LLM-judge always runs
 on `claude`** regardless of the agent under test, so verdicts are consistent.
@@ -296,7 +305,8 @@ permission_profile, pass_threshold` — `"all"` / a fraction / `"informational"`
 `timeout_seconds`, optional `model`, `output_format`, `tags`), `prompt.md` (the task,
 agent-neutral), optional `setup.sh` (**seeds the case's own fixtures** so the case is
 portable to any instance; `$1` = instance dir), `check.sh` (`$1` instance, `$2`
-transcript, `$3` engine exit; exit `0`/`1`/`2`; source `"$HARNESS_LIB/check-helpers.sh"`
+transcript, `$3` engine exit — always `0`, since a failed session never reaches the
+check; exit `0`/`1`/`2`; source `"$HARNESS_LIB/check-helpers.sh"`
 for assertions), and optional `rubric.md` (PASS CRITERIA for the LLM judge via
 `judge_case`). Keep fixtures self-seeded — never assume seed-specific structure.
 

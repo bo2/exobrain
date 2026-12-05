@@ -56,9 +56,14 @@ model are added. Measure, don't guess. The general doctrine this skill implement
   one: pass the fast model (`scripts/models.sh fast <agent>`) while iterating treatment
   variants on the dev set, and cite only a production-model run as evidence.
 - **Concurrency:** the whole matrix runs as one queue — every (task × arm × run) is a
-  job — **4** sessions at a time by default (the `parallel` argument). The runner retries
-  when stdout is empty (a real failure), distinct from a legit no-tool run (empty
-  stublog but real stdout), so negatives aren't corrupted.
+  job — **4** sessions at a time by default (the `parallel` argument).
+- **A failed session is an error, never an answer.** A spend limit, a login prompt, or an
+  API error arrives as ordinary stdout; graded, it scores `other` on a positive task and
+  `correct` on a negative one. The runner retries a session that exits nonzero or prints
+  nothing — a run out of turns is the agent's own behavior and is graded, and so is a
+  legit no-tool run (empty stublog, real stdout). A session failing all three attempts
+  stops the run with no summary and exit 1, naming the error. The output of every run
+  graded `other` or `FAILED` stays in `<cell>.kept/` beside the CSVs.
 
 ## Sandbox scope
 

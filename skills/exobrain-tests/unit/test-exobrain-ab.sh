@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # test-exobrain-ab.sh — the exobrain-ab harness's own machinery: run_one.sh's grading
-# and run.sh's task-row check. A grader that is miswritten must fail the run, never
-# read as a null result (both arms 0/N, "the change moved nothing").
+# and retries, and run.sh's task-row check, sandbox root, model default and matrix
+# queue. A miswritten grader or a failed session must stop the run, never read as a
+# result (both arms 0/N, "the change moved nothing").
 #
 #   skills/exobrain-tests/unit/test-exobrain-ab.sh            # run all
 #   skills/exobrain-tests/unit/test-exobrain-ab.sh <pattern>  # filter by name
@@ -56,6 +57,22 @@ fake_claude() {
         [[ $# -gt 0 ]] && printf '%q ' "$@" && printf '>/dev/null 2>&1\n'
         printf 'printf %%s\\\\n %q\n' "$out"
     } > "$TEST_DIR/bin/claude"
+    chmod +x "$TEST_DIR/bin/claude"
+}
+
+# failing_claude <exit> <stdout> [<good stdout>] — a `claude` that prints <stdout> and
+# exits <exit>; given <good stdout>, only its first call fails and every later one
+# prints that and exits 0. Each call is counted in $TEST_DIR/calls.
+failing_claude() {
+    mkdir -p "$TEST_DIR/bin"
+    printf '%s\n' "$2" > "$TEST_DIR/fail.out"; printf '%s' "$1" > "$TEST_DIR/fail.rc"
+    if [[ $# -ge 3 ]]; then printf '%s\n' "$3" > "$TEST_DIR/good.out"; else rm -f "$TEST_DIR/good.out"; fi
+    cat > "$TEST_DIR/bin/claude" <<EOF
+#!/usr/bin/env bash
+echo x >> "$TEST_DIR/calls"
+if [[ -f "$TEST_DIR/good.out" && \$(wc -l < "$TEST_DIR/calls") -gt 1 ]]; then cat "$TEST_DIR/good.out"; exit 0; fi
+cat "$TEST_DIR/fail.out"; exit \$(cat "$TEST_DIR/fail.rc")
+EOF
     chmod +x "$TEST_DIR/bin/claude"
 }
 
@@ -128,6 +145,63 @@ test_match_dash_pattern_grades_stublog() {
     local row; row="$(grade match '^example-tool --parent' '')"
     assert_contains "$row" "1,correct," "a dash-leading correct_re matches the stub log" || return 1
     assert_contains "$row" "example-tool --parent list" "the stub log is the evidence" || return 1
+}
+
+# ---------------------------------------------------------------------------
+# run_one.sh — a failed session is retried, and never graded as an answer
+# ---------------------------------------------------------------------------
+
+test_failed_session_is_failed_not_graded() {
+    failing_claude 1 'Credit balance is too low'
+    local row; row="$(grade no_tool '' '')"
+    assert_contains "$row" "1,FAILED," "an error on stdout with a nonzero exit is not a clean negative" || return 1
+    assert_eq 3 "$(wc -l < "$TEST_DIR/calls" | tr -d ' ')" "three attempts" || return 1
+    assert_contains "$(cat "$TEST_DIR/sb/.abort")" "exit 1: Credit balance is too low" "the abort marker names the error" || return 1
+    assert_contains "$(cat "$TEST_DIR/out.kept/1.out")" "Credit balance" "the output is kept"
+}
+
+test_a_flaky_session_is_retried_then_graded() {
+    failing_claude 1 'API Error: overloaded' 'all good'
+    local row; row="$(grade output 'good' '')"
+    assert_contains "$row" "1,correct," "the retry's answer is graded" || return 1
+    assert_eq 2 "$(wc -l < "$TEST_DIR/calls" | tr -d ' ')" "one retry" || return 1
+    [[ ! -e "$TEST_DIR/sb/.abort" ]] || { echo "a recovered session aborted the run"; return 1; }
+}
+
+test_a_run_out_of_turns_is_graded() {
+    failing_claude 1 'Error: Reached max turns (14)'
+    local row; row="$(grade no_tool '' '')"
+    assert_contains "$row" "1,correct," "running out of turns is the agent's behavior" || return 1
+    assert_eq 1 "$(wc -l < "$TEST_DIR/calls" | tr -d ' ')" "no retry"
+}
+
+test_an_aborted_run_skips_later_sessions() {
+    fake_claude ok
+    mkdir -p "$TEST_DIR/sb"; echo "earlier failure" > "$TEST_DIR/sb/.abort"
+    assert_eq "" "$(grade output 'ok' '')" "no row once the run is aborted"
+}
+
+test_other_keeps_the_output() {
+    fake_claude 'something unexpected'
+    local row; row="$(grade output 'never' 'nope')"
+    assert_contains "$row" "1,other," || return 1
+    assert_contains "$(cat "$TEST_DIR/out.kept/1.out")" "something unexpected" "an unmatched answer is kept for inspection" || return 1
+    fake_claude 'ok'; rm -rf "$TEST_DIR/out.kept"
+    grade output 'ok' '' >/dev/null
+    [[ ! -e "$TEST_DIR/out.kept" ]] || { echo "a graded answer was kept"; return 1; }
+}
+
+test_a_failing_session_stops_the_run_without_a_summary() {
+    local r out rc; r="$(make_repo --connector)"
+    failing_claude 1 'Not logged in'
+    printf 'TASKS=(\n"T1|dev|output|ok||Say ok."\n)\n' > "$TEST_DIR/tasks.sh"
+    out="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" OUTDIR="$TEST_DIR/out" \
+        bash skills/exobrain-ab/scripts/run.sh /dev/null "$TEST_DIR/tasks.sh" 1 1 2>&1)"; rc=$?
+    assert_eq 1 "$rc" "exit code" || return 1
+    assert_contains "$out" "printed no summary" || return 1
+    assert_contains "$out" "Not logged in" "the error is named" || return 1
+    assert_not_contains "$out" "SUMMARY" "no summary" || return 1
+    assert_eq 3 "$(wc -l < "$TEST_DIR/calls" | tr -d ' ')" "the second arm never ran"
 }
 
 # ---------------------------------------------------------------------------
@@ -250,11 +324,17 @@ test_shipped_template_passes_its_own_rule() {
 
 # ---------------------------------------------------------------------------
 
-echo -e "\n${BOLD}exobrain-ab — run_one.sh grading, run.sh task rows${RESET}\n"
+echo -e "\n${BOLD}exobrain-ab — the runner's own machinery${RESET}\n"
 run_test "output: dash-leading correct_re grades"        test_output_dash_pattern_grades_correct
 run_test "output: dash-leading wrong_re grades"          test_output_dash_wrong_pattern_grades_wrong
 run_test "output_absent: dash-leading pattern both ways" test_output_absent_dash_pattern_both_ways
 run_test "match: dash-leading pattern reads the stublog" test_match_dash_pattern_grades_stublog
+run_test "a failed session is FAILED, not graded"        test_failed_session_is_failed_not_graded
+run_test "a flaky session is retried, then graded"       test_a_flaky_session_is_retried_then_graded
+run_test "a run out of turns is graded"                  test_a_run_out_of_turns_is_graded
+run_test "an aborted run skips later sessions"           test_an_aborted_run_skips_later_sessions
+run_test "an 'other' verdict keeps the output"           test_other_keeps_the_output
+run_test "a failing session stops the run, no summary"   test_a_failing_session_stops_the_run_without_a_summary
 run_test "a row with an extra field is refused"          test_row_with_extra_field_is_refused
 run_test "a row with a missing field is refused"         test_row_with_missing_field_is_refused
 run_test "well-formed rows reach the build"              test_well_formed_rows_reach_the_build

@@ -3,17 +3,28 @@
 # Env in: AGENT, ARM, TEMPLATE, STUBS, MODEL, TASK_PROMPT, GRADE, CORRECT_RE, WRONG_RE,
 #         OUT, SANDBOX_ROOT, MAX_TURNS, TIMEOUT.
 # Arg: run index. Appends "<i>,<verdict>,<evidence>" to $OUT.
-# Verdict: correct | wrong | other | FAILED (agent produced no output after retries).
+# Verdict: correct | wrong | other | FAILED (no usable answer after three attempts).
 #
 # Two things are observable, and GRADE picks which one a task scores:
 #   - the tool decision — which command the agent reached for (PATH-shadow STUB_LOG);
 #   - the authored output — what the agent actually wrote ($OUTF, its stdout).
-# So the harness can A/B any desired behaviour, not just tool choice. Retries
-# distinguish a *failed* run (empty stdout) from a legit no-tool run (empty stublog but
-# real stdout) — so concurrency hiccups self-heal without corrupting the negatives.
+# So the harness can A/B any desired behaviour, not just tool choice.
+#
+# A session that exits nonzero or prints nothing failed, and is retried: a spend limit,
+# a login prompt or an API error arrives as ordinary stdout, and graded as an answer it
+# scores "other" on a positive task and "correct" on a negative one. A run out of turns
+# exits nonzero too but is the agent's own behavior, so it is graded. A legit no-tool
+# run (empty stublog, real stdout, exit 0) is graded as well, so retries never corrupt
+# the negatives. A session failing every attempt leaves $SANDBOX_ROOT/.abort: every
+# later session exits at once, and run.sh stops without a summary.
+#
+# The stdout and stderr of a run graded other or FAILED stay in ${OUT%.csv}.kept/ —
+# nothing else says why neither pattern matched.
 i="$1"
-RUN="${SANDBOX_ROOT:-/tmp/exo-ab}/${ARM}_run_$$_${i}"
-LOG="$RUN.stublog"; OUTF="$RUN.out"
+RUN="${SANDBOX_ROOT:?SANDBOX_ROOT unset — run_one.sh is spawned by run.sh}/${ARM}_run_$$_${i}"
+LOG="$RUN.stublog"; OUTF="$RUN.out"; ERRF="$RUN.err"
+ABORT="$SANDBOX_ROOT/.abort"
+[ -e "$ABORT" ] && exit 0
 
 # Bound each agent run when a coreutils `timeout` exists (macOS ships none; Homebrew
 # installs it as `gtimeout`); without one the run is unbounded rather than failed.
@@ -28,23 +39,26 @@ run_agent() { # cwd=$RUN, PATH already has $STUBS, STUB_LOG set
     CODEX_HOME="$RUN/.codex" ${TMO[@]+"${TMO[@]}"} codex exec -C "$RUN" \
       --ignore-user-config --dangerously-bypass-approvals-and-sandbox --ephemeral \
       --skip-git-repo-check -c shell_environment_policy.inherit=all \
-      -m "$MODEL" "$TASK_PROMPT" </dev/null >"$OUTF" 2>/dev/null
+      -m "$MODEL" "$TASK_PROMPT" </dev/null >"$OUTF" 2>"$ERRF"
   else
     # No MCP servers: without --strict-mcp-config the run loads the runner's own MCP
     # servers (plugins, hosted connectors) with live credentials, and under
     # bypassPermissions an agent can act on real systems that no PATH stub sees.
     ${TMO[@]+"${TMO[@]}"} claude -p "$TASK_PROMPT" --model "$MODEL" \
       --max-turns "${MAX_TURNS:-14}" --permission-mode bypassPermissions \
-      --strict-mcp-config --mcp-config '{"mcpServers":{}}' >"$OUTF" 2>/dev/null
+      --strict-mcp-config --mcp-config '{"mcpServers":{}}' >"$OUTF" 2>"$ERRF"
   fi
 }
 
-ok=0
+ok=0; rc=0
 for attempt in 1 2 3; do
   rm -rf "$RUN"; cp -R "$TEMPLATE" "$RUN"; : > "$LOG"
-  ( cd "$RUN" && export STUB_LOG="$LOG" PATH="$STUBS:$PATH" && run_agent )
-  if [ -s "$OUTF" ]; then ok=1; break; fi   # real result -> done
-  sleep 3
+  ( cd "$RUN" && export STUB_LOG="$LOG" PATH="$STUBS:$PATH" && run_agent ); rc=$?
+  if [ -s "$OUTF" ] && { [ "$rc" = 0 ] || grep -q '^Error: Reached max turns' "$OUTF"; }; then
+    ok=1; break   # an answer -> grade it
+  fi
+  [ -e "$ABORT" ] && break
+  [ "$attempt" -lt 3 ] && sleep 3
 done
 # Grade. Tool-choice modes read the PATH-stub log ($LOG = which command fired);
 # output modes read the agent's own stdout ($OUTF = what it wrote). "*_absent" modes
@@ -55,6 +69,8 @@ done
 ev=""
 if [ "$ok" = 0 ]; then
   v=FAILED
+  [ -e "$ABORT" ] || printf '%s/%s run %s: exit %s: %s\n' "$(basename "$OUT" .csv)" "$ARM" "$i" "$rc" \
+    "$(cat "$OUTF" "$ERRF" 2>/dev/null | head -c 300 | tr '\n' ' ')" > "$ABORT"
 else
   case "$GRADE" in
     no_tool)                # stublog negative: any stub firing = over-trigger
@@ -76,4 +92,9 @@ else
   esac
 fi
 printf '%s,%s,%s\n' "$i" "$v" "$(printf '%s' "$ev" | tr ',' ' ')" >> "$OUT"
-rm -rf "$RUN" "$LOG" "$OUTF"
+if [ "$v" = other ] || [ "$v" = FAILED ]; then
+  KEEP="${OUT%.csv}.kept"; mkdir -p "$KEEP"
+  cp "$OUTF" "$KEEP/$i.out" 2>/dev/null
+  [ -s "$ERRF" ] && cp "$ERRF" "$KEEP/$i.err"
+fi
+rm -rf "$RUN" "$LOG" "$OUTF" "$ERRF"

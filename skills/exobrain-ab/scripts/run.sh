@@ -20,6 +20,10 @@
 #                  AGENT (scripts/models.sh). Pass the fast one while iterating.
 #   filter         dev | holdout | all (default) | <task-id>.
 #
+# A session that fails every attempt (nonzero exit or empty stdout; see run_one.sh)
+# stops the run: the remaining sessions are skipped and run.sh exits 1 with no summary.
+# The output of each run graded other or FAILED stays in <cell>.kept/ beside its CSV.
+#
 # Env: AGENT (claude|codex, default claude), BASE_REF (default: the repo's trunk),
 #      SANDBOX_ROOT (default: a directory of this run's own under
 #      tmp/exobrain-ab/sandboxes/, removed at exit unless BUILD_ONLY; set it to share
@@ -151,13 +155,22 @@ for entry in ${TASKS[@]+"${TASKS[@]}"}; do
   IFS='|' read -r id set grade correct wrong prompt <<< "$entry"
   in_filter "$set" "$id" || continue
   for arm in control treatment; do
-    : > "$OUTDIR/${AGENT}-${MODEL}-${id}-${arm}.csv"
+    : > "$OUTDIR/${AGENT}-${MODEL}-${id}-${arm}.csv"; rm -rf "$OUTDIR/${AGENT}-${MODEL}-${id}-${arm}.kept"
     for i in $(seq 1 "$N"); do printf '%s\037%s\037%s\0' "$entry" "$arm" "$i" >> "$JOBS"; TOTAL=$((TOTAL + 1)); done
   done
 done
 [ "$TOTAL" -gt 0 ] || { echo "no task matches filter=$FILTER" >&2; exit 1; }
 echo "  running $TOTAL sessions (N=$N per task and arm), $PAR at a time (agent=$AGENT)"
+rm -f "$SANDBOX_ROOT/.abort"
 xargs -0 -n 1 -P "$PAR" bash "$SELF/run_cell.sh" < "$JOBS"
+# A session that failed every attempt measured nothing, and the sessions after it were
+# skipped: a summary now would read errors as answers.
+if [ -e "$SANDBOX_ROOT/.abort" ]; then
+  echo "ERROR: a session failed every attempt, so the run stopped and printed no summary:" >&2
+  echo "  $(cat "$SANDBOX_ROOT/.abort")" >&2
+  echo "Fix the cause (a spend limit, a login, a timeout) and re-run; kept output: $OUTDIR/*.kept/" >&2
+  exit 1
+fi
 
 # --- Summary ---------------------------------------------------------------------
 echo
