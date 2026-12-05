@@ -101,16 +101,19 @@ any stub. Codex is isolated by its own `CODEX_HOME` inside the sandbox.
    findings (`EXOBRAIN_SKIP_AUTHORING_REVIEW=1` runs anyway): make its trims, regenerate
    the diff, re-run.
    Inspect the wired sandboxes first with `BUILD_ONLY=1` (builds + wires, no agent
-   runs). Output: per-arm `control correct` vs `treatment correct` k/N, and per-run CSVs
-   under `tmp/exobrain-ab/results/`.
-5. **Read the verdict honestly.** A real win shows on held-out tasks, on the production
+   runs). Output: per-arm `control correct` vs `treatment correct` k/N, a verdict line,
+   and per-run CSVs under `tmp/exobrain-ab/results/`.
+5. **Read the verdict honestly.** Count the change as **moved** only when a positive task
+   gains at least the margin — max(2, ⌈N/3⌉) runs — and no task, negatives included, got
+   worse; a one-run lead at N=6 is run-to-run variation, not an effect. The summary's
+   verdict line applies that rule. A real win shows on held-out tasks, on the production
    model, *without* lifting the negatives. If only the single best dev task moves, the
    change is narrow — say so.
 
 ## Files
 
 - `scripts/run.sh` — builds control/treatment sandboxes, wires each via its own
-  `--wire-sandbox`, runs the task matrix, prints the summary.
+  `--wire-sandbox`, runs the task matrix, prints the summary and its verdict.
 - `scripts/run_cell.sh` — one job of the matrix queue: sets the task and arm's
   environment and runs `run_one.sh`.
 - `scripts/run_one.sh` — one graded run; grades the stublog (tool choice) or the agent's

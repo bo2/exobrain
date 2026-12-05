@@ -6,7 +6,7 @@
 #
 #   scripts/persist.sh [-m <message>] [--timeline <summary>] [--title <PR title>]
 #                      [--author <id>] [--context <file>] [--machinery-verified]
-#                      [--dry-run]
+#                      [--untested <reason>] [--dry-run]
 #   scripts/persist.sh --detach [same options]
 #   scripts/persist.sh --repo <worktree> [same options]
 #   scripts/persist.sh --sweep [--dry-run]
@@ -31,15 +31,28 @@
 # failed pull, a merged PR whose worktree was never removed — finishes the land
 # instead of failing on it.
 #
-# Two kinds of change are verified before they land (exobrain-persist skill, step 3).
-# An agent spec at any scope — AGENTS.md, a CLAUDE.md or CODEX.md sidecar, a SKILL.md —
-# lands only when a passing behavioral run recorded under the worktree's tmp/test-runs
-# covers it: the run tested this change's specs as they are now, wired the spec's scope,
-# and for a sidecar ran that sidecar's agent. The PR body lists the runs. The rest of
-# the shared machinery — root scripts, root skills' code, the registries, OpenClaw
-# sidecars — is gated on the author's word: the script runs the deterministic unit
-# suite itself, and lands only when --machinery-verified asserts the agent-judged half
-# (the behavior suite, and exobrain-ab where the change alters behavior).
+# Two kinds of change are verified before they land (exobrain-persist skill, step 3),
+# at any scope.
+#   · What a session reads unprompted — AGENTS.md, a CLAUDE.md or CODEX.md sidecar, the
+#     SKILL.md of an always-tier skill, and a changed index row (an optional skill's
+#     summary, a tool doc's opening sentence, a domain README's summary) — lands only
+#     when a passing behavioral run recorded under the worktree's tmp/test-runs covers
+#     it: the run tested the file as it reads now (whitespace and link targets aside),
+#     wired its scope, for a sidecar ran that sidecar's agent, and a passing case of it
+#     covers the path (a case beside it, or one whose meta.json `covers` names it). The
+#     PR body lists the runs. For an index row no case can exercise, --untested
+#     <reason> stands in; the reason lands in the PR body. The rest of an optional or
+#     unlisted skill's SKILL.md, a tool doc, or a domain README is read on demand and
+#     lands on the authoring review alone.
+#   · The rest of the shared machinery — root scripts, root skills' code, the
+#     registries, OpenClaw sidecars — is gated on the author's word: the script runs the
+#     deterministic unit suite itself, and lands only when --machinery-verified asserts
+#     the agent-judged half (the behavior suite, and exobrain-ab where the change alters
+#     behavior).
+#
+# Every push the land makes carries EXOBRAIN_LAND=persist, which the pre-push hook
+# connect-agent.sh installs reads: a push of any path either gate judges, made from
+# anywhere else, is refused there and pointed at this script.
 #
 # --detach commits in the foreground, then hands the rest of the land to a
 # process in its own session and returns at once, printing where that process
@@ -69,9 +82,9 @@
 # `persist-requested` marker survives a kill), or one that is clean, ahead of the
 # default branch, and quiet for at least PERSIST_QUIET_MINUTES (default 60) — so
 # a session still committing to its branch is left alone. A dirty worktree is
-# never touched, and neither is one the verification gate would refuse (a spec no
-# passing run covers, or a machinery diff whose claim carries no
-# --machinery-verified): both wait for a person or an agent, so neither fails the
+# never touched, and neither is one the verification gate would refuse (a gated path
+# no passing run covers and no claimed --untested reason stands in for, or a machinery
+# diff whose claim carries no --machinery-verified): both wait for a person or an agent, so neither fails the
 # sweep. One that has waited PERSIST_STALE_DAYS (default 2) is reported
 # as stale and does fail it, so a scheduled sweep's alert names it — finish and
 # land it, or remove it.
@@ -92,12 +105,16 @@ set -uo pipefail
 
 # A scheduled run starts with a minimal PATH.
 PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin"
+# The pre-push hook connect-agent.sh installs lets a gated change through only from here.
+export EXOBRAIN_LAND=persist
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 INSTANCE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_ARG=""
 MACHINERY_FLAG="--machinery-verified"
 MACHINERY_VERIFIED="${MACHINERY_VERIFIED:-0}"
+UNTESTED_FLAG="--untested"
+UNTESTED_REASON="${UNTESTED_REASON:-}"
 UNIT_SUITE="skills/exobrain-tests/unit/run.sh"
 # CONTEXT_HEADING opens the --context section of the PR body; FINDINGS_HEADING opens
 # the review an unattended land posts, which is how findings-pending.sh finds it.
@@ -113,6 +130,9 @@ warn() { echo "persist: $*" >&2; }
 die()  { echo "persist: $1" >&2; exit "${2:-1}"; }
 
 [[ -f "$SCRIPT_DIR/changed-paths.sh" ]] || die "missing $SCRIPT_DIR/changed-paths.sh — every path-scoped gate reads it"
+[[ -f "$SCRIPT_DIR/skills-registry.sh" ]] || die "missing $SCRIPT_DIR/skills-registry.sh — the verification gate reads skill tiers and index rows through it"
+# shellcheck source=skills-registry.sh
+source "$SCRIPT_DIR/skills-registry.sh"
 
 usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1' "$0" | sed 's/^# \{0,1\}//'; }
 
@@ -204,9 +224,17 @@ author_id() {
 # Verification gate
 # ---------------------------------------------------------------------------
 
-# Agent specs at any scope, verified by a behavioral run: every AGENTS.md, Claude or
-# Codex sidecar, and SKILL.md.
-SPEC_RE='(^|/)((AGENTS|CLAUDE|CODEX)(\.[^/]*)?|SKILL)\.md$'
+# What a session reads unprompted, verified by a behavioral run that covers it. A
+# "rule" auto-loads whole: every AGENTS.md and Claude or Codex sidecar (SPEC_RE), and
+# the SKILL.md of a skill some skills.json gives the always tier. A "row" auto-loads
+# only as its index row, so the file is gated when that row changed: an optional
+# skill's SKILL.md (SKILL_RE), a scope's tool doc (TOOLDOC_RE), a domain README
+# (DOMAIN_README_RE), each row as index_row (skills-registry.sh) renders it. The rest
+# of those files is read on demand and lands on the authoring review alone.
+SPEC_RE='(^|/)(AGENTS|CLAUDE|CODEX)(\.[^/]*)?\.md$'
+SKILL_RE='(^|/)SKILL\.md$'
+TOOLDOC_RE='(^|/)tools/[^/]+\.md$'
+DOMAIN_README_RE='^knowledge/[^/]+/README\.md$'
 # The rest of the machinery that shapes agents, verified on the author's word: root
 # scripts, root skills' code, the registries at any scope (skills, scopes, mount
 # charters, scheduled jobs), Claude's committed settings, and OpenClaw sidecars at any
@@ -234,30 +262,71 @@ proof_paths() {
     done
 }
 
-spec_paths()      { proof_paths "$1" "$2" | grep -E "$SPEC_RE" || true; }
-machinery_paths() { proof_paths "$1" "$2" | grep -E "$MACHINERY_RE" | grep -vE "$SPEC_RE" || true; }
+machinery_paths() { proof_paths "$1" "$2" | grep -E "$MACHINERY_RE" | grep -vE "$SPEC_RE|$SKILL_RE" || true; }
 
-# worktree_tree <worktree> — the tree the worktree's current state commits as,
-# uncommitted changes included, built in a copy of its index so the real staging
-# area is never touched.
-worktree_tree() {
-    local idx src tree rc
-    idx="$(mktemp)"
-    src="$(git -C "$1" rev-parse --git-path index)"; [[ "$src" = /* ]] || src="$1/$src"
-    cp "$src" "$idx" 2>/dev/null || rm -f "$idx"
-    tree="$(GIT_INDEX_FILE="$idx" git -C "$1" add -A 2>/dev/null && GIT_INDEX_FILE="$idx" git -C "$1" write-tree 2>/dev/null)"
-    rc=$?
-    rm -f "$idx"
-    (( rc == 0 )) && [[ -n "$tree" ]] && echo "$tree"
+# gated_text <file> <kind> <path> — the text of <path> (read from <file>) the gate
+# compares: all of it for a rule, its index row for a row. An absent file reads empty.
+gated_text() {
+    [[ -f "$1" ]] || return 0
+    if [[ "$2" == rule ]]; then cat "$1"; return 0; fi
+    case "$3" in
+        *SKILL.md)   index_row skill "$1" ;;
+        knowledge/*) index_row domain "$1" ;;
+        *)           index_row tool "$1" ;;
+    esac
 }
 
-# qualifying_runs <worktree> <tree> — the behavioral runs under the worktree's
-# tmp/test-runs that verify <tree>'s specs, one "<run dir>|<agents>|<scopes>" line each
-# (comma-separated lists). A run qualifies when every case it ran met its threshold with
-# no harness error, at least one passing case drove an agent and is not the smoke check,
-# and no spec differs between the tree it tested and <tree>.
+# text_hash <worktree> <rev> <path> <kind> — rule_text_hash of the path's gated text at
+# <rev> (a commit or tree), or in the worktree as it stands, uncommitted edits
+# included, when <rev> is empty. Whitespace and link targets do not count.
+text_hash() {
+    local wt="$1" rev="$2" p="$3" kind="$4" f
+    if [[ -z "$rev" ]]; then gated_text "$wt/$p" "$kind" "$p" | rule_text_hash; return; fi
+    f="$(mktemp)"
+    git -C "$wt" cat-file -p "$rev:$p" > "$f" 2>/dev/null || : > "$f"
+    gated_text "$f" "$kind" "$p" | rule_text_hash
+    rm -f "$f"
+}
+
+# gate_kind <worktree> <merge base> <path> — "rule", "row", or nothing for a path the
+# gate leaves to the authoring review.
+gate_kind() {
+    local wt="$1" mb="$2" p="$3" tiers owner
+    if [[ "$p" =~ $SPEC_RE ]]; then echo rule; return 0; fi
+    if [[ "$p" =~ $SKILL_RE ]]; then
+        # Without jq no tier can be read: judge the skill as auto-loaded.
+        command -v jq >/dev/null || { echo rule; return 0; }
+        tiers="$(skill_tiers "$wt" "$p")"
+        if grep -qx always <<< "$tiers"; then echo rule; return 0; fi
+        grep -qx optional <<< "$tiers" || return 0
+    elif [[ "$p" =~ $TOOLDOC_RE ]]; then
+        case "${p##*/}" in README.md|example-tool.md) return 0 ;; esac
+        owner="${p%tools/*}"; owner="${owner%/}"
+        [[ -z "$owner" || -f "$wt/$owner/AGENTS.md" ]] || return 0
+    elif [[ ! "$p" =~ $DOMAIN_README_RE ]]; then
+        return 0
+    fi
+    [[ "$(text_hash "$wt" "$mb" "$p" row)" == "$(text_hash "$wt" "" "$p" row)" ]] || echo row
+}
+
+# gated_paths <worktree> <base> — the changed paths a behavioral run must cover, one
+# "<kind><TAB><path>" line each.
+gated_paths() {
+    local wt="$1" base="$2" mb p kind
+    mb="$(git -C "$wt" merge-base "$base" HEAD 2>/dev/null)" || mb="$base"
+    while IFS= read -r p; do
+        [[ -n "$p" ]] || continue
+        kind="$(gate_kind "$wt" "$mb" "$p")"
+        [[ -z "$kind" ]] || printf '%s\t%s\n' "$kind" "$p"
+    done < <(proof_paths "$wt" "$base")
+}
+
+# qualifying_runs <worktree> — the behavioral runs under the worktree's tmp/test-runs
+# that can vouch for a path, one "<run dir>|<tree>|<agents>|<scopes>" line each
+# (comma-separated lists): every case the run ran met its threshold with no harness
+# error, and at least one passing case drove an agent and is not the smoke check.
 qualifying_runs() {
-    local wt="$1" tree="$2" s tested diff
+    local wt="$1" s tested
     command -v jq >/dev/null || return 0
     for s in "$wt"/tmp/test-runs/*/summary.json; do
         [[ -f "$s" ]] || continue
@@ -265,18 +334,31 @@ qualifying_runs() {
                     and any(.cases[]; .verdict == "PASS" and .profile != "static" and (.name | endswith("/smoke") | not)))
                   | .tree // empty' "$s" 2>/dev/null)"
         [[ -n "$tested" ]] || continue
-        diff="$(git -C "$wt" diff --name-only "$tested" "$tree" 2>/dev/null)" || continue
-        grep -qE "$SPEC_RE" <<< "$diff" && continue
-        printf '%s|%s|%s\n' "$(dirname "$s")" "$(jq -r '.agents | join(",")' "$s")" "$(jq -r '.scopes | join(",")' "$s")"
+        printf '%s|%s|%s|%s\n' "$(dirname "$s")" "$tested" "$(jq -r '.agents | join(",")' "$s")" "$(jq -r '.scopes | join(",")' "$s")"
     done
 }
 
-# spec_scope <spec> — the scope a spec loads from: a SKILL.md's is the directory
-# holding its skills/, any other spec's is its own directory; "" is the global scope.
+# run_covers <summary.json> <path> — a passing, agent-driven case of the run covers
+# <path>: one of the case's `covers` globs matches it (the runner records the specs
+# beside the case, plus what its meta.json `covers` names).
+run_covers() {
+    local g
+    while IFS= read -r g; do
+        [[ -n "$g" ]] || continue
+        # shellcheck disable=SC2053
+        [[ "$2" == $g ]] && return 0
+    done < <(jq -r '.cases[] | select(.verdict == "PASS" and .profile != "static" and (.name | endswith("/smoke") | not)) | (.covers // [])[]' "$1" 2>/dev/null)
+    return 1
+}
+
+# spec_scope <path> — the scope a gated path loads from: a SKILL.md's or a tool doc's
+# is the directory holding its skills/ or tools/, any other spec's is its own
+# directory; a domain README's is global; "" is the global scope.
 spec_scope() {
     case "$1" in
         */skills/*/SKILL.md) echo "${1%%/skills/*}" ;;
-        skills/*/SKILL.md)   echo "" ;;
+        */tools/*.md)        echo "${1%/tools/*}" ;;
+        skills/*/SKILL.md|tools/*.md|knowledge/*) echo "" ;;
         */*)                 echo "${1%/*}" ;;
         *)                   echo "" ;;
     esac
@@ -290,50 +372,80 @@ spec_agent() {
     esac
 }
 
-# spec_gaps <worktree> <base> — the changed specs no qualifying run covers, one per
-# line with what a covering run needs. A run covers a spec when it wired the spec's
-# scope (every run loads the global scope) and, for a sidecar, ran the sidecar's agent.
-spec_gaps() {
-    local wt="$1" base="$2" specs tree runs="" p scope need covered dir agents scopes leaf
-    specs="$(spec_paths "$wt" "$base")"
-    [[ -n "$specs" ]] || return 0
-    tree="$(worktree_tree "$wt")"
-    [[ -n "$tree" ]] && runs="$(qualifying_runs "$wt" "$tree")"
-    while IFS= read -r p; do
-        [[ -n "$p" ]] || continue
-        scope="$(spec_scope "$p")"; need="$(spec_agent "$p")"; covered=0
-        while IFS='|' read -r dir agents scopes; do
-            [[ -n "$dir" ]] || continue
-            [[ -z "$need" || ",$agents," == *",$need,"* ]] || continue
-            if [[ -z "$scope" ]]; then covered=1; break; fi
+# covering_run <worktree> <kind> <path> <runs> — the first of <runs> (qualifying_runs
+# lines) that covers <path>: it wired the path's scope (every run loads the global
+# scope), for a sidecar ran the sidecar's agent, a passing case of it covers the path,
+# and the path's gated text is the same in the tree it tested as in the worktree now.
+covering_run() {
+    local wt="$1" kind="$2" p="$3" runs="$4" scope need now dir tree agents scopes leaf wired
+    scope="$(spec_scope "$p")"; need="$(spec_agent "$p")"
+    now="$(text_hash "$wt" "" "$p" "$kind")"
+    while IFS='|' read -r dir tree agents scopes; do
+        [[ -n "$dir" ]] || continue
+        [[ -z "$need" || ",$agents," == *",$need,"* ]] || continue
+        if [[ -n "$scope" ]]; then
+            wired=0
             for leaf in ${scopes//,/ }; do
-                if [[ "$leaf" == "$scope" || "$leaf" == "$scope/"* ]]; then covered=1; break 2; fi
+                if [[ "$leaf" == "$scope" || "$leaf" == "$scope/"* ]]; then wired=1; break; fi
             done
-        done <<< "$runs"
-        (( covered )) || echo "$p — needs a passing run since its last edit${need:+ with $need}${scope:+, wired to $scope}"
-    done <<< "$specs"
+            (( wired )) || continue
+        fi
+        run_covers "$dir/summary.json" "$p" || continue
+        [[ "$(text_hash "$wt" "$tree" "$p" "$kind")" == "$now" ]] || continue
+        echo "$dir"; return 0
+    done <<< "$runs"
+    return 1
 }
 
-# verification_note <worktree> <tree> — the qualifying runs, one line each, for the PR body.
+# spec_gaps <worktree> <base> — the gated paths no qualifying run covers, one per line
+# with what a covering run needs. --untested stands in for a row, never a rule.
+spec_gaps() {
+    local wt="$1" base="$2" gated runs kind p scope need
+    gated="$(gated_paths "$wt" "$base")"
+    [[ -n "$gated" ]] || return 0
+    runs="$(qualifying_runs "$wt")"
+    while IFS=$'\t' read -r kind p; do
+        [[ -n "$p" ]] || continue
+        if [[ "$kind" == row && -n "$UNTESTED_REASON" ]]; then continue; fi
+        covering_run "$wt" "$kind" "$p" "$runs" >/dev/null && continue
+        scope="$(spec_scope "$p")"; need="$(spec_agent "$p")"
+        echo "$p$([[ "$kind" == row ]] && echo " (its index row)") — needs a passing run since its last edit${need:+ with $need}${scope:+, wired to $scope}, with a case that covers it"
+    done <<< "$gated"
+}
+
+# verification_note <worktree> <base> — for the PR body: each run that covers a gated
+# path, one line with its cases, then each row --untested stands in for, with the reason.
 verification_note() {
-    local dir
-    while IFS='|' read -r dir _ _; do
-        [[ -n "$dir" ]] || continue
-        jq -r --arg run "${dir##*/}" '"- run \($run) (\(.agents | join(", "))\(if (.scopes | length) > 0 then "; scopes: " + (.scopes | join(", ")) else "" end)): " + ([.cases[] | "\(.name) \(.passes)/\(.total)"] | join(", "))' "$dir/summary.json"
-    done < <(qualifying_runs "$1" "$2")
+    local wt="$1" base="$2" gated runs kind p dir seen="|"
+    gated="$(gated_paths "$wt" "$base")"
+    [[ -n "$gated" ]] || return 0
+    runs="$(qualifying_runs "$wt")"
+    while IFS=$'\t' read -r kind p; do
+        [[ -n "$p" ]] || continue
+        if dir="$(covering_run "$wt" "$kind" "$p" "$runs")"; then
+            [[ "$seen" != *"|$dir|"* ]] || continue
+            seen="$seen$dir|"
+            jq -r --arg run "${dir##*/}" '"- run \($run) (\(.agents | join(", "))\(if (.scopes | length) > 0 then "; scopes: " + (.scopes | join(", ")) else "" end)): " + ([.cases[] | "\(.name) \(.passes)/\(.total)"] | join(", "))' "$dir/summary.json"
+        elif [[ "$kind" == row && -n "$UNTESTED_REASON" ]]; then
+            echo "- $p: not run — $UNTESTED_REASON"
+        fi
+    done <<< "$gated"
 }
 
 # gate_refusal <worktree> <base> — why the gate refuses this change, empty when it
-# doesn't. Specs need covering runs; other machinery needs the author's flag
+# doesn't. What auto-loads needs covering runs; other machinery needs the author's flag
 # (MACHINERY_VERIFIED).
 gate_refusal() {
     local wt="$1" base="$2" gaps machinery=""
     gaps="$(spec_gaps "$wt" "$base")"
     [[ "${MACHINERY_VERIFIED:-0}" == "1" ]] || machinery="$(machinery_paths "$wt" "$base")"
     if [[ -n "$gaps" ]]; then
-        echo "persist: this change edits agent specs, which land only with a passing behavioral run that covers them (exobrain-persist skill, step 3):"
+        echo "persist: this change edits what a session reads unprompted, which lands only with a passing behavioral run that covers it (exobrain-persist skill, step 3):"
         echo "$gaps" | sed 's/^/    /'
-        echo "persist: from this worktree run skills/exobrain-tests/behavior/run.sh --working-tree --cases <the cases this change could move> [--scope <scope>], then re-run persist. A run counts once every case it ran met its threshold, one of them agent-driven and not the smoke check."
+        echo "persist: from this worktree run skills/exobrain-tests/behavior/run.sh --working-tree --cases <the cases this change could move> [--scope <scope>], then re-run persist. A run counts once every case it ran met its threshold, one of them agent-driven and not the smoke check, and a passing case covers the path: a case beside it (in the suite's cases/ for a root spec, in its scope's or skill's tests/behavior/ otherwise), or one whose meta.json covers names it. An edit since the run that touches only whitespace or a link target does not void it."
+        if grep -q ' (its index row) — ' <<< "$gaps"; then
+            echo "persist: for an index row no case can exercise — never a spec or an always-tier SKILL.md — pass $UNTESTED_FLAG \"<reason>\"; the reason lands in the PR body."
+        fi
     fi
     if [[ -n "$machinery" ]]; then
         echo "persist: this change touches shared machinery, which must be verified before it lands (exobrain-persist skill, step 3):"
@@ -451,11 +563,15 @@ land() {
 
     log "landing $branch from $wt onto $default"
     take_lock "$main"
-    # The claim carries the machinery assertion, so a run that dies after
-    # asserting it is swept without the flag being repeated.
+    # The claim carries the machinery assertion and the --untested reason, so a run
+    # that dies after giving them is swept without either being repeated.
     if [[ -f "$marker" ]] && grep -qx 'machinery-verified' "$marker" 2>/dev/null; then MACHINERY_VERIFIED=1; fi
+    if [[ -z "$UNTESTED_REASON" && -f "$marker" ]]; then UNTESTED_REASON="$(sed -n 's/^untested: //p' "$marker" | head -1)"; fi
     if (( ! DRY_RUN )); then
-        if [[ "$MACHINERY_VERIFIED" == "1" ]]; then echo machinery-verified > "$marker"; else touch "$marker"; fi
+        {
+            if [[ "$MACHINERY_VERIFIED" == "1" ]]; then echo machinery-verified; fi
+            if [[ -n "$UNTESTED_REASON" ]]; then echo "untested: $UNTESTED_REASON"; fi
+        } > "$marker"
     fi
 
     # Refresh the base so "ahead of" and the gate's diff mean current trunk.
@@ -471,7 +587,7 @@ land() {
         echo "$refusal" >&2
         exit 3
     fi
-    [[ -z "$(spec_paths "$wt" "$base")" ]] || VERIFY_NOTE="$(verification_note "$wt" "$(worktree_tree "$wt")")"
+    VERIFY_NOTE="$(verification_note "$wt" "$base")"
     machinery="$(machinery_paths "$wt" "$base")"
     if [[ -n "$machinery" && -x "$wt/$UNIT_SUITE" ]]; then
         log "machinery changed — running $UNIT_SUITE"
@@ -691,11 +807,11 @@ sweep() {
     default="$(default_branch "$main")" || die "cannot resolve the default branch"
     has_remote "$main" && git -C "$main" fetch --quiet origin "$default" 2>/dev/null
     base="$(base_ref "$main" "$default")"
-    # Vouching for machinery is an author's act, never the sweep's: only a claim
-    # that carried the flag counts (see land).
-    MACHINERY_VERIFIED=0
+    # Vouching for machinery or standing in for a run is an author's act, never the
+    # sweep's: only a claim that carried the flag counts (see land).
+    MACHINERY_VERIFIED=0; UNTESTED_REASON=""
 
-    local failed=0 landed=0 skipped=0 stale=0 waiting=0 path branch gitdir reason age claimed
+    local failed=0 landed=0 skipped=0 stale=0 waiting=0 path branch gitdir reason age claimed untested
     while IFS='|' read -r path branch; do
         [[ -n "$path" && "$path" != "$main" ]] || continue
         [[ -d "$path" ]] || { warn "worktree missing on disk: $path (git worktree prune)"; continue; }
@@ -722,16 +838,17 @@ sweep() {
         fi
         # A diff the verification gate refuses needs verification the sweep can't
         # do (see the gate in land); a claim that carried the flag vouches for
-        # machinery. Without that the worktree waits — not a sweep failure until it
+        # machinery, and its --untested reason stands in for a run. Without that the worktree waits — not a sweep failure until it
         # has waited long enough to be rotting.
         claimed=0; grep -qx 'machinery-verified' "$gitdir/persist-requested" 2>/dev/null && claimed=1
-        if [[ -n "$(MACHINERY_VERIFIED=$claimed gate_refusal "$path" "$base")" ]]; then
+        untested="$(sed -n 's/^untested: //p' "$gitdir/persist-requested" 2>/dev/null | head -1)"
+        if [[ -n "$(MACHINERY_VERIFIED=$claimed UNTESTED_REASON=$untested gate_refusal "$path" "$base")" ]]; then
             age="$(commit_age_days "$path")"
             if (( age >= stale_days )); then
                 warn "stale: $branch has waited ${age}d for the behavioral verification its diff needs ($path) — verify and land it, or remove the worktree"
                 stale=$((stale + 1))
             else
-                log "skip $branch: touches shared machinery or agent specs — needs an agent's behavioral verification"
+                log "skip $branch: touches shared machinery or what a session reads unprompted — needs an agent's behavioral verification"
                 waiting=$((waiting + 1))
             fi
             continue
@@ -771,8 +888,8 @@ main() {
     set -- ${passthrough[@]+"${passthrough[@]}"}
     while [[ $# -gt 0 ]]; do
         case "$1" in
-            -m|--message|--timeline|--author|--title|--context|--repo)
-                [[ $# -ge 2 ]] || die "$1 needs a value" 2 ;;
+            -m|--message|--timeline|--author|--title|--context|--repo|"$UNTESTED_FLAG")
+                [[ $# -ge 2 && -n "$2" ]] || die "$1 needs a value" 2 ;;
         esac
         case "$1" in
             -m|--message)   message="$2"; shift 2 ;;
@@ -785,6 +902,7 @@ main() {
             --sweep)        mode=sweep; shift ;;
             --dry-run)      DRY_RUN=1; shift ;;
             "$MACHINERY_FLAG") MACHINERY_VERIFIED=1; shift ;;
+            "$UNTESTED_FLAG")  UNTESTED_REASON="$2"; shift 2 ;;
             -h|--help)      usage; exit 0 ;;
             *)              echo "persist: unknown argument: $1" >&2; usage >&2; exit 2 ;;
         esac

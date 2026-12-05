@@ -12,6 +12,9 @@
 # real repo or ~/. Function-level checks source skills-registry.sh directly.
 
 set -uo pipefail
+# persist.sh runs this suite with its land marker exported; a hand push in these
+# tests must not inherit it.
+unset EXOBRAIN_LAND
 
 TESTS_RUN=0; TESTS_PASSED=0; TESTS_FAILED=0; FAILURES=()
 FILTER="${1:-}"
@@ -981,6 +984,94 @@ test_relink_hooks_skip_a_linked_worktree() {
     done
 }
 
+# push_fixture — a connected checkout with its hooks, a stub validator that records
+# each run and exits $FAKE_VALIDATE_EXIT, and a bare origin whose default branch it
+# tracks. Prints the checkout's path.
+push_fixture() {
+    local r; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    write_config "$r" people/alice/hosts/h1
+    fresh_clone_claude_dir "$r"
+    connect_flags "$r" claude >/dev/null 2>&1 || return 1
+    printf '#!/usr/bin/env bash\necho validate >> "%s/validated"\nexit "${FAKE_VALIDATE_EXIT:-0}"\n' "$TEST_DIR" > "$r/scripts/validate-exobrain.sh"
+    chmod +x "$r/scripts/validate-exobrain.sh"
+    mkdir -p "$r/knowledge/notes"; printf -- '---\nname: notes\nsummary: Notes.\n---\n' > "$r/knowledge/notes/README.md"
+    printf '.exobrain.json\n.claude/\n' > "$r/.gitignore"
+    git -C "$r" checkout -q -b main 2>/dev/null || git -C "$r" checkout -q main
+    git -C "$r" add -A
+    git -C "$r" -c user.email=t@t -c user.name=t -c core.hooksPath=/dev/null commit -q -m fixture || return 1
+    git clone -q --bare "$r" "$TEST_DIR/origin.git"
+    git -C "$r" remote add origin "$TEST_DIR/origin.git"
+    git -C "$r" fetch -q origin && git -C "$r" remote set-head origin main >/dev/null || return 1
+    echo "$r"
+}
+
+# branch_with <repo> <branch> <file> — a branch off main committing one new line to <file>.
+branch_with() {
+    git -C "$1" checkout -q -b "$2" main
+    mkdir -p "$(dirname "$1/$3")"; echo "change" >> "$1/$3"
+    git -C "$1" add -A
+    git -C "$1" -c user.email=t@t -c user.name=t -c core.hooksPath=/dev/null commit -q -m "Change $3"
+}
+
+# A push of what the verification gate judges goes through persist.sh, whose pushes
+# carry the mark; the refusal names how to land it, and the validator still runs on
+# a push the guard lets through.
+test_pre_push_refuses_a_gated_change_pushed_by_hand() {
+    local r out rc; r="$(push_fixture)" || return 1
+    branch_with "$r" spec AGENTS.md
+    out="$(git -C "$r" push -q origin spec 2>&1)"; rc=$?
+    assert_eq 1 "$((rc != 0))" "the push was refused" || return 1
+    assert_contains "$out" "Push refused" || return 1
+    assert_contains "$out" "  - AGENTS.md" "names the gated path" || return 1
+    assert_contains "$out" "scripts/persist.sh" "names how to land it" || return 1
+    git -C "$TEST_DIR/origin.git" rev-parse --verify --quiet refs/heads/spec >/dev/null && { echo "the branch reached origin"; return 1; }
+    assert_no_file "$TEST_DIR/validated" "a refused push stops before the validator" || return 1
+    for f in scripts/tool.sh skills/x/SKILL.md tools/t.md knowledge/notes/README.md people/alice/skills.json; do
+        branch_with "$r" "b-${f//\//-}" "$f"
+        git -C "$r" push -q origin "b-${f//\//-}" >/dev/null 2>&1 && { echo "a push of $f went through"; return 1; }
+    done
+    EXOBRAIN_LAND=persist git -C "$r" push -q origin spec >/dev/null 2>&1 || { echo "the land's push was refused"; return 1; }
+    assert_file "$TEST_DIR/validated" "the validator ran on the land's push"
+}
+
+# Anything else pushes as before: the guard is silent, and the validator still runs
+# and still blocks on a violation.
+test_pre_push_lets_other_changes_through_to_the_validator() {
+    local r; r="$(push_fixture)" || return 1
+    branch_with "$r" note knowledge/notes/fact.md
+    git -C "$r" push -q origin note >/dev/null 2>&1 || { echo "a plain change was refused"; return 1; }
+    assert_eq 1 "$(grep -c validate "$TEST_DIR/validated")" "the validator ran" || return 1
+    branch_with "$r" note2 knowledge/notes/other.md
+    FAKE_VALIDATE_EXIT=1 git -C "$r" push -q origin note2 >/dev/null 2>&1 && { echo "a validator violation did not block"; return 1; }
+    git -C "$r" push -q origin --delete note >/dev/null 2>&1 || { echo "a branch deletion was refused"; return 1; }
+    return 0
+}
+
+# The persist gate's reading of "the same text": whitespace and link targets aside,
+# a word changed, added, or dropped — link text included — is a different text.
+test_rule_text_hash_ignores_only_whitespace_and_link_targets() {
+    local a="$TEST_DIR/a.md" h
+    printf '# Rule\n\nKeep it [tight](a.md) and\nshort.\n\n[ref]: https://one.example\n' > "$a"
+    h="$(rule_text_hash "$a")"
+    assert_eq "$h" "$(printf '# Rule\nKeep   it [tight](b/c.md) and short.\n[ref]: https://two.example\n' | rule_text_hash)" "reflow and repointed links" || return 1
+    [[ "$h" != "$(printf '# Rule\n\nKeep it [tight](a.md) and\nbrief.\n\n[ref]: https://one.example\n' | rule_text_hash)" ]] || { echo "a changed word hashed the same"; return 1; }
+    [[ "$h" != "$(printf '# Rule\n\nKeep it [short](a.md) and\nshort.\n\n[ref]: https://one.example\n' | rule_text_hash)" ]] || { echo "changed link text hashed the same"; return 1; }
+    [[ "$h" != "$(printf '# Rule\n\nKeepit [tight](a.md) and\nshort.\n\n[ref]: https://one.example\n' | rule_text_hash)" ]] || { echo "two words merged hashed the same"; return 1; }
+    assert_eq "$(printf '' | rule_text_hash)" "$(rule_text_hash "$TEST_DIR/absent.md")" "an absent file hashes as an empty one"
+}
+
+# Every tier any scope gives a skill: its declaration at home, and overrides naming
+# that home — never a same-named skill declared elsewhere.
+test_skill_tiers_reads_every_scope() {
+    local r; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    declare_skill "$r" global k optional force
+    printf '{"skills":[{"name":"k","from":"global","tier":"always"},{"name":"other","from":"global","tier":"always"}]}\n' > "$r/people/alice/skills.json"
+    assert_eq $'optional\nalways' "$(skill_tiers "$r" skills/k/SKILL.md | sort -r)" || return 1
+    printf '{"skills":[{"name":"k","owner":"alice","tier":"always"}]}\n' > "$r/people/alice/skills.json"
+    assert_eq optional "$(skill_tiers "$r" skills/k/SKILL.md)" "a same-named skill at another home is not this one" || return 1
+    assert_eq always "$(skill_tiers "$r" people/alice/skills/k/SKILL.md)"
+}
+
 # ---------------------------------------------------------------------------
 # Tests — validator
 # ---------------------------------------------------------------------------
@@ -1781,6 +1872,10 @@ run_test "openclaw gitignore reports tracked"  test_openclaw_gitignore_reports_t
 run_test "seed scope auto-joins chain"         test_seed_scope_auto_joins_chain
 run_test "no seed scope without seed/"         test_no_seed_scope_without_seed_dir
 run_test "seed scope in manifest"              test_seed_scope_in_manifest
+run_test "pre-push refuses a gated hand push"   test_pre_push_refuses_a_gated_change_pushed_by_hand
+run_test "pre-push passes other changes"      test_pre_push_lets_other_changes_through_to_the_validator
+run_test "rule text hash: whitespace, links"   test_rule_text_hash_ignores_only_whitespace_and_link_targets
+run_test "skill tiers from every scope"       test_skill_tiers_reads_every_scope
 
 echo ""
 printf "Ran %d  ${GREEN}passed %d${RESET}  ${RED}failed %d${RESET}\n" "$TESTS_RUN" "$TESTS_PASSED" "$TESTS_FAILED"

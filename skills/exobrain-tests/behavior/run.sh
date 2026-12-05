@@ -25,12 +25,16 @@
 # A run copy loads only the global scope unless --scope wires a scope leaf into it
 # (repeatable), the way a checkout connected to that leaf loads it — the leaf, its
 # scope ancestors, and the connection's person id from this checkout's .exobrain.json.
-# Wiring a scope also adds its chain's own cases, from <scope>/tests/behavior/<case>/;
-# a scope case shadows a global case of the same name (innermost wins).
+# Wiring a scope also adds its chain's own cases, from <scope>/tests/behavior/<case>/
+# and each of its skills' <scope>/skills/<skill>/tests/behavior/<case>/ (the global
+# scope's skills' cases always run); a scope case shadows a global case of the same
+# name (innermost wins).
 #
 # summary.json records what the run tested — the snapshot's git tree, the agents run,
-# the scopes wired, the model each agent ran on by default, each case's profile — so
-# persist.sh can tell whether a passing run covers the specs a change edits.
+# the scopes wired, the model each agent ran on by default, each case's profile,
+# directory, and the paths a pass of it covers (the specs beside it, plus its meta.json
+# `covers` globs) — so persist.sh can tell whether a passing run covers what a change
+# edits.
 #
 # A case runs on the production model models.json declares for the agent unless its
 # meta.json names a model; EXOBRAIN_TEST_MODEL=<model> overrides that default for a
@@ -121,17 +125,44 @@ index_cases() {   # $1 = a dir holding <case>/meta.json
         CASE_INDEX+="$(basename "$d")|$d"$'\n'
     done < <(find "$1" -mindepth 1 -maxdepth 1 -type d -exec test -f '{}/meta.json' ';' -print 2>/dev/null | sort)
 }
+# index_scope_cases <scope dir> — the scope's own cases, then each of its skills'.
+index_scope_cases() {
+    local k
+    if [[ -d "$1/tests/behavior" ]]; then index_cases "$1/tests/behavior"; fi
+    for k in "$1"/skills/*/tests/behavior; do
+        if [[ -d "$k" ]]; then index_cases "$k"; fi
+    done
+}
 index_cases "$CASES_DIR"
+index_scope_cases "$REPO_DIR"
 for _s in ${SCOPES[@]+"${SCOPES[@]}"}; do
     _chain=(); _d="$_s"
     while [[ -n "$_d" && "$_d" != "." ]]; do _chain=("$_d" ${_chain[@]+"${_chain[@]}"}); _d="$(dirname "$_d")"; done
     for _d in ${_chain[@]+"${_chain[@]}"}; do
         [[ -f "$REPO_DIR/$_d/AGENTS.md" ]] || continue
-        [[ -d "$REPO_DIR/$_d/tests/behavior" ]] && index_cases "$REPO_DIR/$_d/tests/behavior"
+        index_scope_cases "$REPO_DIR/$_d"
     done
 done
 
 case_dir() { awk -F'|' -v n="$1" '$1 == n { d = $2 } END { if (d != "") print d }' <<<"$CASE_INDEX"; }
+
+# case_covers <case dir, repo-relative> <meta.json> — the paths a pass of the case
+# vouches for, as a JSON list of globs, read by persist.sh's gate: the specs of what
+# the case sits beside — a skill's SKILL.md; a scope's AGENTS.md and Claude and Codex
+# sidecars; the root's for a case in this suite's cases/ — plus whatever meta.json
+# `covers` names.
+case_covers() {
+    local owner="${1%/tests/behavior/*}" prefix="" d
+    [[ "$owner" != "$1" ]] || owner=""
+    [[ -z "$owner" ]] || prefix="$owner/"
+    {
+        case "$owner" in
+            */skills/*|skills/*) printf '%s\n' "${prefix}SKILL.md" ;;
+            *) for d in AGENTS CLAUDE CODEX; do printf '%s\n' "$prefix$d.md" "$prefix$d.*.md"; done ;;
+        esac
+        jq -r '(.covers // [])[] | strings' "$2" 2>/dev/null
+    } | jq -R 'select(length > 0)' | jq -sc .
+}
 
 ALL_CASES=()
 while IFS= read -r _c; do
@@ -294,6 +325,9 @@ for agent in ${AGENTS[@]+"${AGENTS[@]}"}; do
         err "$case: permission_mode needs a security profile (got '$prof')"; overall_setup_error=1; continue
     fi
 
+    cdir_rel="${cdir#"$REPO_DIR"/}"
+    covers_json="$(case_covers "$cdir_rel" "$meta")"
+
     log "=== $agent/$case  (profile=$prof, runs=$N, threshold=$thr) ==="
     passes=0; errors=0
 
@@ -376,7 +410,7 @@ for agent in ${AGENTS[@]+"${AGENTS[@]}"}; do
     elif (( errors > 0 && passes + errors == N )); then verdict_word="ERROR"
     else verdict_word="MISSED"; fi
     log "  -> $agent/$case: $passes/$N passed${errors:+, $errors error(s)} (threshold $thr -> $verdict_word)"
-    summary_add "$agent/$case" "$passes" "$errors" "$N" "$thr" "$met" "$prof"
+    summary_add "$agent/$case" "$passes" "$errors" "$N" "$thr" "$met" "$prof" "$cdir_rel" "$covers_json"
 
     if (( agent_failed == N )); then
         err "$agent failed every run of $case, so its remaining cases were skipped and this run proves nothing: fix the cause above and re-run"

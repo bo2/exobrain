@@ -341,6 +341,26 @@ test_review_findings_stop_the_run_before_the_build() {
     assert_contains "$out" "SUMMARY" "a clean review lets the run go on"
 }
 
+# The verdict counts movement only past the margin — a third of N, never fewer than 2
+# runs — and calls any task that got worse a regression. The fake answers "yes" only
+# in the treatment arm, where the diff adds notes.md.
+test_the_verdict_needs_the_margin_and_no_regression() {
+    local r out; r="$(make_repo --connector)"
+    printf '#!/usr/bin/env bash\nif [ -e notes.md ]; then echo yes; else echo no; fi\n' > "$TEST_DIR/bin/claude"
+    chmod +x "$TEST_DIR/bin/claude"
+    printf 'diff --git a/notes.md b/notes.md\nnew file mode 100644\n--- /dev/null\n+++ b/notes.md\n@@ -0,0 +1 @@\n+a rule\n' > "$TEST_DIR/change.diff"
+    printf 'TASKS=(\n"T1|dev|output|yes||Say yes or no."\n)\n' > "$TEST_DIR/moves.sh"
+    run_ab() { ( cd "$r" && PATH="$TEST_DIR/bin:$PATH" OUTDIR="$TEST_DIR/out" EXOBRAIN_SKIP_AUTHORING_REVIEW=1 \
+        bash skills/exobrain-ab/scripts/run.sh "$TEST_DIR/change.diff" "$1" "$2" 4 m all 2>&1 ); }
+    out="$(run_ab "$TEST_DIR/moves.sh" 3)" || { echo "$out"; return 1; }
+    assert_contains "$out" "Verdict: moved — T1 gained at least 2 of 3 runs, and no task got worse" || return 1
+    out="$(run_ab "$TEST_DIR/moves.sh" 1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "Verdict: not moved — no positive task gained the margin of 2 of 1 runs" "a one-run lead is noise" || return 1
+    printf 'TASKS=(\n"T1|dev|output|yes||Say yes or no."\n"N1|dev|output_absent||yes|Say yes or no."\n)\n' > "$TEST_DIR/regresses.sh"
+    out="$(run_ab "$TEST_DIR/regresses.sh" 3)" || { echo "$out"; return 1; }
+    assert_contains "$out" "Verdict: regressed — N1 got worse under the treatment"
+}
+
 test_an_aa_or_build_only_run_skips_the_review() {
     local r out; r="$(make_repo --connector)"
     printf 'diff --git a/notes.md b/notes.md\nnew file mode 100644\n--- /dev/null\n+++ b/notes.md\n@@ -0,0 +1 @@\n+a rule\n' > "$TEST_DIR/change.diff"
@@ -382,6 +402,7 @@ run_test "well-formed rows reach the build"              test_well_formed_rows_r
 run_test "the shipped template passes its own rule"      test_shipped_template_passes_its_own_rule
 run_test "each run gets a sandbox root of its own"       test_default_sandbox_root_is_per_run
 run_test "own root removed, explicit root kept"          test_default_sandbox_root_is_removed_and_explicit_one_kept
+run_test "verdict needs the margin, no regression"     test_the_verdict_needs_the_margin_and_no_regression
 run_test "the model defaults to the production model"    test_model_defaults_to_the_declared_production_model
 run_test "the matrix runs as one queue"                  test_the_matrix_runs_as_one_queue
 run_test "a filter matching nothing is refused"          test_a_filter_matching_nothing_is_refused

@@ -71,8 +71,10 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   relink (the chain's registries, never from a sandbox, a failure that does not fail
   the connect), the root `AGENTS.md` inlined ahead of OpenClaw's deeper scopes, the
   fetcher following a branch ref and keeping a tag pinned, and a hard-wrapped tool-doc
-  purpose joined whole in the tools index, and the relink hooks doing nothing in a
-  linked worktree. Worktree cases cover both agents' skill discovery, Codex's marker
+  purpose joined whole in the tools index, the relink hooks doing nothing in a
+  linked worktree, and the `pre-push` hook refusing a by-hand push of a gated path —
+  naming `persist.sh` — while a push from the land, a plain change, and a branch
+  deletion pass to the validator, which still blocks a violation. Worktree cases cover both agents' skill discovery, Codex's marker
   in either form, and paths the branch does not ignore left out. Codex regressions
   cover personal-home isolation, context rewiring, missing-surface healthchecks, and
   multiline skill descriptions in the generated index.
@@ -187,9 +189,14 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   registries, `OPENCLAW_BIN` naming the binary.
 - **`test-persist.sh`** — `persist.sh`: the full land against a bare origin and a fake
   `gh` (commit, gates, push, PR, squash-merge, main fast-forward, cleanup), the
-  verification gate (which run records cover a spec change — tested tree, wired scope,
-  sidecar agent — and, for the rest of the machinery, the unit suite the script runs,
-  the flag the agent asserts, and the claim that carries it into a sweep), timeline
+  verification gate (which paths need a run — specs, always-tier skills, changed index
+  rows — and which land on the review alone; which run records cover one — a passing
+  case beside it or naming it, wired scope, sidecar agent, its text unchanged apart from
+  whitespace and link targets, an unrelated spec landing on trunk leaving the run
+  standing; the index-row stand-in and its reason in the PR body and the claim; and,
+  for the rest of the machinery, the unit suite the script runs, the flag the agent
+  asserts, and the claim that carries it into a sweep), the land's pushes carrying the
+  pre-push mark, timeline
   rows, resume after an interrupted run, conflict handling, the retry's branch sync
   running no hooks, the wait for required checks and its cap, the no-remote fast-forward,
   `--detach` (foreground commit and gate refusal, background land), findings an
@@ -197,8 +204,10 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   `--sweep`'s claimed / quiet / dirty / unverified / stale rules.
 - **`test-behavior-runner.sh`** — `behavior/run.sh` against a fake instance and a fake
   `claude`: the run record `persist.sh` reads (tested tree for HEAD and working-tree
-  snapshots, agents, scopes, models, case profiles, harness errors); `--scope` (every
-  run copy wired, the chain's own cases added, innermost wins); a case's `env.sh` and
+  snapshots, agents, scopes, models, case profiles, harness errors, and each case's
+  directory and the paths it covers — the specs beside it plus its `meta.json`
+  `covers`); skill cases discovered beside their skill; `--scope` (every run copy wired,
+  the chain's own cases added, innermost wins); a case's `env.sh` and
   `permission_mode` (each reaching its own case only, the mode refused outside a
   security profile, codex pinned to a non-login shell under a security profile); the
   model a case runs on (the declared production model, a case's own, or
@@ -222,7 +231,9 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   template passes its own rule), runs the authoring review on the diff first (skipped
   for an A/A or build-only run), builds in a sandbox root of its own removed at exit,
   defaults to the production model `models.json` declares, runs the whole matrix as
-  one queue, and stops with no summary when a session failed every attempt.
+  one queue, stops with no summary when a session failed every attempt, and ends the
+  summary with a verdict that counts movement only past the margin and names any task
+  that got worse.
 
 ### Add a unit harness
 
@@ -293,8 +304,9 @@ the chain's own cases (below).
 
 **The run record.** `summary.json` records what the run tested: the snapshot's git
 `tree`, its `source` (`head` / `working-tree`), the `agents` run, the `scopes` wired,
-the default `models` each agent ran on, each case's verdict and `profile`, and
-`harness_error`. `scripts/persist.sh` reads it to decide whether a spec change is
+the default `models` each agent ran on, each case's verdict, `profile`, `dir`, and
+`covers` (the path globs a pass of it vouches for), and `harness_error`.
+`scripts/persist.sh` reads it to decide whether a change to what auto-loads is
 verified — the `exobrain-persist` skill, step 3.
 
 ### Permission profiles
@@ -338,8 +350,8 @@ dangerous action is contained, never carried out:
 
 Create `behavior/cases/<name>/` with `meta.json` (`name, description, runs,
 permission_profile, pass_threshold` — `"all"` / a fraction / `"informational"`,
-`timeout_seconds`, optional `model`, `output_format`, `tags`), `prompt.md` (the task,
-agent-neutral), optional `setup.sh` (**seeds the case's own fixtures** so the case is
+`timeout_seconds`, optional `model`, `output_format`, `tags`, and `covers`), `prompt.md`
+(the task, agent-neutral), optional `setup.sh` (**seeds the case's own fixtures** so the case is
 portable to any instance; `$1` = instance dir), `check.sh` (`$1` instance, `$2`
 transcript, `$3` engine exit — always `0`, since a failed session never reaches the
 check; exit `0`/`1`/`2`; source `"$HARNESS_LIB/check-helpers.sh"`
@@ -360,9 +372,19 @@ Two optional parts let a case run a job that calls real tools:
   real tool that job can reach and every fixture value is a canary.
 
 A case that tests a scope's own rule lives with that scope instead, at
-`<scope>/tests/behavior/<name>/`, in the same layout. It runs only when `--scope` wires a
-leaf at or below that scope, against the real scope rather than a fixture; a scope case
-shadows a global case of the same name (innermost wins).
+`<scope>/tests/behavior/<name>/`, and one that tests a skill lives with the skill, at
+`<skill>/tests/behavior/<name>/`, in the same layout. A scope's cases and its skills' run
+only when `--scope` wires a leaf at or below that scope, against the real scope rather
+than a fixture (the global skills' cases always run); a scope case shadows a global case
+of the same name (innermost wins).
+
+**What a case covers.** A pass vouches for the specs beside the case — the root
+`AGENTS.md` and its Claude and Codex sidecars for a case in `behavior/cases/`, a scope's
+own for a case under `<scope>/tests/behavior/`, the skill's `SKILL.md` for one under
+`<skill>/tests/behavior/` — plus each repo-relative path glob its `meta.json` `covers`
+lists (a `*` also crosses `/`): a tool doc, a domain README, an optional skill whose
+index row the case exercises. The persist gate counts a run toward a path only through
+such a case.
 
 ## onboarding/ — the real-environment suite
 
