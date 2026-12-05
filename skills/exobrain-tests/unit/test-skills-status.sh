@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: scripts/skills-status.sh --all (columns under their headings whatever a declaration omits, and a walk that finds every scope wherever the checkout sits)
 # test-skills-status.sh — scripts/skills-status.sh --all, the repo-wide catalog of
 # declared skills: every column lands under its own heading whatever fields a
 # declaration leaves out, an external declaration reads as external, and the walk

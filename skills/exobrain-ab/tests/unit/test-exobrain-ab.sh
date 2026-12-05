@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
+# covers: skills/exobrain-ab/scripts/run_one.sh grading against a fake claude (a pattern beginning with "-" is a pattern) and run.sh refusing a task row that is not six fields before building a sandbox, building in a sandbox root of its own, defaulting to the declared production model, running the matrix as one queue, stopping on a session that fails every attempt instead of grading it, the authoring review run first, and the margin verdict
 # test-exobrain-ab.sh — the exobrain-ab harness's own machinery: run_one.sh's grading
 # and retries, and run.sh's task-row check, sandbox root, model default and matrix
 # queue. A miswritten grader or a failed session must stop the run, never read as a
 # result (both arms 0/N, "the change moved nothing").
 #
-#   skills/exobrain-tests/unit/test-exobrain-ab.sh            # run all
-#   skills/exobrain-tests/unit/test-exobrain-ab.sh <pattern>  # filter by name
+#   skills/exobrain-ab/tests/unit/test-exobrain-ab.sh            # run all
+#   skills/exobrain-ab/tests/unit/test-exobrain-ab.sh <pattern>  # filter by name
 #
 # `claude` is a fake on PATH that prints a canned answer and may run one command, so
 # the stub log and the agent's stdout are both exercised without a model. The run.sh
@@ -16,9 +17,9 @@ set -uo pipefail
 
 TESTS_RUN=0; TESTS_PASSED=0; TESTS_FAILED=0; FAILURES=()
 FILTER="${1:-}"
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"            # .../exobrain-tests/unit
-REPO_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-AB_DIR="$REPO_DIR/skills/exobrain-ab/scripts"           # the harness under test
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"            # .../exobrain-ab/tests/unit
+REPO_DIR="$(cd "$SCRIPT_DIR/../../../.." && pwd)"      # repo root: unit→tests→exobrain-ab→skills→root
+AB_DIR="$SCRIPT_DIR/../../scripts"                      # the harness under test
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; DIM='\033[0;90m'; BOLD='\033[1m'; RESET='\033[0m'
 

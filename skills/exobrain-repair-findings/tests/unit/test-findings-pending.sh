@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
+# covers: skills/exobrain-repair-findings/scripts/findings-pending.sh (merged PRs carrying unrepaired authoring findings)
 # test-findings-pending.sh — tests for findings-pending.sh, the detector that says
 # which merged PRs still carry authoring-review findings an unattended land recorded.
 # Runs as the unit suite's findings-pending harness.
 #
-#   skills/exobrain-repair-findings/tests/test-findings-pending.sh            # run all
-#   skills/exobrain-repair-findings/tests/test-findings-pending.sh <pattern>  # filter by name
+#   skills/exobrain-repair-findings/tests/unit/test-findings-pending.sh            # run all
+#   skills/exobrain-repair-findings/tests/unit/test-findings-pending.sh <pattern>  # filter by name
 #
 # A fake `gh` on PATH serves merged PRs — labels and reviews — from a JSON fixture
 # and applies the script's own --jq filter to them, so the tests pin the qualifying
@@ -16,9 +17,9 @@ set -uo pipefail
 
 TESTS_RUN=0; TESTS_PASSED=0; TESTS_FAILED=0; FAILURES=()
 FILTER="${1:-}"
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"          # .../exobrain-repair-findings/tests
-REPO_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"        # repo root: tests→exobrain-repair-findings→skills→root
-SCRIPTS_DIR="$SCRIPT_DIR/../scripts"                  # the skill's script under test
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"          # .../exobrain-repair-findings/tests/unit
+REPO_DIR="$(cd "$SCRIPT_DIR/../../../.." && pwd)"     # repo root: unit→tests→exobrain-repair-findings→skills→root
+SCRIPTS_DIR="$SCRIPT_DIR/../../scripts"               # the skill's script under test
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; DIM='\033[0;90m'; RESET='\033[0m'
 

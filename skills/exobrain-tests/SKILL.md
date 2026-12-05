@@ -47,8 +47,9 @@ general doctrine these suites implement is `knowledge/harness-engineering/behavi
 
 ## unit/ — the deterministic machinery suite
 
-Hermetic tests of the framework scripts this instance carries under `scripts/`. Each
-harness builds isolated fake exobrains in temp dirs and calls the script under test
+Hermetic tests of the framework scripts this instance carries under `scripts/` and of
+the code a skill carries. The runner discovers each harness beside what it tests
+(see *Add a unit harness* below). Each harness builds isolated fake exobrains in temp dirs and calls the script under test
 directly — no agent CLI, no network, no credentials, nothing touching the real repo
 or `~/`. Free to run, so it is the suite to reach for on any machinery change.
 
@@ -146,7 +147,7 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   heading whatever fields a declaration omits (an owner-less one included), and a
   catalog walk that finds every scope wherever the checkout sits (a `src/` parent
   included) but none in a clone, worktree, vendored, or cache directory.
-- **`findings-pending`** (`skills/exobrain-repair-findings/tests/test-findings-pending.sh`)
+- **`findings-pending`** (`skills/exobrain-repair-findings/tests/unit/test-findings-pending.sh`)
   — the repair skill's detector against a fake `gh`: only merged PRs with a review opening
   with the findings heading qualify, the repaired label excludes one, the list comes out
   oldest first, and the heading matches the one `persist.sh` writes.
@@ -217,13 +218,19 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   agent's remaining cases and exits 2); and the authoring review run first (findings
   stop the run before a session, `--working-tree` passed through, skipped for
   `--build-only`).
+- **`test-unit-runner.sh`** — `unit/run.sh` in a fake instance: a harness discovered in
+  the suite's `unit/` and in each `tests/unit/` of the root, a scope, a scope's skill,
+  or a global skill, and none in a content tree, a directory carrying no `AGENTS.md`, a
+  clone, `tmp/`, or a `tests/` of another kind; `--list` printing each covers line (the
+  path when there is none) and path; a failing harness failing the run; `--harnesses`
+  selecting whole names only; an unknown one exiting 2.
 - **`test-models.sh`** — `models.sh`: the production and fast model `models.json`
   declares per agent, fast falling back to production, nothing printed for an
   undeclared agent or a missing file; and the validator's `models.json` shape check
   (unknown agent or key, a missing production or empty fast model, invalid JSON), which
   the shipped file passes.
-- **`test-exobrain-ab.sh`** — the `exobrain-ab` runner's own machinery against a fake
-  `claude`: `run_one.sh` grades a pattern that begins with `-` in every mode (stdout
+- **`exobrain-ab`** (`skills/exobrain-ab/tests/unit/test-exobrain-ab.sh`) — the
+  `exobrain-ab` runner's own machinery against a fake `claude`: `run_one.sh` grades a pattern that begins with `-` in every mode (stdout
   and the stub log, positive and negative), retries a session that exits nonzero, and
   grades one failing every attempt `FAILED` — aborting the run with its output kept —
   while a run out of turns is graded; `run.sh` refuses a task row that is not six
@@ -237,9 +244,12 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
 
 ### Add a unit harness
 
-Drop a `test-<script>.sh` beside the others and add a row to `run.sh`'s `HARNESSES`
-table (`name|script|what it covers`). A harness takes an optional name filter as `$1`
-and exits non-zero on failure. Keep it hermetic and seed-agnostic: build fixtures in
+Put a `test-<name>.sh` beside what it tests — this suite's `unit/` for a framework
+script, `<skill>/tests/unit/` for code under one skill, `<scope>/tests/unit/` for a
+scope's own — and make its second line `# covers: <what it tests>`, the line `--list`
+prints. `run.sh` discovers it there by name; the validator refuses a harness without
+the line. A harness takes an optional name filter as `$1` and exits non-zero on
+failure. Keep it hermetic and seed-agnostic: build fixtures in
 a temp dir rather than reading the real tree, so the harness is portable to any
 instance — a case needing a `seed/` scope creates a fake one.
 

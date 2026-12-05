@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: the clock line in exobrain-healthcheck.sh (local date, time, zone, and offset with the UTC time beside it, on every run)
 # test-healthcheck-clock.sh — the clock line exobrain-healthcheck.sh prints first on
 # every run: the machine's local date, time, and zone, its UTC offset, and the UTC
 # time beside it — whole-hour, half-hour, negative, and zero offsets, and on the

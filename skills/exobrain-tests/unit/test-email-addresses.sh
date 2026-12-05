@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: the email-address gate in validate-exobrain.sh (more distinct addresses added to one file than the limit)
 # test-email-addresses.sh — the email-address gate in validate-exobrain.sh
 # (knowledge/exobrain/entities.md § Synthesized, not raw: a list of people is raw
 # data): a branch adding more than EXOBRAIN_OUTSIDE_ADDRESS_MAX distinct addresses

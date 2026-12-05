@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: scripts/authoring-review.sh (the proof gate, the model review, --repo, --lens, --working-tree, and --diff)
 # test-authoring-review.sh — tests for authoring-review.sh, focused on the LLM
 # engine call. Exercises the framework script in <repo>/scripts/ of whichever
 # instance this suite is installed in.

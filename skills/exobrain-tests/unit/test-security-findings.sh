@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: scripts/security-findings.py (the security findings ledger: recording and settling a finding, what the summary flags, every registry error) and the validator and healthcheck gates that read it
 # test-security-findings.sh — tests for scripts/security-findings.py: recording a
 # finding at the root or in a scope, accepting, reopening and closing one, the
 # review stamp, what the summary flags and its exit code, every registry error

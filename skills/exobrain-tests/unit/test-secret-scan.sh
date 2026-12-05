@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: the secret scan in validate-exobrain.sh (gitleaks over the commits added against the default branch; self-skips without gitleaks)
 # test-secret-scan.sh — the secret scan in validate-exobrain.sh (AGENTS.md §
 # Security: never commit secrets): gitleaks over the commits a branch adds against
 # the default branch, grandfathering the history, redacting what it finds, and

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: the index-row check in validate-exobrain.sh (a row for an optional skill, tool doc, domain, or mount hold that a branch writes past the word cap)
 # test-index-rows.sh — the index-row check in validate-exobrain.sh. An optional
 # skill, a tool doc, a domain, and a mount's held domain each get one row in the
 # auto-loaded indexes, cut at a word cap (INDEX_ROW_WORDS in skills-registry.sh);

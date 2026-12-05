@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: the machine-specific-path gate in validate-exobrain.sh (absolute home paths caught, relative paths through a home/ directory not, non-ASCII names reached through changed-paths.sh)
 # test-portable-paths.sh — the machine-specific-path check in
 # validate-exobrain.sh (AGENTS.md § Conventions: no absolute /Users/<someone>/ or
 # /home/<someone>/ paths outside host scope, because global and person scopes are

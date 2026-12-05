@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: scripts/skills-validate.sh (every registry error, undeclared dirs as info, exit codes, the dirs it never walks)
 # test-skills-validate.sh — scripts/skills-validate.sh: every error it raises
 # (a declaration without its SKILL.md, an external declaration without a full
 # source, an override naming no declaration — in-tree or external), undeclared

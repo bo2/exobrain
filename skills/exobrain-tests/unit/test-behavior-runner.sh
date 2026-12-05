@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: skills/exobrain-tests/behavior/run.sh (the record of what a run tested and what each case covers, which the persist gate reads, skill cases beside their skill, --scope wiring, per-case env.sh and permission mode, the stub PATH under codex, the model each case runs on, --parallel, a failed setup or agent session reported as ERROR, and the authoring review run first)
 # test-behavior-runner.sh — tests for the behavior suite's runner
 # (skills/exobrain-tests/behavior/run.sh): the record of what a run tested, which
 # persist.sh reads to decide whether a spec change is verified, --scope wiring, a

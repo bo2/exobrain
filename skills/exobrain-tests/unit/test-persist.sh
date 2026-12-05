@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# covers: scripts/persist.sh (the one-command land from a worktree, its gates — the verification gate by kind of change included — and resume paths, --detach, and --sweep)
 # test-persist.sh — tests for persist.sh: the one-command land from a worktree
 # onto the default branch, and its --sweep over pending worktrees. Exercises the
 # framework script in <repo>/scripts/ of whichever instance this suite is
