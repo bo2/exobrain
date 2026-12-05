@@ -71,9 +71,11 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   relink (the chain's registries, never from a sandbox, a failure that does not fail
   the connect), the root `AGENTS.md` inlined ahead of OpenClaw's deeper scopes, the
   fetcher following a branch ref and keeping a tag pinned, and a hard-wrapped tool-doc
-  purpose joined whole in the tools index. Codex regressions cover personal-home
-  isolation, worktree skill discovery and context rewiring, missing-surface
-  healthchecks, and multiline skill descriptions in the generated index.
+  purpose joined whole in the tools index, and the relink hooks doing nothing in a
+  linked worktree. Worktree cases cover both agents' skill discovery, Codex's marker
+  in either form, and paths the branch does not ignore left out. Codex regressions
+  cover personal-home isolation, context rewiring, missing-surface healthchecks, and
+  multiline skill descriptions in the generated index.
 - **`test-mounts.sh`** — mounts: `mounts.sh` enable/disable/sync/status/worktree
   against a bare content-only repository whose default branch is not a conventional
   name, the mounted sections of each agent's knowledge index (held domains only, no
@@ -160,7 +162,8 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   verification gate (which run records cover a spec change — tested tree, wired scope,
   sidecar agent — and, for the rest of the machinery, the unit suite the script runs,
   the flag the agent asserts, and the claim that carries it into a sweep), timeline
-  rows, resume after an interrupted run, conflict handling, the no-remote fast-forward,
+  rows, resume after an interrupted run, conflict handling, the retry's branch sync
+  running no hooks, the wait for required checks and its cap, the no-remote fast-forward,
   `--detach` (foreground commit and gate refusal, background land), findings an
   unattended land posts as a PR review (once, across a resume), `--context`, and
   `--sweep`'s claimed / quiet / dirty / unverified / stale rules.

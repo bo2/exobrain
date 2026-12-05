@@ -22,7 +22,7 @@ A memory-consolidation pass is therefore an exobrain review, not a filing exerci
 
 ## Persisting from a chat turn
 
-A turn that answers a channel message is a chat turn in the sense of the `exobrain-persist` skill § Land; a scheduled (cron) session is not. That step says which form of `scripts/persist.sh` each runs. Anything the chat turn reads back after saving reads the worktree file; later turns read the default branch once the land completes. A land that fails after the commit is retried by the host's scheduled `scripts/persist.sh --sweep`; no chat turn reports on it.
+A turn that answers a channel message lands with `scripts/persist.sh --detach` in place of the foreground form in `exobrain-persist` step 4; it takes the same options. It commits, returns at once, and finishes the land in a process of its own, so the reply goes out on the commit, says the merge is pending, and names no PR, link, or merge — none exists yet. Never run the foreground form in such a turn, and never wait for or poll the detached land. A scheduled (cron) session lands in the foreground. Anything the turn reads back after saving reads the worktree file; later turns read the default branch once the land completes. A land that fails after the commit is retried by the host's scheduled `scripts/persist.sh --sweep`; no chat turn reports on it. Host setup and recovery: [`knowledge/exobrain/landing.md`](knowledge/exobrain/landing.md) § OpenClaw background lands.
 
 ## Git history hygiene
 
