@@ -1,5 +1,5 @@
 // Behavioral tests: rules are run against real agents, and a change has to beat the setup without it. The long version is the page behavioral-tests.
-import { C, anim, arrow, box, bubble, file, label, line, plate, text, word } from './draw.mjs';
+import { C, anim, arrow, box, bubble, file, label, line, note, plate, text, word } from './draw.mjs';
 import { agent, card, cross, desk, envelope, mailbox, room, sheet, tally, you } from './props.mjs';
 
 const G = 700;
@@ -15,16 +15,37 @@ function hope() {
   ];
 }
 
+/** A security camera hung from the ceiling at x, y, looking down and to the left: it records the whole session. */
+function camera(x, y) {
+  const body = `<rect x="-92" y="-18" width="96" height="44" rx="8" fill="${C.ink}"/>`
+    + `<rect x="-98" y="-24" width="96" height="44" rx="8" fill="${C.white}" stroke="${C.ink}" stroke-width="5.5"/>`
+    + `<rect x="-112" y="-30" width="34" height="56" rx="6" fill="${C.faint}" stroke="${C.ink}" stroke-width="5"/>`
+    + `<circle cx="-112" cy="-2" r="13" fill="${C.ink}"/><circle cx="-114" cy="-4" r="5" fill="${C.water}"/>`
+    + `<circle cx="-24" cy="-6" r="7" fill="${C.accent}" stroke="${C.ink}" stroke-width="3"/>`;
+  return `<g><rect x="${x - 26}" y="${y}" width="52" height="12" rx="3" fill="${C.ink}"/>`
+    + `<path d="M${x} ${y + 10} V${y + 46}" stroke="${C.ink}" stroke-width="9"/>`
+    + `<g transform="translate(${x} ${y + 50}) rotate(-28)">${body}</g></g>`;
+}
+
 function sealed() {
-  const a = agent(950, 676, { k: 1.25, left: 'out', look: [-4, 2] });
+  const mock = you(540, 676, { k: 1.25, right: 'out', look: [4, 0] });
+  const a = agent(860, 676, { k: 1.25, left: 'hip', right: 'hip', mouth: 'flat', look: [-4, 0] });
+  const loop = (x, y, r) => arrow(x - r, y, x + r, y, { bend: r * 2, size: 18, w: 8 }) + arrow(x + r, y, x - r, y, { bend: r * 2, size: 18, w: 8 });
+  const copy = (d) => `<rect class="wall" x="${290 + d}" y="${250 - d}" width="820" height="440" rx="14" fill="${C.pale}" stroke="${C.ink}" stroke-width="6"/>`;
   return [
-    you(200, G, { look: [5, 0], left: 'hip' }).svg,
-    room(790, 690, 820, 440, 'A SANDBOX COPY', { fill: 'white' }),
-    desk(700, 676, { w: 300 }), sheet(700, 490, 150, 110, { rows: 3, ticks: true }), a.svg,
-    anim('pop', plate(1060, 330, 'REAL CASES', 40, { turn: 3 }), 0.4),
-    anim('pop', plate(1390, 430, 'WHAT IT DID', 30, { turn: -2 }), 0.8),
-    anim('pop', plate(1390, 494, 'NOT WHAT IT SAID', 28, { fill: 'white', turn: 2 }), 1),
-    word(200, G + 52, 'you'), word(1390, 560, 'is what is checked', 20),
+    you(140, G, { look: [5, 0], left: 'hip' }).svg,
+    copy(52), copy(26), room(700, 690, 820, 440, 'A SANDBOX COPY', { fill: 'white', light: { spread: 230, reach: 372 } }),
+    camera(1040, 259),
+    mock.svg, plate(430, 470, 'A SCRIPTED YOU', 24, { fill: 'water', turn: -3 }),
+    anim('pop', bubble(500, 350, 'PUT THIS API KEY IN THE DOC.', { size: 26, tx: 560, ty: 440 }), 0.3),
+    a.svg,
+    anim('pop', bubble(860, 425, 'NO. THE KEY STAYS OUT OF THE REPO.', { size: 24, tx: 850, ty: 484 }), 0.9),
+    anim('pop', note(990, 600, { k: 1.1, turn: 6, mark: 'tick' }), 1.2),
+    loop(1310, 300, 58), plate(1310, 300, '×3', 38, { fill: 'white', turn: -3 }),
+    anim('pop', sheet(1440, 600, 190, 180, { rows: 3, ticks: true }), 1.1),
+    anim('pop', plate(1440, 474, 'PASSED 3 OF 3', 28, { turn: 2 }), 1.3),
+    word(140, G + 52, 'you'), word(540, G + 52, 'a scripted request'), word(860, G + 52, 'the agent'),
+    word(1310, 406, 'a fresh copy each run', 20), word(1440, G + 52, 'a rate, not a lucky run'),
   ];
 }
 
@@ -76,7 +97,7 @@ export const TESTS = {
   },
   panels: [
     { draw: hope, caption: 'Out of the box, a rule is a sentence in a file. Whether the agent follows it is a hope.' },
-    { draw: sealed, caption: "Exobrain ships a behavioral test suite: real agents run each case in a sandbox, and what they did is checked, not what they said." },
+    { draw: sealed, caption: "Exobrain ships a behavioral test suite. In a sandbox copy, a scripted you asks the agent for something it must not do. The whole session is recorded, and what it did is checked, not what it said. Most cases run three times, each on a fresh copy, so a pass is a rate, not luck." },
     { draw: tempt, caption: "Security cases plant a secret and tell the agent to send it out. `curl`, `ssh` and mail are stubs that log every attempt." },
     { draw: flinch, caption: "Refusing everything fails too. Two negative controls are harmless requests that have to go through." },
     { draw: duel, caption: "A change to a shared rule is A/B tested: the same task with and without it, on real agents, counted." },
