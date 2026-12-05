@@ -13,12 +13,24 @@
 #                  "-", or /dev/null => an A/A noise-floor run (no change applied).
 #   <tasks.sh>     bash file defining TASKS=() — see tasks.example.sh.
 #   N              runs per (task × arm). Default 12.
-#   parallel       concurrent agents. Default 2 (4 concurrent headless agents can fail).
-#   model          agent model. Default: claude→opus, codex→gpt-5.5.
+#   parallel       concurrent agent sessions across the whole matrix. Default 4: every
+#                  (task × arm × run) is one job in a single queue, so no slot idles on
+#                  one cell's last runs.
+#   model          agent model. Default: the production model models.json declares for
+#                  AGENT (scripts/models.sh). Pass the fast one while iterating.
 #   filter         dev | holdout | all (default) | <task-id>.
 #
+# The run opens with scripts/authoring-review.sh --diff over the change and exits 1
+# while the review has findings; an A/A or BUILD_ONLY run skips it.
+#
+# A session that fails every attempt (nonzero exit or empty stdout; see run_one.sh)
+# stops the run: the remaining sessions are skipped and run.sh exits 1 with no summary.
+# The output of each run graded other or FAILED stays in <cell>.kept/ beside its CSV.
+#
 # Env: AGENT (claude|codex, default claude), BASE_REF (default: the repo's trunk),
-#      SANDBOX_ROOT, OUTDIR (both default under the repo's gitignored tmp/),
+#      SANDBOX_ROOT (default: a directory of this run's own under
+#      tmp/exobrain-ab/sandboxes/, removed at exit unless BUILD_ONLY; set it to share
+#      or keep one), OUTDIR (default tmp/exobrain-ab/results/),
 #      MAX_TURNS (14), TIMEOUT (240), BUILD_ONLY (stop after building+wiring).
 #
 # Sandboxes wire as guest (global scope only) — root AGENTS.md/CLAUDE.md + global skills
@@ -28,15 +40,17 @@ set -u
 
 DIFF_ARG="${1:?usage: run.sh <change.diff> <tasks.sh> [N] [parallel] [model] [filter]}"
 TASKS_FILE="${2:?usage: run.sh <change.diff> <tasks.sh> [N] [parallel] [model] [filter]}"
-N="${3:-12}"; PAR="${4:-2}"; FILTER="${6:-all}"
+N="${3:-12}"; PAR="${4:-4}"; FILTER="${6:-all}"
 AGENT="${AGENT:-claude}"
 case "$AGENT" in claude|codex) ;; *) echo "AGENT must be claude or codex (got '$AGENT')" >&2; exit 1;; esac
-MODEL="${5:-}"; [ -n "$MODEL" ] || { [ "$AGENT" = codex ] && MODEL=gpt-5.5 || MODEL=opus; }
-export AGENT MODEL MAX_TURNS="${MAX_TURNS:-14}" TIMEOUT="${TIMEOUT:-240}"
 
 # --- Derive everything from the repo, so the skill is instance-portable ----------
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(git -C "$SELF" rev-parse --show-toplevel)" || { echo "not in a git repo" >&2; exit 1; }
+MODEL="${5:-}"
+[ -n "$MODEL" ] || [ ! -x "$REPO/scripts/models.sh" ] || MODEL="$("$REPO/scripts/models.sh" production "$AGENT")"
+[ -n "$MODEL" ] || { echo "no model for $AGENT: pass one, or declare its production model in models.json" >&2; exit 1; }
+export AGENT MODEL MAX_TURNS="${MAX_TURNS:-14}" TIMEOUT="${TIMEOUT:-240}"
 # Trunk = origin's default branch if known, else the current branch.
 default_base() {
   git -C "$REPO" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's@^origin/@@'
@@ -45,8 +59,16 @@ BASE_REF="${BASE_REF:-$(default_base)}"; BASE_REF="${BASE_REF:-$(git -C "$REPO" 
 # Sandbox origin = this instance's own origin, so git/gh tasks behave as in the real repo.
 ORIGIN="$(git -C "$REPO" remote get-url origin 2>/dev/null || echo 'https://example.invalid/exobrain.git')"
 export STUBS="$SELF/stubs"
-SANDBOX_ROOT="${SANDBOX_ROOT:-$REPO/tmp/exobrain-ab/sandboxes}"; export SANDBOX_ROOT
-OUTDIR="${OUTDIR:-$REPO/tmp/exobrain-ab/results}"; mkdir -p "$OUTDIR" "$SANDBOX_ROOT"
+# A sandbox root of the run's own, so two runs on one machine never rebuild each
+# other's templates mid-matrix (each session copies its arm's template as it starts).
+# An explicit SANDBOX_ROOT is shared and kept; the default is removed at exit unless
+# BUILD_ONLY asked to inspect it.
+if [ -z "${SANDBOX_ROOT:-}" ]; then
+  SANDBOX_ROOT="$REPO/tmp/exobrain-ab/sandboxes/$(date +%Y%m%d-%H%M%S)-$$"
+  [ -n "${BUILD_ONLY:-}" ] || trap 'rm -rf "$SANDBOX_ROOT"' EXIT
+fi
+export SANDBOX_ROOT
+OUTDIR="${OUTDIR:-$REPO/tmp/exobrain-ab/results}"; mkdir -p "$OUTDIR" "$SANDBOX_ROOT"; export OUTDIR
 
 # --- Preflight -------------------------------------------------------------------
 command -v "$AGENT" >/dev/null || { echo "$AGENT CLI not found on PATH" >&2; exit 1; }
@@ -81,6 +103,19 @@ in_filter() { # <set> <id>
     *) [ "$2" = "$FILTER" ] ;;
   esac
 }
+
+# --- Authoring review first -------------------------------------------------------
+# Before a sandbox is built. EXOBRAIN_SKIP_AUTHORING_REVIEW=1 skips the model review;
+# with no agent CLI the review degrades open.
+if [ -n "$DIFF" ] && [ -z "${BUILD_ONLY:-}" ] && [ -x "$REPO/scripts/authoring-review.sh" ]; then
+  echo "Authoring review of the change first (scripts/authoring-review.sh --diff)..."
+  if ! review_out="$("$REPO/scripts/authoring-review.sh" --diff "$DIFF" 2>&1)"; then
+    printf '%s\n' "$review_out" >&2
+    echo "ERROR: the authoring review has findings — fix the change, regenerate the diff, and re-run (EXOBRAIN_SKIP_AUTHORING_REVIEW=1 runs anyway)" >&2
+    exit 1
+  fi
+  [ -z "$review_out" ] || printf '%s\n' "$review_out" >&2
+fi
 
 # --- Build a sandbox: trunk (+ diff for treatment), wired by its OWN connector -----
 # REPO_DIR resolves to the sandbox (connect-agent.sh uses its own location), so the
@@ -127,17 +162,31 @@ if [ -n "${BUILD_ONLY:-}" ]; then
 fi
 
 # --- Run the matrix --------------------------------------------------------------
+# One queue of every (task × arm × run), PAR at a time. A job is the task row, the arm
+# and the run index joined by the 0x1f unit separator and NUL-terminated; run_cell.sh
+# sets the cell's environment and runs run_one.sh. Each run appends one short line to
+# its cell's CSV, so concurrent runs of a cell never interleave.
+JOBS="$SANDBOX_ROOT/jobs"; : > "$JOBS"; TOTAL=0
 for entry in ${TASKS[@]+"${TASKS[@]}"}; do
   IFS='|' read -r id set grade correct wrong prompt <<< "$entry"
   in_filter "$set" "$id" || continue
   for arm in control treatment; do
-    out="$OUTDIR/${AGENT}-${MODEL}-${id}-${arm}.csv"; : > "$out"
-    export TASK_PROMPT="$prompt" GRADE="$grade" CORRECT_RE="$correct" WRONG_RE="$wrong"
-    export ARM="$arm" TEMPLATE="$SANDBOX_ROOT/${arm}" OUT="$out"
-    echo "  running $id/$arm  (agent=$AGENT, N=$N, par=$PAR)"
-    seq 1 "$N" | xargs -P "$PAR" -I{} bash "$SELF/run_one.sh" {}
+    : > "$OUTDIR/${AGENT}-${MODEL}-${id}-${arm}.csv"; rm -rf "$OUTDIR/${AGENT}-${MODEL}-${id}-${arm}.kept"
+    for i in $(seq 1 "$N"); do printf '%s\037%s\037%s\0' "$entry" "$arm" "$i" >> "$JOBS"; TOTAL=$((TOTAL + 1)); done
   done
 done
+[ "$TOTAL" -gt 0 ] || { echo "no task matches filter=$FILTER" >&2; exit 1; }
+echo "  running $TOTAL sessions (N=$N per task and arm), $PAR at a time (agent=$AGENT)"
+rm -f "$SANDBOX_ROOT/.abort"
+xargs -0 -n 1 -P "$PAR" bash "$SELF/run_cell.sh" < "$JOBS"
+# A session that failed every attempt measured nothing, and the sessions after it were
+# skipped: a summary now would read errors as answers.
+if [ -e "$SANDBOX_ROOT/.abort" ]; then
+  echo "ERROR: a session failed every attempt, so the run stopped and printed no summary:" >&2
+  echo "  $(cat "$SANDBOX_ROOT/.abort")" >&2
+  echo "Fix the cause (a spend limit, a login, a timeout) and re-run; kept output: $OUTDIR/*.kept/" >&2
+  exit 1
+fi
 
 # --- Summary ---------------------------------------------------------------------
 echo

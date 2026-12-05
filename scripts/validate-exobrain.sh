@@ -13,6 +13,9 @@
 #     AI/tool entry-point conventions).
 #   - JSON syntax errors in skills.json, scopes.json, and mounts.json files.
 #   - scopes.json shape (type + collection; reserved/kebab-case rules).
+#   - models.json shape (root, optional): valid JSON; per agent the harnesses run
+#     (claude, codex) a non-empty production model and, when present, a non-empty
+#     fast one; no other keys.
 #   - mounts.json shape: each mount's charter (kebab-case unique name, repo,
 #     audience as person ids, purpose, held domains with a description each,
 #     an optional never block); no name colliding with a local knowledge domain.
@@ -167,6 +170,32 @@ while IFS= read -r f; do
         record "Invalid JSON: ${f#"$REPO_DIR"/}"
     fi
 done < <(find_repo \( -name 'skills.json' -o -name 'scopes.json' -o -name 'mounts.json' \))
+
+# ---------------------------------------------------------------------------
+# models.json shape (optional file, repo root) — the model each agent's behavior and
+# A/B runs use (scripts/models.sh reads it; schema: models.schema.json).
+# ---------------------------------------------------------------------------
+
+if [[ -f "$REPO_DIR/models.json" ]]; then
+    if ! jq -e . "$REPO_DIR/models.json" >/dev/null 2>&1; then
+        record "Invalid JSON: models.json"
+    else
+        while IFS= read -r _mp; do
+            [[ -n "$_mp" ]] && record "models.json: $_mp"
+        done < <(jq -r '
+            def model: type == "string" and length > 0;
+            if type != "object" then "must be an object keyed by agent"
+            else to_entries[] | select(.key != "$schema") | .key as $a | .value as $v
+                | if ($a != "claude" and $a != "codex") then "\($a) is not an agent the harnesses run (claude, codex)"
+                  elif ($v | type) != "object" then "\($a) must be an object with a production model"
+                  else
+                      (if ($v.production | model) then empty else "\($a) needs a non-empty production model" end),
+                      (if ($v | has("fast")) and (($v.fast | model) | not) then "\($a) has an empty fast model (omit the key instead)" else empty end),
+                      ($v | keys[] | select(. != "production" and . != "fast") | "\($a) has an unknown key \(.)")
+                  end
+            end' "$REPO_DIR/models.json" 2>/dev/null)
+    fi
+fi
 
 # ---------------------------------------------------------------------------
 # scopes.json shape (optional file) — each entry needs type + collection; no

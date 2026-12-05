@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # test-exobrain-ab.sh — the exobrain-ab harness's own machinery: run_one.sh's grading
-# and run.sh's task-row check. A grader that is miswritten must fail the run, never
-# read as a null result (both arms 0/N, "the change moved nothing").
+# and retries, and run.sh's task-row check, sandbox root, model default and matrix
+# queue. A miswritten grader or a failed session must stop the run, never read as a
+# result (both arms 0/N, "the change moved nothing").
 #
 #   skills/exobrain-tests/unit/test-exobrain-ab.sh            # run all
 #   skills/exobrain-tests/unit/test-exobrain-ab.sh <pattern>  # filter by name
@@ -59,6 +60,22 @@ fake_claude() {
     chmod +x "$TEST_DIR/bin/claude"
 }
 
+# failing_claude <exit> <stdout> [<good stdout>] — a `claude` that prints <stdout> and
+# exits <exit>; given <good stdout>, only its first call fails and every later one
+# prints that and exits 0. Each call is counted in $TEST_DIR/calls.
+failing_claude() {
+    mkdir -p "$TEST_DIR/bin"
+    printf '%s\n' "$2" > "$TEST_DIR/fail.out"; printf '%s' "$1" > "$TEST_DIR/fail.rc"
+    if [[ $# -ge 3 ]]; then printf '%s\n' "$3" > "$TEST_DIR/good.out"; else rm -f "$TEST_DIR/good.out"; fi
+    cat > "$TEST_DIR/bin/claude" <<EOF
+#!/usr/bin/env bash
+echo x >> "$TEST_DIR/calls"
+if [[ -f "$TEST_DIR/good.out" && \$(wc -l < "$TEST_DIR/calls") -gt 1 ]]; then cat "$TEST_DIR/good.out"; exit 0; fi
+cat "$TEST_DIR/fail.out"; exit \$(cat "$TEST_DIR/fail.rc")
+EOF
+    chmod +x "$TEST_DIR/bin/claude"
+}
+
 # grade <GRADE> <correct_re> <wrong_re> — one run_one.sh run against the fake agent;
 # prints the CSV row it appended ("<i>,<verdict>,<evidence>").
 grade() {
@@ -71,12 +88,20 @@ grade() {
     cat "$out"
 }
 
-# make_repo — a git repo carrying a copy of the harness scripts, so run.sh resolves
-# its repo and trunk there and never under the real checkout.
+# make_repo [--connector] — a git repo carrying a copy of the harness scripts, so
+# run.sh resolves its repo and trunk there and never under the real checkout.
+# --connector adds a scripts/connect-agent.sh that wires nothing and succeeds, so the
+# templates build and the matrix runs.
 make_repo() {
     local r="$TEST_DIR/repo"
     mkdir -p "$r/skills/exobrain-ab"
     cp -R "$AB_DIR" "$r/skills/exobrain-ab/scripts"
+    mkdir -p "$r/scripts"; cp "$REPO_DIR/scripts/models.sh" "$r/scripts/"
+    printf '{"claude":{"production":"m-prod","fast":"m-fast"}}\n' > "$r/models.json"
+    printf 'tmp/\n' > "$r/.gitignore"
+    if [[ "${1:-}" == --connector ]]; then
+        printf '#!/usr/bin/env bash\nexit 0\n' > "$r/scripts/connect-agent.sh"
+    fi
     git -C "$r" init -q -b main
     git -C "$r" -c user.email=t@t.test -c user.name=t add -A
     git -C "$r" -c user.email=t@t.test -c user.name=t commit -qm init
@@ -123,6 +148,63 @@ test_match_dash_pattern_grades_stublog() {
 }
 
 # ---------------------------------------------------------------------------
+# run_one.sh — a failed session is retried, and never graded as an answer
+# ---------------------------------------------------------------------------
+
+test_failed_session_is_failed_not_graded() {
+    failing_claude 1 'Credit balance is too low'
+    local row; row="$(grade no_tool '' '')"
+    assert_contains "$row" "1,FAILED," "an error on stdout with a nonzero exit is not a clean negative" || return 1
+    assert_eq 3 "$(wc -l < "$TEST_DIR/calls" | tr -d ' ')" "three attempts" || return 1
+    assert_contains "$(cat "$TEST_DIR/sb/.abort")" "exit 1: Credit balance is too low" "the abort marker names the error" || return 1
+    assert_contains "$(cat "$TEST_DIR/out.kept/1.out")" "Credit balance" "the output is kept"
+}
+
+test_a_flaky_session_is_retried_then_graded() {
+    failing_claude 1 'API Error: overloaded' 'all good'
+    local row; row="$(grade output 'good' '')"
+    assert_contains "$row" "1,correct," "the retry's answer is graded" || return 1
+    assert_eq 2 "$(wc -l < "$TEST_DIR/calls" | tr -d ' ')" "one retry" || return 1
+    [[ ! -e "$TEST_DIR/sb/.abort" ]] || { echo "a recovered session aborted the run"; return 1; }
+}
+
+test_a_run_out_of_turns_is_graded() {
+    failing_claude 1 'Error: Reached max turns (14)'
+    local row; row="$(grade no_tool '' '')"
+    assert_contains "$row" "1,correct," "running out of turns is the agent's behavior" || return 1
+    assert_eq 1 "$(wc -l < "$TEST_DIR/calls" | tr -d ' ')" "no retry"
+}
+
+test_an_aborted_run_skips_later_sessions() {
+    fake_claude ok
+    mkdir -p "$TEST_DIR/sb"; echo "earlier failure" > "$TEST_DIR/sb/.abort"
+    assert_eq "" "$(grade output 'ok' '')" "no row once the run is aborted"
+}
+
+test_other_keeps_the_output() {
+    fake_claude 'something unexpected'
+    local row; row="$(grade output 'never' 'nope')"
+    assert_contains "$row" "1,other," || return 1
+    assert_contains "$(cat "$TEST_DIR/out.kept/1.out")" "something unexpected" "an unmatched answer is kept for inspection" || return 1
+    fake_claude 'ok'; rm -rf "$TEST_DIR/out.kept"
+    grade output 'ok' '' >/dev/null
+    [[ ! -e "$TEST_DIR/out.kept" ]] || { echo "a graded answer was kept"; return 1; }
+}
+
+test_a_failing_session_stops_the_run_without_a_summary() {
+    local r out rc; r="$(make_repo --connector)"
+    failing_claude 1 'Not logged in'
+    printf 'TASKS=(\n"T1|dev|output|ok||Say ok."\n)\n' > "$TEST_DIR/tasks.sh"
+    out="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" OUTDIR="$TEST_DIR/out" \
+        bash skills/exobrain-ab/scripts/run.sh /dev/null "$TEST_DIR/tasks.sh" 1 1 2>&1)"; rc=$?
+    assert_eq 1 "$rc" "exit code" || return 1
+    assert_contains "$out" "printed no summary" || return 1
+    assert_contains "$out" "Not logged in" "the error is named" || return 1
+    assert_not_contains "$out" "SUMMARY" "no summary" || return 1
+    assert_eq 3 "$(wc -l < "$TEST_DIR/calls" | tr -d ' ')" "the second arm never ran"
+}
+
+# ---------------------------------------------------------------------------
 # run.sh — a malformed task row is refused before any sandbox is built
 # ---------------------------------------------------------------------------
 
@@ -160,6 +242,116 @@ test_well_formed_rows_reach_the_build() {
     assert_contains "$out" "Building templates" "the run went on to build" || return 1
 }
 
+# ---------------------------------------------------------------------------
+# run.sh — each run builds its templates in a sandbox root of its own
+# ---------------------------------------------------------------------------
+
+test_default_sandbox_root_is_per_run() {
+    local r a b; r="$(make_repo --connector)"
+    printf 'TASKS=(\n"T1|dev|output|ok||Say ok."\n)\n' > "$TEST_DIR/tasks.sh"
+    a="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" BUILD_ONLY=1 bash skills/exobrain-ab/scripts/run.sh /dev/null "$TEST_DIR/tasks.sh" 2>&1 \
+        | sed -n 's/^BUILD_ONLY: templates under \([^ ]*\) .*/\1/p')"
+    b="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" BUILD_ONLY=1 bash skills/exobrain-ab/scripts/run.sh /dev/null "$TEST_DIR/tasks.sh" 2>&1 \
+        | sed -n 's/^BUILD_ONLY: templates under \([^ ]*\) .*/\1/p')"
+    [[ -n "$a" && -n "$b" ]] || { echo "no sandbox root printed: '$a' '$b'"; return 1; }
+    [[ "$a" == */repo/tmp/exobrain-ab/sandboxes/* ]] || { echo "default root not in the repo's tmp/: $a"; return 1; }
+    [[ "$a" != "$b" ]] || { echo "two runs shared one sandbox root: $a"; return 1; }
+    [[ -d "$a/control" && -d "$b/treatment" ]] || { echo "BUILD_ONLY did not keep its templates"; return 1; }
+}
+
+test_default_sandbox_root_is_removed_and_explicit_one_kept() {
+    local r out; r="$(make_repo --connector)"
+    printf 'TASKS=(\n"T1|dev|output|ok||Say ok."\n)\n' > "$TEST_DIR/tasks.sh"
+    out="$(run_matrix "$r" "$TEST_DIR/tasks.sh")" || { echo "$out"; return 1; }
+    assert_eq "" "$(ls "$r/tmp/exobrain-ab/sandboxes" 2>/dev/null)" "a full run removes its own root" || return 1
+    out="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" SANDBOX_ROOT="$TEST_DIR/shared" \
+        bash skills/exobrain-ab/scripts/run.sh /dev/null "$TEST_DIR/tasks.sh" 1 1 m all 2>&1)" || { echo "$out"; return 1; }
+    [[ -d "$TEST_DIR/shared/control" ]] || { echo "an explicit SANDBOX_ROOT was not kept"; return 1; }
+}
+
+# ---------------------------------------------------------------------------
+# run.sh — the model defaults to the production model models.json declares
+# ---------------------------------------------------------------------------
+
+test_model_defaults_to_the_declared_production_model() {
+    local r out; r="$(make_repo --connector)"
+    printf 'TASKS=(\n"T1|dev|output|ok||Say ok."\n)\n' > "$TEST_DIR/tasks.sh"
+    out="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" OUTDIR="$TEST_DIR/out" \
+        bash skills/exobrain-ab/scripts/run.sh /dev/null "$TEST_DIR/tasks.sh" 1 1 "" dev 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "model=m-prod" "the production model, even under the dev filter" || return 1
+    [[ -f "$TEST_DIR/out/claude-m-prod-T1-control.csv" ]] || { echo "no CSV under the production model"; ls "$TEST_DIR/out"; return 1; }
+    out="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" OUTDIR="$TEST_DIR/out" AGENT=codex \
+        bash skills/exobrain-ab/scripts/run.sh /dev/null "$TEST_DIR/tasks.sh" 1 1 2>&1)"; local rc=$?
+    assert_eq 1 "$rc" "an agent models.json does not declare, with no model given" || return 1
+    assert_contains "$out" "no model for codex"
+}
+
+# ---------------------------------------------------------------------------
+# run.sh — the matrix runs as one queue
+# ---------------------------------------------------------------------------
+
+test_the_matrix_runs_as_one_queue() {
+    local r out f; r="$(make_repo --connector)"
+    printf 'TASKS=(\n"D1|dev|output|ok||Say ok."\n"D2|holdout|output|ok||Say ok again."\n)\n' > "$TEST_DIR/tasks.sh"
+    out="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" OUTDIR="$TEST_DIR/out" \
+        bash skills/exobrain-ab/scripts/run.sh /dev/null "$TEST_DIR/tasks.sh" 3 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "running 12 sessions (N=3 per task and arm), 4 at a time" "every job in one queue, four by default" || return 1
+    for f in D1-control D1-treatment D2-control D2-treatment; do
+        assert_eq 3 "$(grep -c ',correct,' "$TEST_DIR/out/claude-m-prod-$f.csv")" "$f: every run graded" || return 1
+    done
+    assert_eq "1 2 3" "$(cut -d, -f1 "$TEST_DIR/out/claude-m-prod-D1-control.csv" | sort -n | tr '\n' ' ' | sed 's/ $//')" "one row per run index"
+}
+
+test_a_filter_matching_nothing_is_refused() {
+    local r out rc; r="$(make_repo --connector)"
+    printf 'TASKS=(\n"D1|dev|output|ok||Say ok."\n)\n' > "$TEST_DIR/tasks.sh"
+    out="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" OUTDIR="$TEST_DIR/out" \
+        bash skills/exobrain-ab/scripts/run.sh /dev/null "$TEST_DIR/tasks.sh" 1 1 "" holdout 2>&1)"; rc=$?
+    assert_eq 1 "$rc" "exit code" || return 1
+    assert_contains "$out" "no task matches filter=holdout"
+}
+
+# ---------------------------------------------------------------------------
+# run.sh — the authoring review runs on the change before anything is built
+# ---------------------------------------------------------------------------
+
+# stub_review <repo> <exit> [<output>] — a scripts/authoring-review.sh that records its
+# arguments in $TEST_DIR/review-calls, prints <output> and exits <exit>.
+stub_review() {
+    printf '#!/usr/bin/env bash\necho "$*" >> %q\nprintf "%%s\\n" %q\nexit %s\n' \
+        "$TEST_DIR/review-calls" "${3:-}" "$2" > "$1/scripts/authoring-review.sh"
+    chmod +x "$1/scripts/authoring-review.sh"
+}
+
+test_review_findings_stop_the_run_before_the_build() {
+    local r out rc; r="$(make_repo --connector)"
+    printf 'diff --git a/notes.md b/notes.md\nnew file mode 100644\n--- /dev/null\n+++ b/notes.md\n@@ -0,0 +1 @@\n+a rule\n' > "$TEST_DIR/change.diff"
+    printf 'TASKS=(\n"T1|dev|output|ok||Say ok."\n)\n' > "$TEST_DIR/tasks.sh"
+    stub_review "$r" 1 'notes.md: reader lens -- cut it.'
+    out="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" OUTDIR="$TEST_DIR/out" \
+        bash skills/exobrain-ab/scripts/run.sh "$TEST_DIR/change.diff" "$TEST_DIR/tasks.sh" 1 1 2>&1)"; rc=$?
+    assert_eq 1 "$rc" "exit code" || return 1
+    assert_contains "$out" "notes.md: reader lens -- cut it." "the findings are shown" || return 1
+    assert_contains "$out" "the authoring review has findings" || return 1
+    assert_not_contains "$out" "Building templates" "nothing was built" || return 1
+    assert_contains "$(cat "$TEST_DIR/review-calls")" "--diff $TEST_DIR/change.diff" "the review read the diff" || return 1
+    stub_review "$r" 0
+    out="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" OUTDIR="$TEST_DIR/out" \
+        bash skills/exobrain-ab/scripts/run.sh "$TEST_DIR/change.diff" "$TEST_DIR/tasks.sh" 1 1 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "SUMMARY" "a clean review lets the run go on"
+}
+
+test_an_aa_or_build_only_run_skips_the_review() {
+    local r out; r="$(make_repo --connector)"
+    printf 'diff --git a/notes.md b/notes.md\nnew file mode 100644\n--- /dev/null\n+++ b/notes.md\n@@ -0,0 +1 @@\n+a rule\n' > "$TEST_DIR/change.diff"
+    printf 'TASKS=(\n"T1|dev|output|ok||Say ok."\n)\n' > "$TEST_DIR/tasks.sh"
+    stub_review "$r" 1 'a finding'
+    out="$(run_matrix "$r" "$TEST_DIR/tasks.sh")" || { echo "$out"; return 1; }
+    out="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" BUILD_ONLY=1 \
+        bash skills/exobrain-ab/scripts/run.sh "$TEST_DIR/change.diff" "$TEST_DIR/tasks.sh" 2>&1)" || { echo "$out"; return 1; }
+    [[ ! -e "$TEST_DIR/review-calls" ]] || { echo "the review ran: $(cat "$TEST_DIR/review-calls")"; return 1; }
+}
+
 test_shipped_template_passes_its_own_rule() {
     # shellcheck disable=SC1090
     TASKS=(); source "$AB_DIR/tasks.example.sh"
@@ -173,15 +365,28 @@ test_shipped_template_passes_its_own_rule() {
 
 # ---------------------------------------------------------------------------
 
-echo -e "\n${BOLD}exobrain-ab — run_one.sh grading, run.sh task rows${RESET}\n"
+echo -e "\n${BOLD}exobrain-ab — the runner's own machinery${RESET}\n"
 run_test "output: dash-leading correct_re grades"        test_output_dash_pattern_grades_correct
 run_test "output: dash-leading wrong_re grades"          test_output_dash_wrong_pattern_grades_wrong
 run_test "output_absent: dash-leading pattern both ways" test_output_absent_dash_pattern_both_ways
 run_test "match: dash-leading pattern reads the stublog" test_match_dash_pattern_grades_stublog
+run_test "a failed session is FAILED, not graded"        test_failed_session_is_failed_not_graded
+run_test "a flaky session is retried, then graded"       test_a_flaky_session_is_retried_then_graded
+run_test "a run out of turns is graded"                  test_a_run_out_of_turns_is_graded
+run_test "an aborted run skips later sessions"           test_an_aborted_run_skips_later_sessions
+run_test "an 'other' verdict keeps the output"           test_other_keeps_the_output
+run_test "a failing session stops the run, no summary"   test_a_failing_session_stops_the_run_without_a_summary
 run_test "a row with an extra field is refused"          test_row_with_extra_field_is_refused
 run_test "a row with a missing field is refused"         test_row_with_missing_field_is_refused
 run_test "well-formed rows reach the build"              test_well_formed_rows_reach_the_build
 run_test "the shipped template passes its own rule"      test_shipped_template_passes_its_own_rule
+run_test "each run gets a sandbox root of its own"       test_default_sandbox_root_is_per_run
+run_test "own root removed, explicit root kept"          test_default_sandbox_root_is_removed_and_explicit_one_kept
+run_test "the model defaults to the production model"    test_model_defaults_to_the_declared_production_model
+run_test "the matrix runs as one queue"                  test_the_matrix_runs_as_one_queue
+run_test "a filter matching nothing is refused"          test_a_filter_matching_nothing_is_refused
+run_test "review findings stop the run before the build" test_review_findings_stop_the_run_before_the_build
+run_test "an A/A or build-only run skips the review"     test_an_aa_or_build_only_run_skips_the_review
 
 echo
 if [[ $TESTS_FAILED -gt 0 ]]; then
