@@ -90,7 +90,11 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   the branch name, the PR title), a land that removes framework files passing the gate
   and the proof gate, a relative `--context` handover, `audience` through a fake `gh`,
   and the review lens blocking an unattended land into a mount — as does a review that
-  did not answer.
+  did not answer; any review finding stopping an unattended land into the instance while
+  a mount is declared; a review gated by a private mount failing closed and reading
+  every changed text file; the `never.policy` definition carried in the lens; and a
+  local mount declared in `local/mounts.json`, read by status, enable, the index, the
+  healthcheck, the validator, and the gate, and gated against whatever the audiences.
 - **`test-agent-attribution.sh`** — `strip-agent-attribution.sh`, which the
   `commit-msg` hook runs: agent trailers and footers go in any case, a human
   co-author and prose about the rule stay, a clean message is left untouched; its
@@ -105,6 +109,25 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   bank export newly added under `knowledge/` or `workspaces/` is caught (any extension
   case), while an already-tracked file, text/SQL/chart formats, and paths outside those
   trees pass.
+- **`test-cross-refs.sh`** — `validate-exobrain.sh`'s added-line reference checks: a
+  `§` reference after a file's name that names no heading or bold label of it is
+  caught in each form `section-refs.py` reads, while a prefix, a numbered heading, an
+  unresolvable path, and a grandfathered, workspace, test or feed line pass; a knob's
+  numeric default beside its name is caught and a `NAME=value` usage passes; a merge
+  subject in a new timeline row is caught; a link into a dated workspace from a domain,
+  skill or spec is caught, while the workspaces guide, a timeline, a feed card, a link
+  between workspaces and a link already on the default branch pass.
+- **`test-spec-budget.sh`** — the auto-load word budgets: a changed root or scope spec
+  past its budget is refused naming the budget and what set it (the default, a
+  scope key, or a per-file entry winning over it), an unchanged offender and a README
+  pass, a malformed `budgets` block is refused; the healthcheck names an agent's
+  auto-loaded total (each `@-import` counted once) past `context_words`, silent under
+  it and advisory.
+- **`test-email-addresses.sh`** — `validate-exobrain.sh`'s email-address gate: more than
+  the allowed distinct addresses added to one file are refused, `_raw/` included, while
+  repeats in another case, reserved example and test domains, role mailboxes,
+  look-alikes, listed own domains with their subdomains, and lines already on the
+  default branch are not counted; the limit is a setting, and a non-number is refused.
 - **`test-portable-paths.sh`** — `validate-exobrain.sh`'s machine-specific-path gate:
   an absolute `/Users/…` or `/home/…` path in a changed file is caught, while a
   relative path through a directory named `home` or `Users`, a `<name>` placeholder,
@@ -133,12 +156,16 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   new-shared-skill proof gate and its rename grandfathering, the opt-out skipping only
   the model review, `--repo` and `--lens` (workspaces and every text file in scope under
   a lens), a mount lens failing closed when no engine answers while the instance
-  lens and no lens stay open, `--working-tree` (uncommitted and untracked files
+  lens and no lens stay open, a gated lens failing closed and reviewing every changed
+  text file, `--working-tree` (uncommitted and untracked files
   reviewed), and `--diff` (a diff file reviewed as given, as prose only).
 - **`test-secret-scan.sh`** — `validate-exobrain.sh`'s secret scan: a key planted in an
   outgoing commit is caught with its value redacted, a key already on the default branch
   is grandfathered, an inline `gitleaks:allow` passes, and without gitleaks the check is
   a note, not a violation. Cases needing gitleaks self-skip without it.
+- **`test-healthcheck-clock.sh`** — `exobrain-healthcheck.sh`'s clock line: first on
+  every run, early exits included, it gives the local date, time, zone, and UTC offset
+  (half-hour, negative, and zero offsets) with the UTC time beside it.
 - **`test-scratch-retention.sh`** — `exobrain-healthcheck.sh`'s scratch report: a `tmp/`
   entry or `_cache/` directory with no file touched in the window is named with its age
   and size, one fresh file clears a directory, the window is `EXOBRAIN_SCRATCH_DAYS`,

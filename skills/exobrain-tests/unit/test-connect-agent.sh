@@ -1631,9 +1631,11 @@ test_codex_health_checks_worktree() {
     local wt out; wt="$(make_codex_worktree)" || return 1
     out="$(bash "$wt/scripts/exobrain-healthcheck.sh" codex -v)" || return 1
     assert_contains "$out" 'connected and linked' "valid worktree passes" || return 1
+    assert_not_contains "$out" 'Agent: tell the person' "a healthy run carries no instruction for the agent" || return 1
     rm -f "$wt/.agents/skills/core"
     out="$(bash "$wt/scripts/exobrain-healthcheck.sh" codex -v)" || return 1
     assert_contains "$out" 'missing skill core' || return 1
+    assert_contains "$(tail -1 <<<"$out")" 'Agent: tell the person what this reports' "a report closes with the agent's line" || return 1
     assert_contains "$out" "$wt" "warning identifies active checkout" || return 1
     assert_not_contains "$out" 'connected and linked' || return 1
     out="$(bash "$TEST_DIR/exobrain/scripts/exobrain-healthcheck.sh" codex -v)" || return 1

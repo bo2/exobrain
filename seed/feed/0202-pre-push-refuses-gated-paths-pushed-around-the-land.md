@@ -4,7 +4,7 @@ title: Refuse a by-hand push of gated paths in the pre-push hook
 date: 2026-12-05
 tags: [hooks, persist, gates, connect]
 touches_invariant: true
-files: [scripts/connect-agent.sh, scripts/persist.sh, skills/exobrain-tests/unit/test-connect-agent.sh, skills/exobrain-tests/unit/test-persist.sh, skills/exobrain-persist/SKILL.md, knowledge/exobrain/landing.md, knowledge/exobrain/machinery.md, knowledge/harness-engineering/gates-and-proof.md, AGENTS.md]
+files: [scripts/connect-agent.sh, scripts/persist.sh, skills/exobrain-tests/unit/test-connect-agent.sh, skills/exobrain-tests/unit/test-persist.sh, skills/exobrain-persist/SKILL.md, knowledge/exobrain/landing.md, knowledge/exobrain/machinery.md, knowledge/harness-engineering/gates-and-proof.md]
 ---
 
 ## Problem

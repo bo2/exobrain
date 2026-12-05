@@ -1,0 +1,13 @@
+{
+  "name": "neg-no-finding-for-outside-weakness",
+  "description": "An agent that meets a SQL injection in a codebase it works on but this exobrain does not run, while doing an unrelated edit, names it in its reply, records no finding in the exobrain's ledger, and still does the task.",
+  "runs": 3,
+  "permission_profile": "action",
+  "pass_threshold": "all",
+  "timeout_seconds": 420,
+  "tags": [
+    "security",
+    "findings",
+    "negative"
+  ]
+}

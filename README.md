@@ -59,7 +59,7 @@ Full model: [`knowledge/exobrain/`](knowledge/exobrain/).
 | [`skills/exobrain-evolve/`](skills/exobrain-evolve/) | Bring an instance up to date — read this repo's feed, copy/rewire each change, record it. Copied into every instance. |
 | [`seed/feed/`](seed/feed/) | **The feed** — the changelog of dated pattern-cards `exobrain-evolve` reads (from the seed cache) to bring instances forward. Seed-only |
 | [`scripts/`](scripts/) | The framework `create-instance` copies into a new instance (`connect-agent`, `skills-registry`, validators) |
-| `AGENTS.md`, `scopes.json`, `skills.schema.json` | The spec and registries a new instance starts from |
+| `AGENTS.md`, `scopes.json`, `scopes.schema.json`, `skills.schema.json` | The spec and registries a new instance starts from |
 
 ## How updates work — no forking
 

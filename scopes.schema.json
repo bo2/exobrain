@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://exobrain.local/schemas/scopes.json",
+  "title": "Scopes registry",
+  "description": "Lives at the repo root. Labels each scope collection directory with a type (cosmetic: a scope is identified by the AGENTS.md in its directory, never by this file) and carries the optional word budgets for what agents auto-load. See knowledge/exobrain/scopes.md.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "format": "uri-reference",
+      "description": "Path or URL to this schema, for editor autocomplete and validation."
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type", "collection"],
+        "properties": {
+          "type": { "type": "string", "minLength": 1, "description": "The label for scopes found under the collection (person, host, group, team, …)." },
+          "collection": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "not": { "const": "global" },
+            "description": "A kebab-case directory name that holds scopes of this type, at any depth. 'global' is reserved for the repo root."
+          }
+        }
+      }
+    },
+    "budgets": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Word budgets for auto-loaded context. An unset key takes the default of the script that reads it (validate-exobrain.sh for the spec budgets, exobrain-healthcheck.sh for the context budget).",
+      "properties": {
+        "spec_words_root": { "$ref": "#/$defs/words", "description": "The budget the validator holds a changed AGENTS.md or agent sidecar at the repo root to." },
+        "spec_words": { "$ref": "#/$defs/words", "description": "The budget for a changed AGENTS.md or agent sidecar at any other scope." },
+        "spec_words_for": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/words" },
+          "description": "One spec file's own budget, keyed by its repo-relative path; wins over spec_words_root and spec_words."
+        },
+        "context_words": { "$ref": "#/$defs/words", "description": "The total a connected agent auto-loads every session past which the healthcheck names its size." }
+      }
+    }
+  },
+  "$defs": {
+    "words": { "type": "integer", "minimum": 1 }
+  }
+}

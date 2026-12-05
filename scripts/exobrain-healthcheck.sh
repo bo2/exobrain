@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # exobrain-healthcheck.sh — read-only check that this checkout is wired and
 # current for the running agent. It detects these issues and SUGGESTS the fix;
-# it never writes, never runs connect-agent.sh, and never pulls (see AGENTS.md →
-# "Setup and relink safety" — relink and pull are human-driven):
+# it never writes, never runs connect-agent.sh, and never pulls:
 #
 #   - not connected  → suggest: scripts/connect-agent.sh <agent>
 #   - links stale    → suggest: scripts/connect-agent.sh <agent> --relink
@@ -14,6 +13,12 @@
 #   - security findings needing a person → list them (scripts/security-findings.py)
 #   - scratch (tmp/ entries, _cache/ dirs) untouched for 30 days → name it; a working
 #     copy is deleted with the work that needed it
+#   - an agent's auto-loaded context past its word budget (scopes.json's
+#     budgets.context_words) → name its size
+#
+# On every run, first, it prints one line with the machine's local date, time, and
+# zone and the UTC time beside it. Output that reports anything closes with one line
+# telling the agent what to do with it.
 #
 # Connection markers and trunk freshness come from the main checkout. Codex
 # surfaces and skills are checked in the active checkout, including a worktree.
@@ -110,8 +115,9 @@ security_report() {
     echo "  Details: scripts/security-findings.py list"
 }
 
-# Scratch past its session (AGENTS.md § Synthesized knowledge: a working copy — a
-# database dump, an identity document — is deleted with the work that needed it).
+# Scratch past its session (knowledge/exobrain/entities.md § Synthesized, not raw: a
+# working copy — a database dump, an identity document — is deleted with the work
+# that needed it).
 # Reads the MAIN checkout's gitignored tmp/ entries and every _cache/ under
 # knowledge/ and workspaces/, naming each with no file touched in
 # EXOBRAIN_SCRATCH_DAYS days (30). Advisory: the healthcheck deletes nothing.
@@ -139,7 +145,51 @@ scratch_report() {
         (( shown < 10 )) || { echo "  … and $(( ${#stale[@]} - shown )) more"; break; }
         echo "  - $entry"; shown=$((shown + 1))
     done
-    echo "  Delete what its work no longer needs; what must stay goes to its own system or the file store a connected scope names (AGENTS.md § Synthesized knowledge)."
+    echo "  Delete what its work no longer needs; what must stay goes to its own system or the file store a connected scope names (knowledge/exobrain/entities.md § Synthesized, not raw)."
+}
+
+# Auto-loaded context (knowledge/exobrain/writing.md § Specs): the
+# words a connected agent loads into every session before its first turn — for
+# Claude every file the root CLAUDE.md and the generated .claude/CLAUDE.md reach by
+# @-import, each counted once; for Codex the generated AGENTS.override.md. Named
+# when past scopes.json's budgets.context_words (knowledge/exobrain/scopes.md §
+# Budgets), else the default below; the validator holds each spec file to its own
+# budget at push.
+CONTEXT_WORDS_DEFAULT=4000
+_ctx_seen=$'\n'; _ctx_total=0
+# ctx_walk <file> — add the file's words, then every file its @-import lines reach.
+ctx_walk() {
+    local f="$1" dir line target
+    [[ -f "$f" ]] || return 0
+    dir="$(cd "$(dirname "$f")" 2>/dev/null && pwd -P)" || return 0
+    f="$dir/$(basename "$f")"
+    case "$_ctx_seen" in *$'\n'"$f"$'\n'*) return 0 ;; esac
+    _ctx_seen="$_ctx_seen$f"$'\n'
+    _ctx_total=$(( _ctx_total + $(wc -w < "$f") ))
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        [[ "$line" =~ ^@([^[:space:]]+)[[:space:]]*$ ]] || continue
+        target="${BASH_REMATCH[1]}"
+        case "$target" in "~/"*) target="$HOME/${target#"~/"}" ;; /*) ;; *) target="$dir/$target" ;; esac
+        ctx_walk "$target"
+    done < "$f"
+}
+context_report() {
+    local budget where a
+    budget="$(jq -r '.budgets.context_words // empty | numbers' "$MAIN/scopes.json" 2>/dev/null)"
+    if [[ -n "$budget" ]]; then where="budgets.context_words in scopes.json"
+    else budget=$CONTEXT_WORDS_DEFAULT; where="the default; scopes.json's budgets.context_words sets another"; fi
+    for a in ${agents[@]+"${agents[@]}"}; do
+        _ctx_seen=$'\n'; _ctx_total=0
+        case "$a" in
+            claude) [[ -f "$MAIN/.claude/CLAUDE.md" ]] || continue
+                    ctx_walk "$MAIN/CLAUDE.md"; ctx_walk "$MAIN/.claude/CLAUDE.md" ;;
+            codex)  [[ -f "$here/AGENTS.override.md" ]] || continue
+                    ctx_walk "$here/AGENTS.override.md" ;;
+            *)      continue ;;
+        esac
+        (( _ctx_total > ${budget%.*} )) || continue
+        echo "⚠ context: $a auto-loads $_ctx_total words (~$(( _ctx_total * 13 / 10 )) tokens) every session, past the budget of $budget ($where) — trim the specs or the index rows (knowledge/exobrain/writing.md § Specs)"
+    done
 }
 
 problems=()
@@ -189,6 +239,20 @@ check_codex_surface() {
     done <<< "$resolved"
 }
 
+# 0. The person's clock. An agent's context carries the date but not the time or the
+# zone, so this line is what it reads them from when a reply gives a date or a time.
+clock_line() {
+    local off sign label
+    off="$(date +%z)"; sign="${off:0:1}"
+    label="UTC$sign$((10#${off:1:2}))"
+    [[ "${off:3:2}" != "00" ]] && label+=":${off:3:2}"
+    echo "Local time: $(date '+%a %-d %b %Y %H:%M %Z'), $label ($(date -u '+%a %-d %b %H:%M') UTC)"
+}
+clock_line
+
+# What the agent does with whatever this run reported: the closing line of any output.
+AGENT_LINE="  Agent: tell the person what this reports, then carry on with the task — connect-agent.sh and mounts.sh enable are theirs to run, git pull --ff-only in the main checkout is yours, and anything else is fixed only when asked."
+
 # 1. Configured at all?
 if [[ ! -f "$MAIN/.exobrain.json" ]]; then
     echo "⚠ exobrain isn't set up in this checkout (no .exobrain.json)."
@@ -196,6 +260,7 @@ if [[ ! -f "$MAIN/.exobrain.json" ]]; then
     compat_due_report
     security_report
     scratch_report
+    echo "$AGENT_LINE"
     exit 0
 fi
 
@@ -215,6 +280,7 @@ if [[ ${#agents[@]} -eq 0 ]]; then
     compat_due_report
     security_report
     scratch_report
+    echo "$AGENT_LINE"
     exit 0
 fi
 
@@ -281,10 +347,12 @@ fi
 # scripts/mounts.sh, and anything it would not touch is only reported. A mount
 # whose last successful fetch is over a day old is reported as possibly stale.
 # The checkout is also read against the mount's charter: a domain outside the
-# charter's holds, a held domain it lacks, and framework files (a mount is a
-# content-only repository) are each named.
+# charter's holds, a held domain it lacks, framework files (a mount is a
+# content-only repository), and a never.policy file it lacks are each named. The
+# charters are mounts.json read with the main checkout's local/mounts.json.
 mount_notes=()
-if [[ -f "$here/mounts.json" && -f "$here/scripts/skills-registry.sh" ]] && command -v jq >/dev/null 2>&1; then
+if [[ -f "$here/scripts/skills-registry.sh" ]] && command -v jq >/dev/null 2>&1 \
+   && ( source "$here/scripts/skills-registry.sh" && mounts_declared "$here" ); then
     source "$here/scripts/skills-registry.sh"
     while IFS=$'\x1f' read -r m_name _ _ _ m_holds; do
         [[ -n "$m_name" ]] && mount_name_ok "$m_name" || continue
@@ -297,12 +365,16 @@ if [[ -f "$here/mounts.json" && -f "$here/scripts/skills-registry.sh" ]] && comm
         while IFS=' ' read -r d_kind d_name; do
             [[ -n "$d_kind" ]] || continue
             case "$d_kind" in
-                unheld)  mount_notes+=("$m_name: knowledge/$d_name in the checkout is outside the charter's holds (mounts.json) — not indexed") ;;
+                unheld)  mount_notes+=("$m_name: knowledge/$d_name in the checkout is outside the charter's holds — not indexed") ;;
                 missing) mount_notes+=("$m_name: held domain '$d_name' has no README in the checkout") ;;
             esac
         done < <(mount_charter_drift "$m_dir" "$m_holds")
         if mount_has_framework "$m_dir"; then
             mount_notes+=("$m_name: the checkout carries framework files (AGENTS.md, scripts/, skills/, people/, tools/) — a mount is a content-only repository")
+        fi
+        m_pol="$(mount_never_policy "$here" "$m_name")"
+        if [[ -n "$m_pol" && ! -s "$m_dir/$m_pol" ]]; then
+            mount_notes+=("$m_name: the charter's never.policy, $m_pol, is not in the checkout — the authoring review judges by the never-topics alone")
         fi
         m_gd="$(git -C "$m_dir" rev-parse --absolute-git-dir 2>/dev/null)"
         bounded_fetch "$m_dir" "$m_gd" && m_fetched=true || m_fetched=false
@@ -339,11 +411,12 @@ if [[ -f "$here/mounts.json" && -f "$here/scripts/skills-registry.sh" ]] && comm
 fi
 
 # Output — connection problems, the freshness advisory, mount notes, due compat shims,
-# security findings and stale scratch are independent; print whichever fired, else
+# security findings, stale scratch and an oversized context are independent; print whichever fired, else
 # (verbose) the all-clear.
 compat="$(compat_due_report)"
 security="$(security_report)"
 scratch="$(scratch_report)"
+context="$(context_report)"
 
 if [[ ${#problems[@]} -gt 0 ]]; then
     echo "⚠ exobrain connection needs attention:"
@@ -359,8 +432,11 @@ fi
 [[ -n "$compat" ]] && echo "$compat"
 [[ -n "$security" ]] && echo "$security"
 [[ -n "$scratch" ]] && echo "$scratch"
+[[ -n "$context" ]] && echo "$context"
 
-if [[ ${#problems[@]} -eq 0 && -z "$fresh" && ${#mount_notes[@]} -eq 0 && -z "$compat" && -z "$security" && -z "$scratch" ]]; then
+if [[ ${#problems[@]} -eq 0 && -z "$fresh" && ${#mount_notes[@]} -eq 0 && -z "$compat" && -z "$security" && -z "$scratch" && -z "$context" ]]; then
     $VERBOSE && echo "✓ exobrain: ${agents[*]} connected and linked ($here), trunk current ($MAIN)."
+else
+    echo "$AGENT_LINE"
 fi
 exit 0

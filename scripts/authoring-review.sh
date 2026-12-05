@@ -24,8 +24,9 @@
 # mount's worktree, which has no scripts of its own — against that repository's
 # base. --lens adds a file's text to the prompt ahead of the diff: the audience
 # lens scripts/mount-isolation.py --lens writes, which names who reads the target
-# and which roots' facts may not appear; with a lens, changed workspace files are
-# reviewed too, since that is where a boundary is most often crossed.
+# and which roots' facts may not appear, with each such root's definition of its
+# confidential material in full; with a lens, changed workspace files are reviewed
+# too, since that is where a boundary is most often crossed.
 #
 # Engine: claude (headless, read-only) if installed, else codex; if neither is
 # available — or the checker errors/times out — it DEGRADES OPEN (exit 0), so a
@@ -33,11 +34,14 @@
 # the model reports clear violations, and 2 when the deterministic new-shared-skill
 # gate below blocks (that one needs no model).
 #
-# The exception is a lens whose target is a mount: there the review is the only
-# judge of the charter's never-topics, so a review that did not happen — no engine,
-# an error or timeout, an empty answer — exits 3 and the land waits for one that does.
-# Under such a lens every changed text file under knowledge/ and workspaces/ is
-# reviewed, not only markdown; _raw/ stays with the deterministic gate.
+# The exception is a lens whose target is a mount, or one naming roots that gate the
+# land (its "Gated against:" line): there the review is the only judge of the
+# never-topics and the confidentiality definitions, so a review that did not happen —
+# no engine, an error or timeout, an empty answer — exits 3 and the land waits for
+# one that does. Under a lens every changed text file under knowledge/ and
+# workspaces/ is reviewed, not only markdown; under a gated lens every changed text
+# file anywhere, _raw/ included, since guarded material leaks through a script or a
+# raw capture as readily as through a domain page.
 #
 # Opt out:  EXOBRAIN_SKIP_AUTHORING_REVIEW=1 skips the model review (§1–4), saying so;
 #           the deterministic proof gate (§0) runs regardless.
@@ -78,20 +82,28 @@ if [[ -z "$BASE" ]]; then
     BASE="${BASE:-origin/main}"
 fi
 
-# The lens's first line names its target (mount-isolation.py --lens). A mount target
-# fails closed: the review is the only judge of the never-topics on a land there.
-LENS_TARGET=""
+# The lens's first line names its target and its "Gated against:" line the roots
+# that gate the land (mount-isolation.py --lens). A mount target fails closed, and so
+# does a gated lens: the review is the only judge of the never-topics and the
+# confidentiality definitions on such a land.
+LENS_TARGET=""; LENS_GATED=""
 if [[ -n "$LENS_FILE" ]]; then
     LENS_TARGET="$(sed -n 's/^Audience lens: this diff lands in \(.*\), readable by.*$/\1/p' "$LENS_FILE" | head -1)"
+    LENS_GATED="$(sed -n 's/^Gated against: \(.*\)\.$/\1/p' "$LENS_FILE" | head -1)"
 fi
 FAIL_CLOSED=0
 [[ -n "$LENS_TARGET" && "$LENS_TARGET" != "this instance" ]] && FAIL_CLOSED=1
+[[ -n "$LENS_GATED" ]] && FAIL_CLOSED=1
 
 # did_not_review <why> — the model pass did not happen: open by default, closed under
-# a mount lens.
+# a mount lens or a gated one.
 did_not_review() {
     if (( FAIL_CLOSED )); then
-        echo "authoring-review: $1 — the land goes into $LENS_TARGET, whose never-topics only this review judges; it waits for a review that answers." >&2
+        if [[ -n "$LENS_GATED" ]]; then
+            echo "authoring-review: $1 — the land goes into $LENS_TARGET, gated against $LENS_GATED, whose never-topics and definitions only this review judges; it waits for a review that answers." >&2
+        else
+            echo "authoring-review: $1 — the land goes into $LENS_TARGET, whose never-topics only this review judges; it waits for a review that answers." >&2
+        fi
         exit 3
     fi
     echo "authoring-review: $1 — skipping." >&2
@@ -275,7 +287,7 @@ if [[ ${#unproven[@]} -gt 0 ]]; then
 fi
 
 if [[ "${EXOBRAIN_SKIP_AUTHORING_REVIEW:-}" == "1" ]]; then
-    unjudged=""; (( FAIL_CLOSED )) && unjudged=" (a land into $LENS_TARGET: its never-topics go unjudged)"
+    unjudged=""; (( FAIL_CLOSED )) && unjudged=" (a land into $LENS_TARGET${LENS_GATED:+, gated against $LENS_GATED}: its never-topics go unjudged)"
     echo "authoring-review: EXOBRAIN_SKIP_AUTHORING_REVIEW=1 — skipping the model review$unjudged." >&2
     exit 0
 fi
@@ -284,6 +296,8 @@ fi
 # 1. In-scope files changed on this branch (or named by --diff). Skip fast if none.
 # ---------------------------------------------------------------------------
 in_scope() {   # $1 = repo-relative path — 0 when the prose review reads it
+    # Under a gated lens, every changed text file: git marks a binary one "differ" below.
+    [[ -n "$LENS_GATED" ]] && return 0
     case "$1" in
         */_raw/*) return 1 ;;
         knowledge/*.md|AGENTS.md|*/AGENTS.md|*/AGENTS.*.md|CLAUDE.md|*/CLAUDE.md|CODEX.md|*/CODEX.md|OPENCLAW.md|*/OPENCLAW.md|*/SKILL.md)
@@ -346,8 +360,8 @@ git diff below for CLEAR, high-confidence violations of the repo's authoring and
 convention rules. Output text only; do not modify any files.
 
 The rules live in knowledge/exobrain/authoring.md, knowledge/exobrain/domains.md,
-and AGENTS.md (sections "Conventions", "Reader Lens", and "Keep auto-loaded
-specs tight") -- read them if useful. The ones to check:
+and knowledge/exobrain/writing.md (sections "Reader lens" and "Specs") -- read
+them if useful. The ones to check:
 
 - Horizon test: knowledge-domain files hold durable current truth, not point-in-time
   metrics or a sprint changelog.

@@ -12,18 +12,32 @@
 #   - Custom UPPERCASE.md filenames (allowed: standard open-source +
 #     AI/tool entry-point conventions).
 #   - JSON syntax errors in skills.json, scopes.json, and mounts.json files.
-#   - scopes.json shape (type + collection; reserved/kebab-case rules).
+#   - scopes.json shape (type + collection; reserved/kebab-case rules; the
+#     optional `budgets` block's keys and word counts).
 #   - models.json shape (root, optional): valid JSON; per agent the harnesses run
 #     (claude, codex) a non-empty production model and, when present, a non-empty
 #     fast one; no other keys.
 #   - mounts.json shape: each mount's charter (kebab-case unique name, repo,
 #     audience as person ids, purpose, held domains with a description each,
 #     an optional never block); no name colliding with a local knowledge domain.
+#     The main checkout's gitignored local/mounts.json the same way: its overlays'
+#     never lists, and each local mount's full charter.
 #   - <mount>:<path> citations in changed markdown that name a file the enabled
 #     mount's checkout does not have. A mount not enabled here is skipped and said so.
 #   - Relative markdown links escaping the repository in changed files — they
 #     break in every other clone, and from a mounted checkout they reach into the
 #     instance that mounts it. Diff-scoped like the path check below.
+#   - A Markdown link from a file outside workspaces/ into a dated workspace, in
+#     the lines a branch adds (TIMELINE.md and feed cards exempt).
+#   - A changed AGENTS.md or agent sidecar past its word budget (scopes.json's
+#     `budgets`, else the defaults in the check).
+#   - In the lines a branch adds to markdown: a `§` reference after a file's name
+#     that names no heading of it (scripts/section-refs.py), a knob's numeric
+#     default beside its EXOBRAIN_* / PERSIST_* name, a TIMELINE.md row carrying a
+#     merge commit's subject.
+#   - More distinct email addresses added to one file than
+#     EXOBRAIN_OUTSIDE_ADDRESS_MAX allows — reserved example domains, role
+#     mailboxes and EXOBRAIN_OWN_MAIL_DOMAINS not counted.
 #   - An index row a branch writes that the index would cut: an optional skill's
 #     `summary:` or first description sentence, a tool doc's first sentence, a
 #     domain README's or a mount hold's first summary sentence, past the word cap
@@ -213,6 +227,24 @@ if [[ -f "$REPO_DIR/scopes.json" ]] && jq -e . "$REPO_DIR/scopes.json" >/dev/nul
             record "scopes.json: collection '$collection' is not a simple kebab-case segment"
         fi
     done < <(jq -r '(.scopes // [])[] | [(.type // ""), (.collection // "")] | @tsv' "$REPO_DIR/scopes.json" 2>/dev/null)
+    # `budgets`, when present (knowledge/exobrain/scopes.md § Budgets): spec_words_root,
+    # spec_words and context_words are positive whole numbers; spec_words_for maps a
+    # spec path to one. An unknown key is refused, since a misspelt budget would
+    # otherwise silently leave the default in force.
+    while IFS= read -r bad; do
+        [[ -n "$bad" ]] && record "scopes.json: budgets.$bad — spec_words_root, spec_words and context_words take a positive whole number; spec_words_for maps a spec path to one"
+    done < <(jq -r '
+        def count: type == "number" and . > 0 and . == floor;
+        if has("budgets") | not then empty
+        elif (.budgets | type) != "object" then "(the block) is not an object"
+        else .budgets | to_entries[]
+            | if .key == "spec_words_for" then
+                  (if (.value | type) == "object" then (.value | to_entries[] | select(.value | count | not) | "spec_words_for.\(.key) is not a word count")
+                   else "spec_words_for is not an object" end)
+              elif (.key | IN("spec_words_root", "spec_words", "context_words")) then
+                  (if (.value | count) then empty else "\(.key) is not a word count" end)
+              else "\(.key) is not a budget" end
+        end' "$REPO_DIR/scopes.json" 2>/dev/null)
 fi
 
 # ---------------------------------------------------------------------------
@@ -223,62 +255,104 @@ fi
 # the gate decides by them which repository may hold a fact, and the index shows
 # them. A held domain's description is the one line that reaches an auto-loaded
 # surface, so it must be present. `never`, when present, is an object of string
-# arrays (topics, terms, patterns). The top-level `instance` block, when present,
+# arrays (topics, terms, patterns) plus an optional `policy`: a relative path that
+# stays inside the root's checkout. The top-level `instance` block, when present,
 # carries the instance's own audience and never list in the same shapes.
+#
+# The main checkout's gitignored local/mounts.json has the same shape. An entry
+# naming a tracked mount overlays its never list, so only that list is checked; an
+# entry naming none is a local mount and is checked as a full charter. An entry that
+# names no tracked mount and carries no repo is neither, and is reported.
 # ---------------------------------------------------------------------------
 
 _ids_re='^[a-z0-9][a-z0-9._-]*$'
-if [[ -f "$REPO_DIR/mounts.json" ]] && jq -e . "$REPO_DIR/mounts.json" >/dev/null 2>&1; then
-    if ! jq -e '(.mounts // []) | type == "array"' "$REPO_DIR/mounts.json" >/dev/null 2>&1; then
-        record "mounts.json: 'mounts' must be an array"
-    else
-        while IFS=$'\x1f' read -r m_name m_repo m_aud_ok m_audience m_purpose m_holds_ok m_holds m_never_ok m_legacy; do
-            if [[ -z "$m_name" ]]; then record "mounts.json: entry missing 'name'"; continue; fi
-            [[ "$m_name" =~ ^[a-z0-9][a-z0-9-]*$ ]] || record "mounts.json: name '$m_name' is not a kebab-case segment"
-            [[ -n "$m_repo" ]] || record "mounts.json: mount '$m_name' missing 'repo'"
-            if [[ "$m_aud_ok" != true || -z "$m_audience" ]]; then
-                record "mounts.json: mount '$m_name' 'audience' must be a non-empty array of person ids (who can read that repository)"
-            else
-                for _id in ${m_audience//,/ }; do
-                    [[ "$_id" =~ $_ids_re ]] || record "mounts.json: mount '$m_name' audience id '$_id' is not a kebab-case id"
-                done
-            fi
-            [[ -n "$m_purpose" ]] || record "mounts.json: mount '$m_name' missing 'purpose' (one line: what the repository is for)"
-            if [[ "$m_holds_ok" != true || -z "$m_holds" ]]; then
-                record "mounts.json: mount '$m_name' 'holds' must be a non-empty object of <domain>: <one-line description> (the domains it carries)"
-            else
-                for _d in ${m_holds//,/ }; do
-                    [[ "$_d" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || record "mounts.json: mount '$m_name' holds '$_d', which is not a kebab-case domain name"
-                done
-            fi
-            [[ "$m_never_ok" == true ]] || record "mounts.json: mount '$m_name' 'never' must be an object of string arrays (topics, terms, patterns)"
-            [[ "$m_legacy" == false ]] || record "mounts.json: mount '$m_name' uses 'skip_domains', which 'holds' replaces (list the domains it carries)"
-            [[ -d "$REPO_DIR/knowledge/$m_name" ]] && record "mounts.json: mount '$m_name' collides with the local domain knowledge/$m_name"
-        done < <(jq -r '
-            def strarr: type == "array" and all(type == "string");
-            def never_ok: (. == null) or (type == "object" and all(.[]; strarr) and (keys - ["topics","terms","patterns"] | length == 0));
-            def holds_ok: type == "object" and all(.[]; type == "string" and length > 0);
-            .mounts // [] | .[] | [
-                (.name // "" | tostring), (.repo // "" | tostring),
-                ((.audience // null) | (strarr and length > 0) | tostring),
-                ((.audience // []) | if strarr then join(",") else "" end),
-                (.purpose // "" | tostring),
-                ((.holds // null) | holds_ok | tostring),
-                ((.holds // {}) | if type == "object" then keys_unsorted | join(",") else "" end),
-                (.never | never_ok | tostring),
-                (has("skip_domains") | tostring)
-            ] | join("\u001f")' "$REPO_DIR/mounts.json" 2>/dev/null)
-        while IFS= read -r dup; do
-            [[ -n "$dup" ]] && record "mounts.json: duplicate mount name '$dup'"
-        done < <(jq -r '(.mounts // [])[] | .name // empty' "$REPO_DIR/mounts.json" 2>/dev/null | sort | uniq -d)
+# shellcheck disable=SC2016
+_never_ok_jq='def strarr: type == "array" and all(type == "string");
+    def never_ok: (. == null) or (type == "object"
+        and (keys - ["topics","terms","patterns","policy"] | length == 0)
+        and all(to_entries[]; if .key == "policy"
+            then (.value | type == "string" and length > 0 and ((test("^/") or test("(^|/)[.][.](/|$)")) | not))
+            else (.value | strarr) end));'
+_never_msg="must be an object of string arrays (topics, terms, patterns) and an optional policy path inside the root's checkout"
+
+# check_charters <file> <label> <tracked-names> — the mount entries of one charter
+# file. <tracked-names> is empty for the tracked file; for local/mounts.json it lists
+# the tracked mount names, one per line, whose entries are overlays.
+check_charters() {
+    local file="$1" label="$2" tracked="$3" dup
+    if ! jq -e '(.mounts // []) | type == "array"' "$file" >/dev/null 2>&1; then
+        record "$label: 'mounts' must be an array"; return
     fi
-    if jq -e 'has("instance")' "$REPO_DIR/mounts.json" >/dev/null 2>&1; then
-        jq -e '.instance | type == "object" and ((.audience // null) | type == "array" and all(type == "string") and length > 0)' \
-            "$REPO_DIR/mounts.json" >/dev/null 2>&1 \
-            || record "mounts.json: 'instance.audience' must be a non-empty array of person ids"
-        jq -e '.instance.never | (. == null) or (type == "object" and all(.[]; type == "array" and all(type == "string")) and (keys - ["topics","terms","patterns"] | length == 0))' \
-            "$REPO_DIR/mounts.json" >/dev/null 2>&1 \
-            || record "mounts.json: 'instance.never' must be an object of string arrays (topics, terms, patterns)"
+    while IFS=$'\x1f' read -r m_name m_repo m_aud_ok m_audience m_purpose m_holds_ok m_holds m_never_ok m_legacy; do
+        if [[ -z "$m_name" ]]; then record "$label: entry missing 'name'"; continue; fi
+        if [[ -n "$tracked" && $'\n'"$tracked"$'\n' == *$'\n'"$m_name"$'\n'* ]]; then
+            [[ "$m_never_ok" == true ]] || record "$label: overlay for '$m_name' 'never' $_never_msg"
+            continue
+        fi
+        if [[ "$label" != mounts.json && -z "$m_repo" ]]; then
+            record "$label: '$m_name' names no tracked mount and carries no 'repo' — neither an overlay of a tracked mount nor a local mount's full charter"
+            continue
+        fi
+        [[ "$m_name" =~ ^[a-z0-9][a-z0-9-]*$ ]] || record "$label: name '$m_name' is not a kebab-case segment"
+        [[ -n "$m_repo" ]] || record "$label: mount '$m_name' missing 'repo'"
+        if [[ "$m_aud_ok" != true || -z "$m_audience" ]]; then
+            record "$label: mount '$m_name' 'audience' must be a non-empty array of person ids (who can read that repository)"
+        else
+            for _id in ${m_audience//,/ }; do
+                [[ "$_id" =~ $_ids_re ]] || record "$label: mount '$m_name' audience id '$_id' is not a kebab-case id"
+            done
+        fi
+        [[ -n "$m_purpose" ]] || record "$label: mount '$m_name' missing 'purpose' (one line: what the repository is for)"
+        if [[ "$m_holds_ok" != true || -z "$m_holds" ]]; then
+            record "$label: mount '$m_name' 'holds' must be a non-empty object of <domain>: <one-line description> (the domains it carries)"
+        else
+            for _d in ${m_holds//,/ }; do
+                [[ "$_d" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || record "$label: mount '$m_name' holds '$_d', which is not a kebab-case domain name"
+            done
+        fi
+        [[ "$m_never_ok" == true ]] || record "$label: mount '$m_name' 'never' $_never_msg"
+        [[ "$m_legacy" == false ]] || record "$label: mount '$m_name' uses 'skip_domains', which 'holds' replaces (list the domains it carries)"
+        [[ -d "$REPO_DIR/knowledge/$m_name" ]] && record "$label: mount '$m_name' collides with the local domain knowledge/$m_name"
+    done < <(jq -r "$_never_ok_jq"'
+        def holds_ok: type == "object" and all(.[]; type == "string" and length > 0);
+        .mounts // [] | .[] | [
+            (.name // "" | tostring), (.repo // "" | tostring),
+            ((.audience // null) | (strarr and length > 0) | tostring),
+            ((.audience // []) | if strarr then join(",") else "" end),
+            (.purpose // "" | tostring),
+            ((.holds // null) | holds_ok | tostring),
+            ((.holds // {}) | if type == "object" then keys_unsorted | join(",") else "" end),
+            (.never | never_ok | tostring),
+            (has("skip_domains") | tostring)
+        ] | join("\u001f")' "$file" 2>/dev/null)
+    while IFS= read -r dup; do
+        [[ -n "$dup" ]] && record "$label: duplicate mount name '$dup'"
+    done < <(jq -r '(.mounts // [])[] | .name // empty' "$file" 2>/dev/null | sort | uniq -d)
+    if jq -e 'has("instance")' "$file" >/dev/null 2>&1; then
+        if [[ "$label" == mounts.json ]] || jq -e '.instance | has("audience")' "$file" >/dev/null 2>&1; then
+            jq -e '.instance | type == "object" and ((.audience // null) | type == "array" and all(type == "string") and length > 0)' \
+                "$file" >/dev/null 2>&1 \
+                || record "$label: 'instance.audience' must be a non-empty array of person ids"
+        fi
+        jq -e "$_never_ok_jq"' .instance.never | never_ok' "$file" >/dev/null 2>&1 \
+            || record "$label: 'instance.never' $_never_msg"
+    fi
+}
+
+_tracked_mounts=""
+if [[ -f "$REPO_DIR/mounts.json" ]] && jq -e . "$REPO_DIR/mounts.json" >/dev/null 2>&1; then
+    check_charters "$REPO_DIR/mounts.json" mounts.json ""
+    _tracked_mounts="$(jq -r '(.mounts // [])[] | objects | .name // empty' "$REPO_DIR/mounts.json" 2>/dev/null)"
+fi
+# The local charter belongs to the main checkout of this instance; a mount's own
+# checkout (--repo) has none that counts.
+_main_dir="$(git -C "$REPO_DIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; _main_dir="${_main_dir%/.git}"
+_inst_main="$(git -C "$INSTANCE_DIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; _inst_main="${_inst_main%/.git}"
+if [[ -n "$_main_dir" && "$_main_dir" == "$_inst_main" && -f "$_main_dir/local/mounts.json" ]]; then
+    if jq -e . "$_main_dir/local/mounts.json" >/dev/null 2>&1; then
+        check_charters "$_main_dir/local/mounts.json" local/mounts.json "$_tracked_mounts"
+    elif [[ "$REPO_DIR" != "$_main_dir" ]]; then
+        record "Invalid JSON: local/mounts.json"   # in the main checkout the JSON syntax check names it
     fi
 fi
 
@@ -491,6 +565,17 @@ if [[ -n "$default_ref" && ! -f "$INSTANCE_DIR/scripts/changed-paths.sh" ]]; the
     default_ref=""
 fi
 
+# added_lines <path> — the lines the branch's commits add to <path>, each as
+# "<line number>:<text>", read off a zero-context diff against the default branch.
+# A check reading these refuses only what a branch writes: a line already on the
+# default branch is grandfathered even when the branch edits its file.
+added_lines() {
+    git -C "$REPO_DIR" -c core.quotePath=false diff --no-color -U0 "$default_ref...HEAD" -- ":(literal)$1" 2>/dev/null \
+    | awk '/^@@ /              { n = $3; sub(/^\+/, "", n); sub(/,.*/, "", n); n += 0; hunk = 1; next }
+           /^\+\+\+ / && !hunk { next }
+           /^\+/               { printf "%d:%s\n", n, substr($0, 2); n++; next }'
+}
+
 # ---------------------------------------------------------------------------
 # Portability — machine-specific absolute paths outside host scope. Files at
 # global, group, and person scope are shared across machines, so a /Users/<someone>/
@@ -597,6 +682,14 @@ fi
 # another instance (its src/<name>/) it reaches into that instance, which a mount
 # never references (knowledge/exobrain/mounts.md). Diff-scoped like the path
 # check above; _raw/ exempt.
+#
+# Links into a workspace — a workspace is point-in-time, so a surface that must
+# stay current (a knowledge domain, a skill, a spec, a tool doc) cites one in prose
+# as provenance, never by link (AGENTS.md § Content; knowledge/exobrain/entities.md
+# § Promote, don't link). A link from a file outside workspaces/ into a dated
+# workspace (workspaces/YYYY/…) is refused in the lines a branch adds; a link to
+# workspaces/README.md, the guide, passes. A record cites a workspace by design, so
+# TIMELINE.md and a feed card are exempt.
 # ---------------------------------------------------------------------------
 
 # link_escapes <repo-relative-file> <relative-target> — true when the target,
@@ -616,6 +709,24 @@ link_escapes() {
     return 1
 }
 
+# link_into_workspace <repo-relative-file> <relative-target> — true when a file
+# outside workspaces/ links into a dated workspace, the target resolved from the
+# file's directory.
+link_into_workspace() {
+    case "$1" in workspaces/*|tmp/*) return 1 ;; esac
+    local dir resolved="" seg
+    dir="$(dirname "$1")"; [[ "$dir" == "." ]] && dir=""
+    local IFS=/
+    for seg in $dir $2; do
+        case "$seg" in
+            ""|.) ;;
+            ..)   if [[ "$resolved" == */* ]]; then resolved="${resolved%/*}"; else resolved=""; fi ;;
+            *)    resolved="${resolved:+$resolved/}$seg" ;;
+        esac
+    done
+    [[ "$resolved" =~ ^workspaces/[0-9]{4}/ ]]
+}
+
 if [[ -n "$default_ref" ]]; then
     while IFS= read -r f; do
         [[ "$f" == *.md ]] || continue
@@ -629,6 +740,17 @@ if [[ -n "$default_ref" ]]; then
                 record "relative link escapes the repository — link inside it, or name the other repository (knowledge/exobrain/mounts.md): $f:${hit%%:*}"
             fi
         done < <(grep -noE '\]\([^)[:space:]]+' "$REPO_DIR/$f" 2>/dev/null)
+        case "$f" in TIMELINE.md|*/TIMELINE.md|seed/feed/*) continue ;; esac
+        while IFS= read -r hit; do
+            [[ -n "$hit" ]] || continue
+            while IFS= read -r target; do
+                target="${target#](}"; target="${target%%#*}"
+                case "$target" in ""|*://*|mailto:*|/*|"~"*) continue ;; esac
+                if link_into_workspace "$f" "$target"; then
+                    record "link into a workspace from a surface that must stay current — promote what is durable, and cite the workspace in prose as provenance (AGENTS.md § Content; knowledge/exobrain/entities.md § Promote, don't link): $f:${hit%%:*}"
+                fi
+            done < <(grep -oE '\]\([^)[:space:]]+' <<< "${hit#*:}")
+        done < <(added_lines "$f")
     done < <(changed_files)
 fi
 
@@ -640,8 +762,8 @@ fi
 # citation is left unchecked and the count is noted. Diff-scoped; _raw/ exempt.
 # ---------------------------------------------------------------------------
 
-if [[ -n "$default_ref" && -f "$REPO_DIR/mounts.json" && -f "$INSTANCE_DIR/scripts/skills-registry.sh" ]] \
-   && jq -e . "$REPO_DIR/mounts.json" >/dev/null 2>&1; then
+if [[ -n "$default_ref" && -f "$INSTANCE_DIR/scripts/skills-registry.sh" ]] \
+   && ( source "$INSTANCE_DIR/scripts/skills-registry.sh" && mounts_declared "$REPO_DIR" ); then
     # shellcheck source=skills-registry.sh
     source "$INSTANCE_DIR/scripts/skills-registry.sh"
     _cite_unchecked=0
@@ -668,6 +790,141 @@ if [[ -n "$default_ref" && -f "$REPO_DIR/mounts.json" && -f "$INSTANCE_DIR/scrip
     done < <(mounts_list "$REPO_DIR")
     if (( _cite_unchecked > 0 )) && ! $QUIET; then
         echo "note: $_cite_unchecked mount citation(s) not checked — the mount is not enabled on this machine"
+    fi
+fi
+
+# ---------------------------------------------------------------------------
+# Auto-loaded spec budget — every word of an AGENTS.md or agent sidecar (CLAUDE.md,
+# CODEX.md, OPENCLAW.md) loads into every session of its scope, so a changed one is
+# held to a word budget (knowledge/exobrain/writing.md § Specs).
+# The budget is scopes.json's `budgets` block (knowledge/exobrain/scopes.md §
+# Budgets): spec_words_for.<path> for one file, else spec_words_root at the repo
+# root and spec_words at any other scope, else the defaults below. The refusal
+# names the budget and what set it. Diff-scoped: a file already over its budget is
+# refused only when a branch changes it.
+# ---------------------------------------------------------------------------
+
+SPEC_WORDS_ROOT_DEFAULT=1500
+SPEC_WORDS_DEFAULT=400
+
+# budget_setting <key> [<path>] — scopes.json's .budgets.<key>, or the entry for
+# <path> under it, when that is a number; nothing otherwise.
+budget_setting() {
+    [[ -f "$REPO_DIR/scopes.json" ]] || return 0
+    jq -r --arg k "$1" --arg p "${2:-}" \
+        '.budgets[$k] // empty | if $p != "" then (objects | .[$p]) else . end | numbers' \
+        "$REPO_DIR/scopes.json" 2>/dev/null
+}
+
+if [[ -n "$default_ref" ]]; then
+    while IFS= read -r f; do
+        case "${f##*/}" in AGENTS.md|CLAUDE.md|CODEX.md|OPENCLAW.md) ;; *) continue ;; esac
+        case "$f" in knowledge/*|workspaces/*|tmp/*|*/_raw/*) continue ;; esac
+        [[ -f "$REPO_DIR/$f" ]] || continue
+        if [[ "$f" == */* ]]; then spec_key=spec_words; spec_budget=$SPEC_WORDS_DEFAULT
+        else spec_key=spec_words_root; spec_budget=$SPEC_WORDS_ROOT_DEFAULT; fi
+        spec_set="$(budget_setting spec_words_for "$f")"
+        if [[ -n "$spec_set" ]]; then
+            spec_budget="$spec_set"; spec_where="budgets.spec_words_for in scopes.json"
+        else
+            spec_set="$(budget_setting "$spec_key")"
+            if [[ -n "$spec_set" ]]; then
+                spec_budget="$spec_set"; spec_where="budgets.$spec_key in scopes.json"
+            else
+                spec_where="the default; scopes.json's budgets.$spec_key, or budgets.spec_words_for for this file, sets another"
+            fi
+        fi
+        spec_words="$(wc -w < "$REPO_DIR/$f" | tr -d ' ')"
+        (( spec_words > ${spec_budget%.*} )) && \
+            record "auto-loaded spec over budget: $f is $spec_words words, budget $spec_budget ($spec_where) — keep the rule, move the depth to a doc read on demand (knowledge/exobrain/writing.md § Specs)"
+    done < <(changed_files)
+fi
+
+# ---------------------------------------------------------------------------
+# Cross-references, knobs and timeline rows — three slips a hand review keeps
+# finding, refused in the lines a branch adds to a markdown file:
+#   - a `§ Heading` right after a file's name that names no heading or bold label
+#     of that file (scripts/section-refs.py reads the forms and resolves the path;
+#     one that resolves to no file is left unchecked);
+#   - a knob's numeric default beside its EXOBRAIN_* / PERSIST_* name — the script
+#     that reads the variable owns the number, and a copy in a doc drifts from it
+#     (knowledge/exobrain/authoring.md § Don't duplicate drift-prone facts);
+#     NAME=value, a usage, passes;
+#   - a TIMELINE.md row carrying a merge commit's subject — the row summarizes the
+#     change (knowledge/exobrain/domains.md § Timeline tracking).
+# Exempt: _raw/, tmp/, test fixtures; for the first two also what records what was —
+# workspaces/, feed cards, an instance's adopted-feed.md.
+# ---------------------------------------------------------------------------
+
+if [[ -n "$default_ref" ]]; then
+    _section_refs=0
+    command -v python3 >/dev/null 2>&1 && [[ -f "$INSTANCE_DIR/scripts/section-refs.py" ]] && _section_refs=1
+    _knob_re='(EXOBRAIN|PERSIST)_[A-Z0-9_]+`? ?(\( ?(defaults?:? (to |of |is )?)?[0-9]+|, [0-9]+[,) ]|,? defaults? (to |of |is )?[0-9]+)'
+    _merge_row_re='^[0-9]+:\| [0-9]{4}-[0-9]{2}-[0-9]{2} \| [^|]* \| Merge (branch|pull request|remote-tracking branch) '
+    while IFS= read -r f; do
+        [[ "$f" == *.md ]] || continue
+        case "$f" in _raw/*|*/_raw/*|tmp/*|tests/*|*/tests/*|*/fixtures/*) continue ;; esac
+        [[ -f "$REPO_DIR/$f" ]] || continue
+        if [[ "${f##*/}" == TIMELINE.md ]]; then
+            while IFS= read -r hit; do
+                [[ -n "$hit" ]] && record "timeline row carries a merge commit's subject — the row summarizes the change (knowledge/exobrain/domains.md § Timeline tracking): $f:${hit%%:*}"
+            done < <(added_lines "$f" | grep -E "$_merge_row_re")
+            continue
+        fi
+        case "$f" in workspaces/*|seed/feed/*|adopted-feed.md) continue ;; esac
+        while IFS= read -r hit; do
+            [[ -n "$hit" ]] && record "a knob's default beside its name — the script reading the variable owns the number; name the knob, not its value (knowledge/exobrain/authoring.md § Don't duplicate drift-prone facts): $f:${hit%%:*}"
+        done < <(added_lines "$f" | grep -E "$_knob_re")
+        (( _section_refs )) || continue
+        while IFS= read -r hit; do
+            [[ -n "$hit" ]] && record "section reference names no heading of its file — repoint the § at a heading or bold label of that file, or drop it: $f:$hit"
+        done < <(added_lines "$f" | python3 "$INSTANCE_DIR/scripts/section-refs.py" "$REPO_DIR" "$f")
+    done < <(changed_files)
+fi
+
+# ---------------------------------------------------------------------------
+# Email addresses — a list of people is raw data: it stays in the system that
+# holds it, and the exobrain names a person by an ID or the record that holds
+# their case (knowledge/exobrain/entities.md § Synthesized, not raw). A branch that
+# adds more than EXOBRAIN_OUTSIDE_ADDRESS_MAX distinct addresses to one file is
+# refused, counted on the lines it adds. Not counted: the domains reserved for
+# examples and tests (example.com/.org/.net, .example, .test, .invalid, localhost)
+# — what a fixture uses — role mailboxes (noreply@, postmaster@, …), look-alikes
+# that are no address (icon@2x.png), and the exobrain's own domains and their
+# subdomains, listed space-separated in EXOBRAIN_OWN_MAIL_DOMAINS (empty unless
+# set). Diff-scoped, so a file already holding addresses is grandfathered; no tree
+# is exempt, _raw/ and workspaces/ included.
+# ---------------------------------------------------------------------------
+
+OUTSIDE_ADDRESS_MAX="${EXOBRAIN_OUTSIDE_ADDRESS_MAX:-5}"
+_own_mail_re='^$'
+_own_mail_domains="${EXOBRAIN_OWN_MAIL_DOMAINS:-}"
+if [[ -n "${_own_mail_domains// /}" ]]; then
+    _own_mail_re="@([a-z0-9-]+\\.)*($(tr '[:upper:]' '[:lower:]' <<< "$_own_mail_domains" \
+        | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/[[:space:]]\{1,\}/|/g' -e 's/\./\\./g'))\$"
+fi
+
+# outside_addresses — the distinct counted addresses in the text on stdin, lowercased.
+outside_addresses() {
+    grep -oE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}' \
+        | tr '[:upper:]' '[:lower:]' | sort -u \
+        | grep -vE '@(example\.(com|org|net)|([a-z0-9-]+\.)*(example|test|invalid|localhost))$' \
+        | grep -vE '\.(png|jpe?g|gif|svg|webp|ico|css|js|ts|json|md|py|sh|html?)$' \
+        | grep -vE '^(noreply|no-reply|donotreply|do-not-reply|mailer-daemon|postmaster|hostmaster|webmaster|abuse|security|privacy|support|help|info|hello|admin|git|notifications?)@' \
+        | grep -vE "$_own_mail_re"
+}
+
+if [[ -n "$default_ref" ]]; then
+    if ! [[ "$OUTSIDE_ADDRESS_MAX" =~ ^[0-9]+$ ]]; then
+        record "EXOBRAIN_OUTSIDE_ADDRESS_MAX is '$OUTSIDE_ADDRESS_MAX', not a whole number"
+    else
+        while IFS= read -r f; do
+            [[ -n "$f" && -f "$REPO_DIR/$f" ]] || continue
+            n_addr="$(added_lines "$f" | outside_addresses | wc -l | tr -d ' ')"
+            if (( n_addr > OUTSIDE_ADDRESS_MAX )); then
+                record "$n_addr email addresses added to one file (more than $OUTSIDE_ADDRESS_MAX) — a list of people is raw data: keep it in its own system and name a person by ID or record (knowledge/exobrain/entities.md § Synthesized, not raw): $f"
+            fi
+        done < <(changed_files)
     fi
 fi
 
@@ -738,7 +995,7 @@ fi
 
 # ---------------------------------------------------------------------------
 # Raw data — the exobrain holds what was made from data; the data stays in its own
-# system or the person's file store (AGENTS.md § Synthesized knowledge, not raw data). A file
+# system or the person's file store (knowledge/exobrain/entities.md § Synthesized, not raw). A file
 # in an unambiguously raw format newly ADDED under knowledge/ or workspaces/ is
 # blocked; files already tracked are left alone. Text formats (CSV, JSON, …) pass,
 # being as often derived as raw, and so do PNG, SVG, and GIF, the formats charts
@@ -751,7 +1008,7 @@ if [[ -n "$default_ref" ]]; then
         [[ -n "$f" ]] || continue
         case "$f" in knowledge/*|workspaces/*) ;; *) continue ;; esac
         if grep -qiE "$RAW_FORMAT_RE" <<< "$f"; then
-            record "raw-format file added — keep raw data in its own system or the person's file store, and link it (AGENTS.md § Synthesized knowledge, not raw data): $f"
+            record "raw-format file added — keep raw data in its own system or the person's file store, and link it (knowledge/exobrain/entities.md § Synthesized, not raw): $f"
         fi
     done < <(changed_files --added)
 fi
@@ -928,6 +1185,6 @@ if ! $QUIET; then
         echo "  - $v"
     done
     echo ""
-    echo "See AGENTS.md § Conventions for the naming and scope rules."
+    echo "See AGENTS.md § Conventions and knowledge/exobrain/writing.md § Names for the naming and scope rules."
 fi
 exit 1
