@@ -37,6 +37,8 @@ summary_write() {
             verdict="INFO"
         elif [[ "$met" -eq 1 ]]; then
             verdict="PASS"
+        elif (( errors > 0 && passes + errors == total )); then
+            verdict="ERROR"; all_met=0   # below threshold, yet no run was graded a failure
         else
             verdict="FAIL"; all_met=0
         fi

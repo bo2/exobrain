@@ -14,6 +14,9 @@
 #   - JSON syntax errors in skills.json, scopes.json, and mounts.json files.
 #   - scopes.json shape (type + collection; reserved/kebab-case rules; the
 #     optional `budgets` block's keys and word counts).
+#   - models.json shape (root, optional): valid JSON; per agent the harnesses run
+#     (claude, codex) a non-empty production model and, when present, a non-empty
+#     fast one; no other keys.
 #   - mounts.json shape: each mount's charter (kebab-case unique name, repo,
 #     audience as person ids, purpose, held domains with a description each,
 #     an optional never block); no name colliding with a local knowledge domain.
@@ -179,6 +182,32 @@ while IFS= read -r f; do
         record "Invalid JSON: ${f#"$REPO_DIR"/}"
     fi
 done < <(find_repo \( -name 'skills.json' -o -name 'scopes.json' -o -name 'mounts.json' \))
+
+# ---------------------------------------------------------------------------
+# models.json shape (optional file, repo root) — the model each agent's behavior and
+# A/B runs use (scripts/models.sh reads it; schema: models.schema.json).
+# ---------------------------------------------------------------------------
+
+if [[ -f "$REPO_DIR/models.json" ]]; then
+    if ! jq -e . "$REPO_DIR/models.json" >/dev/null 2>&1; then
+        record "Invalid JSON: models.json"
+    else
+        while IFS= read -r _mp; do
+            [[ -n "$_mp" ]] && record "models.json: $_mp"
+        done < <(jq -r '
+            def model: type == "string" and length > 0;
+            if type != "object" then "must be an object keyed by agent"
+            else to_entries[] | select(.key != "$schema") | .key as $a | .value as $v
+                | if ($a != "claude" and $a != "codex") then "\($a) is not an agent the harnesses run (claude, codex)"
+                  elif ($v | type) != "object" then "\($a) must be an object with a production model"
+                  else
+                      (if ($v.production | model) then empty else "\($a) needs a non-empty production model" end),
+                      (if ($v | has("fast")) and (($v.fast | model) | not) then "\($a) has an empty fast model (omit the key instead)" else empty end),
+                      ($v | keys[] | select(. != "production" and . != "fast") | "\($a) has an unknown key \(.)")
+                  end
+            end' "$REPO_DIR/models.json" 2>/dev/null)
+    fi
+fi
 
 # ---------------------------------------------------------------------------
 # scopes.json shape (optional file) — each entry needs type + collection; no
@@ -612,10 +641,11 @@ fi
 #
 # Links into a workspace — a workspace is point-in-time, so a surface that must
 # stay current (a knowledge domain, a skill, a spec, a tool doc) cites one in prose
-# as provenance, never by link (AGENTS.md § Two kinds of content). A link from a
-# file outside workspaces/ into a dated workspace (workspaces/YYYY/…) is refused in
-# the lines a branch adds; a link to workspaces/README.md, the guide, passes. A
-# record cites a workspace by design, so TIMELINE.md and a feed card are exempt.
+# as provenance, never by link (AGENTS.md § Content; knowledge/exobrain/entities.md
+# § Promote, don't link). A link from a file outside workspaces/ into a dated
+# workspace (workspaces/YYYY/…) is refused in the lines a branch adds; a link to
+# workspaces/README.md, the guide, passes. A record cites a workspace by design, so
+# TIMELINE.md and a feed card are exempt.
 # ---------------------------------------------------------------------------
 
 # link_escapes <repo-relative-file> <relative-target> — true when the target,
@@ -673,7 +703,7 @@ if [[ -n "$default_ref" ]]; then
                 target="${target#](}"; target="${target%%#*}"
                 case "$target" in ""|*://*|mailto:*|/*|"~"*) continue ;; esac
                 if link_into_workspace "$f" "$target"; then
-                    record "link into a workspace from a surface that must stay current — promote what is durable, and cite the workspace in prose as provenance (AGENTS.md § Two kinds of content): $f:${hit%%:*}"
+                    record "link into a workspace from a surface that must stay current — promote what is durable, and cite the workspace in prose as provenance (AGENTS.md § Content; knowledge/exobrain/entities.md § Promote, don't link): $f:${hit%%:*}"
                 fi
             done < <(grep -oE '\]\([^)[:space:]]+' <<< "${hit#*:}")
         done < <(added_lines "$f")
@@ -722,7 +752,7 @@ fi
 # ---------------------------------------------------------------------------
 # Auto-loaded spec budget — every word of an AGENTS.md or agent sidecar (CLAUDE.md,
 # CODEX.md, OPENCLAW.md) loads into every session of its scope, so a changed one is
-# held to a word budget (AGENTS.md § Conventions: keep auto-loaded specs tight).
+# held to a word budget (knowledge/exobrain/writing.md § Specs).
 # The budget is scopes.json's `budgets` block (knowledge/exobrain/scopes.md §
 # Budgets): spec_words_for.<path> for one file, else spec_words_root at the repo
 # root and spec_words at any other scope, else the defaults below. The refusal
@@ -762,7 +792,7 @@ if [[ -n "$default_ref" ]]; then
         fi
         spec_words="$(wc -w < "$REPO_DIR/$f" | tr -d ' ')"
         (( spec_words > ${spec_budget%.*} )) && \
-            record "auto-loaded spec over budget: $f is $spec_words words, budget $spec_budget ($spec_where) — keep the rule, move the depth to a doc read on demand (AGENTS.md § Conventions)"
+            record "auto-loaded spec over budget: $f is $spec_words words, budget $spec_budget ($spec_where) — keep the rule, move the depth to a doc read on demand (knowledge/exobrain/writing.md § Specs)"
     done < <(changed_files)
 fi
 
@@ -921,7 +951,7 @@ fi
 
 # ---------------------------------------------------------------------------
 # Raw data — the exobrain holds what was made from data; the data stays in its own
-# system or the person's file store (AGENTS.md § Synthesized knowledge, not raw data). A file
+# system or the person's file store (knowledge/exobrain/entities.md § Synthesized, not raw). A file
 # in an unambiguously raw format newly ADDED under knowledge/ or workspaces/ is
 # blocked; files already tracked are left alone. Text formats (CSV, JSON, …) pass,
 # being as often derived as raw, and so do PNG, SVG, and GIF, the formats charts
@@ -934,7 +964,7 @@ if [[ -n "$default_ref" ]]; then
         [[ -n "$f" ]] || continue
         case "$f" in knowledge/*|workspaces/*) ;; *) continue ;; esac
         if grep -qiE "$RAW_FORMAT_RE" <<< "$f"; then
-            record "raw-format file added — keep raw data in its own system or the person's file store, and link it (AGENTS.md § Synthesized knowledge, not raw data): $f"
+            record "raw-format file added — keep raw data in its own system or the person's file store, and link it (knowledge/exobrain/entities.md § Synthesized, not raw): $f"
         fi
     done < <(changed_files --added)
 fi
@@ -1111,6 +1141,6 @@ if ! $QUIET; then
         echo "  - $v"
     done
     echo ""
-    echo "See AGENTS.md § Conventions for the naming and scope rules."
+    echo "See AGENTS.md § Conventions and knowledge/exobrain/writing.md § Names for the naming and scope rules."
 fi
 exit 1

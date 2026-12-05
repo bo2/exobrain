@@ -11,6 +11,14 @@
 # gate stays fast and deterministic (validate-exobrain.sh only), so ordinary pushes
 # aren't taxed by a per-push model round-trip.
 #   scripts/authoring-review.sh [<base-ref>] [--repo <dir>] [--lens <file>]
+#                               [--working-tree | --diff <file>]
+#
+# --working-tree reviews the branch's commits plus what is not yet committed, an
+# untracked file included — the snapshot a behavior run takes with its own
+# --working-tree. --diff <file> reviews a unified diff as given — the change an A/B
+# run tests — as prose only: the proof gate in section 0 reads the branch, not the diff.
+# Both harnesses run this review before any agent session (exobrain-tests behavior,
+# exobrain-ab), so a trim it asks for lands before the run, not after.
 #
 # The base defaults to origin's default branch. --repo reviews another checkout — a
 # mount's worktree, which has no scripts of its own — against that repository's
@@ -38,9 +46,12 @@ set -uo pipefail
 
 INSTANCE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 REPO_DIR="$INSTANCE_DIR"
-BASE=""; LENS_FILE=""
+BASE=""; LENS_FILE=""; WORKTREE=0; DIFF_FILE=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --working-tree) WORKTREE=1 ;;
+        --diff)   [[ -n "${2:-}" && -f "$2" ]] || { echo "authoring-review: --diff needs a file" >&2; exit 2; }
+                  DIFF_FILE="$2"; shift ;;
         --repo)   [[ -n "${2:-}" && -d "$2" ]] || { echo "authoring-review: --repo needs a directory" >&2; exit 2; }
                   REPO_DIR="$(cd "$2" && pwd)"; shift ;;
         --lens)   [[ -n "${2:-}" && -f "$2" ]] || { echo "authoring-review: --lens needs a file" >&2; exit 2; }
@@ -50,6 +61,7 @@ while [[ $# -gt 0 ]]; do
     esac
     shift
 done
+[[ $WORKTREE -eq 1 && -n "$DIFF_FILE" ]] && { echo "authoring-review: --working-tree and --diff review different things; pass one" >&2; exit 2; }
 
 # Default base: the reviewed repository's default branch on origin, resolved the same way
 # validate-exobrain.sh and create-worktree.sh resolve it — origin/HEAD, else
@@ -86,14 +98,16 @@ did_not_review() {
     exit 0
 }
 
-# changed_files [--added] — the paths the branch's commits change against BASE, one per
-# line, through scripts/changed-paths.sh so a non-ASCII name arrives verbatim rather
-# than in git's quoted form, which names no file and would drop the doc from the review.
+# changed_files [--added] — the paths the branch's commits change against BASE (and,
+# under --working-tree, the uncommitted ones), one per line, through
+# scripts/changed-paths.sh so a non-ASCII name arrives verbatim rather than in git's
+# quoted form, which names no file and would drop the doc from the review.
 [[ -f "$INSTANCE_DIR/scripts/changed-paths.sh" ]] || { echo "authoring-review: missing $INSTANCE_DIR/scripts/changed-paths.sh" >&2; exit 2; }
 changed_files() {
-    local p
+    local p mode=--committed
+    [[ $WORKTREE -eq 1 ]] && mode=""
     while IFS= read -r -d '' p; do printf '%s\n' "$p"; done \
-        < <(bash "$INSTANCE_DIR/scripts/changed-paths.sh" --committed "$@" "$REPO_DIR" "$BASE")
+        < <(bash "$INSTANCE_DIR/scripts/changed-paths.sh" ${mode:+"$mode"} "$@" "$REPO_DIR" "$BASE")
 }
 
 # ---------------------------------------------------------------------------
@@ -110,7 +124,8 @@ changed_files() {
 # overrides (`from`). Skills already declared at BASE are grandfathered — under their
 # current name or the one they were renamed from — so adopting this gate never flags
 # an existing corpus and a rename is not read as a fresh declaration. Skipped when
-# BASE doesn't resolve — degrading open like the rest of this script.
+# BASE doesn't resolve — degrading open like the rest of this script — and under
+# --diff, whose change is not the branch's.
 # ---------------------------------------------------------------------------
 
 # Scope collections that are personal rather than shared. Read from scopes.json so
@@ -151,7 +166,7 @@ check_new_skill() {   # $1 = name, $2 = scope label, $3 = skill dir (abs)
     skill_proof_signal "$3" "$1" || unproven+=("$1 ($2)")
 }
 
-if git -C "$REPO_DIR" rev-parse --verify --quiet "$BASE" >/dev/null 2>&1; then
+if [[ -z "$DIFF_FILE" ]] && git -C "$REPO_DIR" rev-parse --verify --quiet "$BASE" >/dev/null 2>&1; then
     _decls='.skills[] | select((has("from") | not) and (has("source") | not)) | .name'
 
     # A rename changes what a skill is called, not whose chain loads it, so a
@@ -266,27 +281,49 @@ if [[ "${EXOBRAIN_SKIP_AUTHORING_REVIEW:-}" == "1" ]]; then
 fi
 
 # ---------------------------------------------------------------------------
-# 1. In-scope files changed on this branch. Skip fast if none.
+# 1. In-scope files changed on this branch (or named by --diff). Skip fast if none.
 # ---------------------------------------------------------------------------
+in_scope() {   # $1 = repo-relative path — 0 when the prose review reads it
+    case "$1" in
+        */_raw/*) return 1 ;;
+        knowledge/*.md|AGENTS.md|*/AGENTS.md|*/AGENTS.*.md|CLAUDE.md|*/CLAUDE.md|CODEX.md|*/CODEX.md|OPENCLAW.md|*/OPENCLAW.md|*/SKILL.md)
+            return 0 ;;
+        knowledge/*|workspaces/*)
+            # Under a lens, every text file in a content tree: a boundary is crossed in a
+            # CSV or a JSON as readily as in prose. Git marks a binary one "differ" below.
+            [[ -n "$LENS_FILE" ]] ;;
+        *) return 1 ;;
+    esac
+}
 files=()
 # Plain while-read instead of `mapfile` (a bash 4 builtin) so this runs under
 # macOS's stock bash 3.2. Reading straight into the loop also avoids expanding an
 # empty intermediate array under `set -u`, which errors on bash 3.2.
-while IFS= read -r f; do
-    case "$f" in
-        */_raw/*) continue ;;
-        knowledge/*.md|AGENTS.md|*/AGENTS.md|*/AGENTS.*.md|CLAUDE.md|*/CLAUDE.md|CODEX.md|*/CODEX.md|OPENCLAW.md|*/OPENCLAW.md|*/SKILL.md)
-            [[ -f "$REPO_DIR/$f" ]] && files+=("$f") ;;
-        knowledge/*|workspaces/*)
-            # Under a lens, every text file in a content tree: a boundary is crossed in a
-            # CSV or a JSON as readily as in prose. Git marks a binary one "differ" below.
-            [[ -n "$LENS_FILE" && -f "$REPO_DIR/$f" ]] && files+=("$f") ;;
-    esac
-done < <(changed_files)
-[[ ${#files[@]} -eq 0 ]] && { echo "authoring-review: no file in scope changed — nothing to review." >&2; exit 0; }
-
-diff_text="$(git -C "$REPO_DIR" diff "$BASE...HEAD" -- ${files[@]+"${files[@]}"} 2>/dev/null)"
-[[ -z "$diff_text" ]] && { echo "authoring-review: the files in scope show no diff — nothing to review." >&2; exit 0; }
+if [[ -n "$DIFF_FILE" ]]; then
+    while IFS= read -r f; do
+        in_scope "$f" && files+=("$f")
+    done < <(sed -n 's#^+++ b/##p' "$DIFF_FILE" | sort -u)
+    [[ ${#files[@]} -eq 0 ]] && { echo "authoring-review: the diff touches no file in scope — nothing to review." >&2; exit 0; }
+    diff_text="$(cat "$DIFF_FILE")"
+else
+    while IFS= read -r f; do
+        in_scope "$f" && [[ -f "$REPO_DIR/$f" ]] && files+=("$f")
+    done < <(changed_files)
+    [[ ${#files[@]} -eq 0 ]] && { echo "authoring-review: no file in scope changed — nothing to review." >&2; exit 0; }
+    if [[ $WORKTREE -eq 1 ]]; then
+        # The working tree against the merge base; a file git does not track yet is
+        # diffed against nothing.
+        merge_base="$(git -C "$REPO_DIR" merge-base "$BASE" HEAD 2>/dev/null || echo "$BASE")"
+        diff_text="$(git -C "$REPO_DIR" diff "$merge_base" -- ${files[@]+"${files[@]}"} 2>/dev/null)"
+        for f in ${files[@]+"${files[@]}"}; do
+            git -C "$REPO_DIR" ls-files --error-unmatch -- "$f" >/dev/null 2>&1 && continue
+            diff_text="$diff_text"$'\n'"$(cd "$REPO_DIR" && git diff --no-index -- /dev/null "$f" 2>/dev/null)"
+        done
+    else
+        diff_text="$(git -C "$REPO_DIR" diff "$BASE...HEAD" -- ${files[@]+"${files[@]}"} 2>/dev/null)"
+    fi
+fi
+[[ -z "$(printf '%s' "$diff_text" | tr -d '[:space:]')" ]] && { echo "authoring-review: the files in scope show no diff — nothing to review." >&2; exit 0; }
 # Bound the prompt size; very large diffs get truncated (the deterministic hook
 # still covers the whole change).
 if [[ ${#diff_text} -gt 120000 ]]; then
@@ -309,8 +346,8 @@ git diff below for CLEAR, high-confidence violations of the repo's authoring and
 convention rules. Output text only; do not modify any files.
 
 The rules live in knowledge/exobrain/authoring.md, knowledge/exobrain/domains.md,
-and AGENTS.md (sections "Conventions", "Reader Lens", and "Keep auto-loaded
-specs tight") -- read them if useful. The ones to check:
+and knowledge/exobrain/writing.md (sections "Reader lens" and "Specs") -- read
+them if useful. The ones to check:
 
 - Horizon test: knowledge-domain files hold durable current truth, not point-in-time
   metrics or a sprint changelog.

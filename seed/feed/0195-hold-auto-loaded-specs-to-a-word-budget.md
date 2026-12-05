@@ -9,8 +9,8 @@ files: [scripts/validate-exobrain.sh, scripts/exobrain-healthcheck.sh, scopes.sc
 
 ## Problem
 
-"Keep auto-loaded specs tight" is a convention every reviewer agrees with and no
-gate enforces. Each `AGENTS.md` and sidecar grows a sentence at a time, every
+Keeping auto-loaded specs tight (`knowledge/exobrain/writing.md` § Specs) is a
+rule every reviewer agrees with and no gate enforces. Each `AGENTS.md` and sidecar grows a sentence at a time, every
 sentence is paid for in every session of its scope, and nobody notices until a
 deliberate trim — which then has to fight the next round of growth.
 

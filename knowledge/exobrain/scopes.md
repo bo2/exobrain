@@ -30,7 +30,7 @@ A scope's **type** (person / group / team / host / …) is cosmetic — inferred
 
 ## Budgets
 
-Every word an agent auto-loads costs tokens in every session, so the root `AGENTS.md` rule *keep auto-loaded specs tight* carries numbers, set in the optional `budgets` block of the same `scopes.json` (schema: `scopes.schema.json`):
+Every word an agent auto-loads costs tokens in every session, so the spec rules in [`writing.md`](writing.md) § Specs carry numbers, set in the optional `budgets` block of the same `scopes.json` (schema: `scopes.schema.json`):
 
 - `spec_words_root` — the word budget for a root `AGENTS.md` or agent sidecar (`CLAUDE.md`, `CODEX.md`, `OPENCLAW.md`);
 - `spec_words` — the same at any other scope;

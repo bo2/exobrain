@@ -25,12 +25,13 @@ RED='\033[0;31m'; GREEN='\033[0;32m'; DIM='\033[0;90m'; BOLD='\033[1m'; RESET='\
 
 # name|script|what it covers
 HARNESSES='connect-agent|test-connect-agent.sh|scripts/connect-agent.sh + scripts/skills-registry.sh
-authoring-review|test-authoring-review.sh|scripts/authoring-review.sh
+authoring-review|test-authoring-review.sh|scripts/authoring-review.sh (the proof gate, the model review, --repo, --lens, --working-tree, and --diff)
 compat-ledger|test-compat-ledger.sh|the compat-shim gates in validate-exobrain.sh + exobrain-healthcheck.sh
 openclaw-cron-sync|test-openclaw-cron-sync.sh|scripts/openclaw-cron-sync.py (crons.json validation + gateway reconciliation)
 mounts|test-mounts.sh|scripts/mounts.sh, the mounted knowledge index, the mount checks in the healthcheck and validator, and the isolation gate (scripts/mount-isolation.py) through persist
 portable-paths|test-portable-paths.sh|the machine-specific-path gate in validate-exobrain.sh (absolute home paths caught, relative paths through a home/ directory not, non-ASCII names reached through changed-paths.sh)
 secret-scan|test-secret-scan.sh|the secret scan in validate-exobrain.sh (gitleaks over the commits added against the default branch; self-skips without gitleaks)
+healthcheck-clock|test-healthcheck-clock.sh|the clock line in exobrain-healthcheck.sh (local date, time, zone, and offset with the UTC time beside it, on every run)
 scratch-retention|test-scratch-retention.sh|the scratch report in exobrain-healthcheck.sh (tmp/ entries and _cache/ dirs untouched past the window)
 security-findings|test-security-findings.sh|scripts/security-findings.py (the security findings ledger: recording and settling a finding, what the summary flags, every registry error) and the validator and healthcheck gates that read it
 envfile|test-envfile.sh|scripts/envfile.py (the atomic, locked .env reader/writer tool clients share)
@@ -45,8 +46,9 @@ validator-scan|test-validator-scan.sh|find_repo pruning in validate-exobrain.sh 
 validator-checks|test-validator-checks.sh|the whole-tree checks in validate-exobrain.sh (UPPERCASE names, bash 4 constructs, empty-array expansions, COMPAT markers)
 skills-validate|test-skills-validate.sh|scripts/skills-validate.sh (every registry error, undeclared dirs as info, exit codes, the dirs it never walks)
 skills-status|test-skills-status.sh|scripts/skills-status.sh --all (columns under their headings whatever a declaration omits, and a walk that finds every scope wherever the checkout sits)
-behavior-runner|test-behavior-runner.sh|skills/exobrain-tests/behavior/run.sh (the record of what a run tested, which the persist gate reads, --scope wiring, per-case env.sh and permission mode, and the stub PATH under codex)
-exobrain-ab|test-exobrain-ab.sh|skills/exobrain-ab/scripts/run_one.sh grading against a fake claude (a pattern beginning with "-" is a pattern) and run.sh refusing a task row that is not six fields before building a sandbox
+behavior-runner|test-behavior-runner.sh|skills/exobrain-tests/behavior/run.sh (the record of what a run tested, which the persist gate reads, --scope wiring, per-case env.sh and permission mode, the stub PATH under codex, the model each case runs on, --parallel, a failed setup or agent session reported as ERROR, and the authoring review run first)
+exobrain-ab|test-exobrain-ab.sh|skills/exobrain-ab/scripts/run_one.sh grading against a fake claude (a pattern beginning with "-" is a pattern) and run.sh refusing a task row that is not six fields before building a sandbox, building in a sandbox root of its own, defaulting to the declared production model, running the matrix as one queue, stopping on a session that fails every attempt instead of grading it, and the authoring review run first
+models|test-models.sh|scripts/models.sh (the production and fast model models.json declares per agent) and the models.json shape check in validate-exobrain.sh
 persist|test-persist.sh|scripts/persist.sh (the one-command land from a worktree, its gates and resume paths, --detach, and --sweep)
 findings-pending|../../exobrain-repair-findings/tests/test-findings-pending.sh|skills/exobrain-repair-findings/scripts/findings-pending.sh (merged PRs carrying unrepaired authoring findings)'
 

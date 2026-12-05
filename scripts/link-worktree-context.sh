@@ -7,39 +7,65 @@ MAIN_ROOT="$(cd "$1" && pwd -P)"
 WORKTREE_PATH="$(cd "$2" && pwd -P)"
 shopt -s nullglob
 
+# Only a path the worktree's branch ignores is written: on a branch that predates
+# the ignore rule the link would show as untracked, one `git add -A` from a commit.
+# A worktree that is not a git checkout (a harness fixture) takes everything.
+ignored_here() {
+    git -C "$WORKTREE_PATH" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
+    git -C "$WORKTREE_PATH" check-ignore -q "$1"
+}
+
 for src in "$MAIN_ROOT"/.claude/*.md "$MAIN_ROOT"/.claude/settings.local.json \
            "$MAIN_ROOT"/AGENTS.override.md; do
     [[ -f "$src" ]] || continue
     rel="${src#"$MAIN_ROOT"/}"
     dst="$WORKTREE_PATH/$rel"
     [[ -e "$dst" || -L "$dst" ]] && continue
+    ignored_here "$rel" || { echo "  skipped $rel: not ignored on this branch" >&2; continue; }
     mkdir -p "$(dirname "$dst")"
     ln -s "$src" "$dst"
     echo "  linked $rel -> $src" >&2
 done
 
-# Codex scans a real skills directory with individually linked skill folders.
-# Keep in-tree skills on the worktree's branch; fetched skills can use the main
-# checkout's cache. Optional external skills need their sibling directory too.
-for kind in skills skills-optional; do
-    parent="$WORKTREE_PATH/.agents/$kind"
-    if [[ -L "$WORKTREE_PATH/.agents" || -L "$parent" ]]; then
-        echo "Refusing to write through a symlinked skills parent: $parent" >&2
-        exit 1
+# Codex's connect marker is a bare sentinel: a file from the connector, a directory
+# in an A/B sandbox. Carry it in the same form, so a relink inside the worktree
+# reaches Codex too (Claude's marker, .claude/CLAUDE.md, is linked above).
+if [[ -e "$MAIN_ROOT/.codex" && ! -e "$WORKTREE_PATH/.codex" && ! -L "$WORKTREE_PATH/.codex" ]]; then
+    if ignored_here .codex; then
+        if [[ -d "$MAIN_ROOT/.codex" ]]; then mkdir "$WORKTREE_PATH/.codex"; else : > "$WORKTREE_PATH/.codex"; fi
+        echo "  carried .codex" >&2
+    else
+        echo "  skipped .codex: not ignored on this branch" >&2
     fi
-    [[ ! -d "$MAIN_ROOT/.agents/$kind" ]] || mkdir -p "$parent"
-    for src in "$MAIN_ROOT/.agents/$kind"/*; do
-        [[ -f "$src/SKILL.md" ]] || continue
-        dst="$parent/$(basename "$src")"
-        [[ -e "$dst" || -L "$dst" ]] && continue
-        target="$(cd "$src" && pwd -P)"
-        case "$target" in
-            "$MAIN_ROOT"/*)
-                local_target="$WORKTREE_PATH/${target#"$MAIN_ROOT"/}"
-                [[ ! -f "$local_target/SKILL.md" ]] || target="$local_target"
-                ;;
-        esac
-        ln -s "$target" "$dst"
-        echo "  linked ${dst#"$WORKTREE_PATH"/} -> $target" >&2
+fi
+
+# Each agent scans a real skills directory of individually linked skill folders:
+# Claude's under .claude/skills, Codex's under .agents/skills. Keep in-tree skills
+# on the worktree's branch; fetched skills can use the main checkout's cache.
+# Optional external skills need their sibling directory too.
+for agent_dir in .claude .agents; do
+    for kind in skills skills-optional; do
+        parent="$WORKTREE_PATH/$agent_dir/$kind"
+        if [[ -L "$WORKTREE_PATH/$agent_dir" || -L "$parent" ]]; then
+            echo "Refusing to write through a symlinked skills parent: $parent" >&2
+            exit 1
+        fi
+        [[ -d "$MAIN_ROOT/$agent_dir/$kind" ]] || continue
+        ignored_here "$agent_dir/$kind" || { echo "  skipped $agent_dir/$kind: not ignored on this branch" >&2; continue; }
+        mkdir -p "$parent"
+        for src in "$MAIN_ROOT/$agent_dir/$kind"/*; do
+            [[ -f "$src/SKILL.md" ]] || continue
+            dst="$parent/$(basename "$src")"
+            [[ -e "$dst" || -L "$dst" ]] && continue
+            target="$(cd "$src" && pwd -P)"
+            case "$target" in
+                "$MAIN_ROOT"/*)
+                    local_target="$WORKTREE_PATH/${target#"$MAIN_ROOT"/}"
+                    [[ ! -f "$local_target/SKILL.md" ]] || target="$local_target"
+                    ;;
+            esac
+            ln -s "$target" "$dst"
+            echo "  linked ${dst#"$WORKTREE_PATH"/} -> $target" >&2
+        done
     done
 done

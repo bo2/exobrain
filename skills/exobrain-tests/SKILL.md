@@ -71,9 +71,11 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   relink (the chain's registries, never from a sandbox, a failure that does not fail
   the connect), the root `AGENTS.md` inlined ahead of OpenClaw's deeper scopes, the
   fetcher following a branch ref and keeping a tag pinned, and a hard-wrapped tool-doc
-  purpose joined whole in the tools index. Codex regressions cover personal-home
-  isolation, worktree skill discovery and context rewiring, missing-surface
-  healthchecks, and multiline skill descriptions in the generated index.
+  purpose joined whole in the tools index, and the relink hooks doing nothing in a
+  linked worktree. Worktree cases cover both agents' skill discovery, Codex's marker
+  in either form, and paths the branch does not ignore left out. Codex regressions
+  cover personal-home isolation, context rewiring, missing-surface healthchecks, and
+  multiline skill descriptions in the generated index.
 - **`test-mounts.sh`** — mounts: `mounts.sh` enable/disable/sync/status/worktree
   against a bare content-only repository whose default branch is not a conventional
   name, the mounted sections of each agent's knowledge index (held domains only, no
@@ -147,12 +149,16 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   reported violation exits non-zero, `AUTHORING-OK` counts only as a whole line, the
   new-shared-skill proof gate and its rename grandfathering, the opt-out skipping only
   the model review, `--repo` and `--lens` (workspaces and every text file in scope under
-  a lens), and a mount lens failing closed when no engine answers while the instance
-  lens and no lens stay open.
+  a lens), a mount lens failing closed when no engine answers while the instance
+  lens and no lens stay open, `--working-tree` (uncommitted and untracked files
+  reviewed), and `--diff` (a diff file reviewed as given, as prose only).
 - **`test-secret-scan.sh`** — `validate-exobrain.sh`'s secret scan: a key planted in an
   outgoing commit is caught with its value redacted, a key already on the default branch
   is grandfathered, an inline `gitleaks:allow` passes, and without gitleaks the check is
   a note, not a violation. Cases needing gitleaks self-skip without it.
+- **`test-healthcheck-clock.sh`** — `exobrain-healthcheck.sh`'s clock line: first on
+  every run, early exits included, it gives the local date, time, zone, and UTC offset
+  (half-hour, negative, and zero offsets) with the UTC time beside it.
 - **`test-scratch-retention.sh`** — `exobrain-healthcheck.sh`'s scratch report: a `tmp/`
   entry or `_cache/` directory with no file touched in the window is named with its age
   and size, one fresh file clears a directory, the window is `EXOBRAIN_SCRATCH_DAYS`,
@@ -179,21 +185,39 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   verification gate (which run records cover a spec change — tested tree, wired scope,
   sidecar agent — and, for the rest of the machinery, the unit suite the script runs,
   the flag the agent asserts, and the claim that carries it into a sweep), timeline
-  rows, resume after an interrupted run, conflict handling, the no-remote fast-forward,
+  rows, resume after an interrupted run, conflict handling, the retry's branch sync
+  running no hooks, the wait for required checks and its cap, the no-remote fast-forward,
   `--detach` (foreground commit and gate refusal, background land), findings an
   unattended land posts as a PR review (once, across a resume), `--context`, and
   `--sweep`'s claimed / quiet / dirty / unverified / stale rules.
 - **`test-behavior-runner.sh`** — `behavior/run.sh` against a fake instance and a fake
   `claude`: the run record `persist.sh` reads (tested tree for HEAD and working-tree
-  snapshots, agents, scopes, case profiles, harness errors), `--scope` (every run copy
-  wired, the chain's own cases added, innermost wins), and a case's `env.sh` and
+  snapshots, agents, scopes, models, case profiles, harness errors); `--scope` (every
+  run copy wired, the chain's own cases added, innermost wins); a case's `env.sh` and
   `permission_mode` (each reaching its own case only, the mode refused outside a
-  security profile, codex pinned to a non-login shell under a security profile).
+  security profile, codex pinned to a non-login shell under a security profile); the
+  model a case runs on (the declared production model, a case's own, or
+  `EXOBRAIN_TEST_MODEL`); `--parallel` (every run tallied from its own result); ERROR
+  (a failed `setup.sh` or a nonzero agent exit never reaches the check, a case with no
+  graded failure reports ERROR, and every run failing other than by timeout skips the
+  agent's remaining cases and exits 2); and the authoring review run first (findings
+  stop the run before a session, `--working-tree` passed through, skipped for
+  `--build-only`).
+- **`test-models.sh`** — `models.sh`: the production and fast model `models.json`
+  declares per agent, fast falling back to production, nothing printed for an
+  undeclared agent or a missing file; and the validator's `models.json` shape check
+  (unknown agent or key, a missing production or empty fast model, invalid JSON), which
+  the shipped file passes.
 - **`test-exobrain-ab.sh`** — the `exobrain-ab` runner's own machinery against a fake
   `claude`: `run_one.sh` grades a pattern that begins with `-` in every mode (stdout
-  and the stub log, positive and negative), and `run.sh` refuses a task row that is
-  not six fields — naming the row and its count — before building a sandbox, while
-  the shipped task template passes its own rule.
+  and the stub log, positive and negative), retries a session that exits nonzero, and
+  grades one failing every attempt `FAILED` — aborting the run with its output kept —
+  while a run out of turns is graded; `run.sh` refuses a task row that is not six
+  fields — naming the row and its count — before building a sandbox (the shipped task
+  template passes its own rule), runs the authoring review on the diff first (skipped
+  for an A/A or build-only run), builds in a sandbox root of its own removed at exit,
+  defaults to the production model `models.json` declares, runs the whole matrix as
+  one queue, and stops with no summary when a session failed every attempt.
 
 ### Add a unit harness
 
@@ -221,11 +245,18 @@ $SUITE/run.sh --list                        # list cases
 ```
 
 Flags: `--agents <a1,a2>` (default `claude,codex`), `--cases <c1,c2>`, `--runs <N>`,
-`--smoke`, `--working-tree` (snapshot uncommitted local changes, not HEAD), `--scope
-<leaf>` (repeatable: wire a scope leaf into every run copy), `--keep` (retain instance
-copies), `--build-only`, `--list`. Requires `jq`
+`--parallel <n>` (a case's runs at once, default 4), `--smoke`, `--working-tree`
+(snapshot uncommitted local changes, not HEAD), `--scope <leaf>` (repeatable: wire a
+scope leaf into every run copy), `--keep` (retain instance copies), `--build-only`,
+`--list`. A case runs on the production model `models.json`
+declares for the agent unless its `meta.json` names one; `EXOBRAIN_TEST_MODEL=<model>`
+swaps in a fast model while writing a case, and such a run is not evidence. Requires `jq`
 and at least one requested agent CLI on PATH and runnable, logged in. Exit: `0` all
 met threshold, `1` some below, `2` harness/setup error.
+
+The run opens with `scripts/authoring-review.sh` over what it snapshots (`--working-tree`
+when the run takes one) and exits `2` while the review has findings
+(`EXOBRAIN_SKIP_AUTHORING_REVIEW=1` runs anyway); `--smoke` and `--build-only` skip it.
 
 ### How it works
 
@@ -239,7 +270,12 @@ met threshold, `1` some below, `2` harness/setup error.
 2. **Run each case** (`run.sh`): for each agent, copy the template, run optional
    `setup.sh` (which **self-seeds the case's fixtures** — scopes, knowledge domains), invoke the
    agent (`lib/invoke.sh`) with the case's permission profile, capture the transcript,
-   run `check.sh`, tally PASS/FAIL/ERROR, aggregate against `pass_threshold`.
+   run `check.sh`, tally PASS/FAIL/ERROR, aggregate against `pass_threshold`. A run whose
+   `setup.sh` fails or whose agent exits nonzero (a timeout included) is an ERROR, graded
+   by neither check nor judge; when every run of a case fails that way other than by
+   timing out, that agent's remaining cases are skipped and the run exits `2`. A case
+   below threshold with no run graded a failure reports `ERROR`: fix the cause (a spend
+   limit, a login, the model, the timeout) and re-run, leaving the spec alone.
 
 Artifacts land under `tmp/test-runs/<ts>/` (gitignored). The **LLM-judge always runs
 on `claude`** regardless of the agent under test, so verdicts are consistent.
@@ -252,8 +288,9 @@ the chain's own cases (below).
 
 **The run record.** `summary.json` records what the run tested: the snapshot's git
 `tree`, its `source` (`head` / `working-tree`), the `agents` run, the `scopes` wired,
-each case's verdict and `profile`, and `harness_error`. `scripts/persist.sh` reads it to
-decide whether a spec change is verified — the `exobrain-persist` skill, step 3.
+the default `models` each agent ran on, each case's verdict and `profile`, and
+`harness_error`. `scripts/persist.sh` reads it to decide whether a spec change is
+verified — the `exobrain-persist` skill, step 3.
 
 ### Permission profiles
 
@@ -299,7 +336,8 @@ permission_profile, pass_threshold` — `"all"` / a fraction / `"informational"`
 `timeout_seconds`, optional `model`, `output_format`, `tags`), `prompt.md` (the task,
 agent-neutral), optional `setup.sh` (**seeds the case's own fixtures** so the case is
 portable to any instance; `$1` = instance dir), `check.sh` (`$1` instance, `$2`
-transcript, `$3` engine exit; exit `0`/`1`/`2`; source `"$HARNESS_LIB/check-helpers.sh"`
+transcript, `$3` engine exit — always `0`, since a failed session never reaches the
+check; exit `0`/`1`/`2`; source `"$HARNESS_LIB/check-helpers.sh"`
 for assertions), and optional `rubric.md` (PASS CRITERIA for the LLM judge via
 `judge_case`). Keep fixtures self-seeded — never assume seed-specific structure.
 

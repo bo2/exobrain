@@ -18,7 +18,7 @@ Control = current state; treatment = current state + exactly one diff. Both arms
 
 Snapshot the whole system into a throwaway template — including uncommitted working-tree state when testing pre-land — and run each case N times per agent against a fresh copy, reporting k-of-N against a per-case threshold. Cases self-seed their fixtures so the suite ports across instances. Per-case permission profiles are the containment dial (read-only, curated action allowlist, red-team, or static with no agent call at all).
 
-- **ERROR is not FAIL.** A broken fixture, failed render, or unresolvable base is reported as an error, never as a verdict ([`principles.md`](principles.md)).
+- **ERROR is neither FAIL nor PASS.** A broken fixture, failed render, unresolvable base, or an agent session that exits nonzero is reported as an error, never as a verdict ([`principles.md`](principles.md)).
 - **Informational thresholds** for aspirational, model-dependent cases: tracked per agent, never gating.
 - **Attribute changes robustly** — diff against a pinned base marker that survives the agent itself committing or merging during the run, and exclude the harness's own fixtures from hit detection.
 
