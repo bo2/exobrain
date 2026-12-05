@@ -1,6 +1,6 @@
 # How a change lands
 
-Every exobrain change reaches the default branch the same way: a branch in its own worktree, one pull request, a squash-merge. `scripts/persist.sh` runs that path end to end, and the `exobrain-persist` skill tells an agent when to call it and in which form. This page is what the person on the other end sees, and how to check on a land.
+Every exobrain change reaches the default branch the same way: a branch in its own worktree, one pull request, a squash-merge. `scripts/persist.sh` runs that path end to end, and the `exobrain-persist` skill tells an agent when to call it and in which form. A change to what agents read or run cannot reach the forge another way: the `pre-push` hook refuses a push of one that does not come from the script. This page is what the person on the other end sees, and how to check on a land.
 
 ## Foreground lands
 

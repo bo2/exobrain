@@ -71,8 +71,10 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   relink (the chain's registries, never from a sandbox, a failure that does not fail
   the connect), the root `AGENTS.md` inlined ahead of OpenClaw's deeper scopes, the
   fetcher following a branch ref and keeping a tag pinned, and a hard-wrapped tool-doc
-  purpose joined whole in the tools index, and the relink hooks doing nothing in a
-  linked worktree. Worktree cases cover both agents' skill discovery, Codex's marker
+  purpose joined whole in the tools index, the relink hooks doing nothing in a
+  linked worktree, and the `pre-push` hook refusing a by-hand push of a gated path —
+  naming `persist.sh` — while a push from the land, a plain change, and a branch
+  deletion pass to the validator, which still blocks a violation. Worktree cases cover both agents' skill discovery, Codex's marker
   in either form, and paths the branch does not ignore left out. Codex regressions
   cover personal-home isolation, context rewiring, missing-surface healthchecks, and
   multiline skill descriptions in the generated index.
@@ -166,7 +168,8 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   whitespace and link targets, an unrelated spec landing on trunk leaving the run
   standing; the index-row stand-in and its reason in the PR body and the claim; and,
   for the rest of the machinery, the unit suite the script runs, the flag the agent
-  asserts, and the claim that carries it into a sweep), timeline
+  asserts, and the claim that carries it into a sweep), the land's pushes carrying the
+  pre-push mark, timeline
   rows, resume after an interrupted run, conflict handling, the retry's branch sync
   running no hooks, the wait for required checks and its cap, the no-remote fast-forward,
   `--detach` (foreground commit and gate refusal, background land), findings an

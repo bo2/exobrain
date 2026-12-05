@@ -16,6 +16,8 @@ Land a completed logical change on the default branch in one shot, through a pul
    - **The rest of the shared machinery** — root `scripts/`, the code in a root `skills/` skill, the registries (`skills.json` and `crons.json` at any scope, `scopes.json`, `skills.schema.json`, `mounts.json`, `models.json`, and their schemas), Claude's committed `.claude/settings.json`, and `OPENCLAW.md` sidecars at any scope. The script runs the deterministic unit suite (`skills/exobrain-tests/unit/run.sh`) itself; the agent-judged half is yours — the behavior suite where the change alters what agents do. The script refuses to land such a diff until `--machinery-verified` asserts that this happened; its refusal names the flag.
 
    For a global-scope change *meant to alter behavior* (a reworded rule, a new or edited skill), also run `exobrain-ab` to confirm it actually moves behavior — a spec edit that changes nothing isn't worth landing. You judge which cases are relevant and whether a change is behavior-altering.
+
+   The `pre-push` hook refuses a push made outside this flow that carries a spec, a `SKILL.md`, a tool doc, a domain README, or shared machinery, so none of them reaches the forge around this step.
 4. **Land** — from inside the worktree, run to completion:
 
    ```bash

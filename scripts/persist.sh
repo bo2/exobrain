@@ -49,6 +49,10 @@
 #     the agent-judged half (the behavior suite, and exobrain-ab where the change alters
 #     behavior).
 #
+# Every push the land makes carries EXOBRAIN_LAND=persist, which the pre-push hook
+# connect-agent.sh installs reads: a push of any path either gate judges, made from
+# anywhere else, is refused there and pointed at this script.
+#
 # --detach commits in the foreground, then hands the rest of the land to a
 # process in its own session and returns at once, printing where that process
 # logs (<main checkout>/.git/persist-logs/<branch>.log). An OpenClaw channel turn
@@ -100,6 +104,8 @@ set -uo pipefail
 
 # A scheduled run starts with a minimal PATH.
 PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin"
+# The pre-push hook connect-agent.sh installs lets a gated change through only from here.
+export EXOBRAIN_LAND=persist
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 INSTANCE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"

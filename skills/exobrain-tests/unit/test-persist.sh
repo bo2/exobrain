@@ -881,6 +881,17 @@ test_sweep_honors_a_claimed_untested_reason() {
     assert_file "$bare" "a row with no run and no claim waits"
 }
 
+# The land's pushes carry the mark the pre-push hook lets a gated change through on.
+test_the_lands_pushes_carry_the_persist_mark() {
+    setup_repo
+    local wt; wt="$(add_worktree feat-mark)"
+    printf '#!/usr/bin/env bash\necho "land=${EXOBRAIN_LAND:-}" >> "%s"\n' "$REC" > "$MAIN/.git/hooks/pre-push"
+    chmod +x "$MAIN/.git/hooks/pre-push"
+    commit_in "$wt" knowledge/plain/x.md "x" "Record x"
+    persist "$wt" >/dev/null || return 1
+    assert_contains "$(cat "$REC")" "land=persist"
+}
+
 # ---------------------------------------------------------------------------
 # Tests — sweep
 # ---------------------------------------------------------------------------
@@ -1039,6 +1050,7 @@ run_test a_run_survives_whitespace_and_link_target_edits test_a_run_survives_whi
 run_test an_unrelated_spec_landing_on_trunk_does_not_void_a_run test_an_unrelated_spec_landing_on_trunk_does_not_void_a_run
 run_test untested_stands_in_for_an_index_row_only    test_untested_stands_in_for_an_index_row_only
 run_test sweep_honors_a_claimed_untested_reason      test_sweep_honors_a_claimed_untested_reason
+run_test the_lands_pushes_carry_the_persist_mark     test_the_lands_pushes_carry_the_persist_mark
 run_test timeline_row_for_tracked_domain_only        test_timeline_row_for_tracked_domain_only
 run_test timeline_summary_defaults_to_commit_subject test_timeline_summary_defaults_to_commit_subject
 run_test review_failure_stops_before_push            test_review_failure_stops_before_push
