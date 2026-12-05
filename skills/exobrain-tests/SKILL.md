@@ -170,17 +170,17 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   `--sweep`'s claimed / quiet / dirty / unverified / stale rules.
 - **`test-behavior-runner.sh`** — `behavior/run.sh` against a fake instance and a fake
   `claude`: the run record `persist.sh` reads (tested tree for HEAD and working-tree
-  snapshots, agents, scopes, case profiles, harness errors), `--scope` (every run copy
-  wired, the chain's own cases added, innermost wins), a case's `env.sh` and
+  snapshots, agents, scopes, models, case profiles, harness errors); `--scope` (every
+  run copy wired, the chain's own cases added, innermost wins); a case's `env.sh` and
   `permission_mode` (each reaching its own case only, the mode refused outside a
-  security profile, codex pinned to a non-login shell under a security profile), and
-  the model a case runs on (the declared production model, a case's own, or
-  `EXOBRAIN_TEST_MODEL`) with the record naming it, `--parallel` (every run of a case
-  tallied from its own result), and ERROR (a failed `setup.sh` or a nonzero agent exit
-  never reaches the check; a case with no graded failure reports ERROR, not FAIL; every
-  run failing other than by timeout skips the agent's remaining cases and exits 2), and
-  the authoring review run first (findings stop the run before a session; `--working-tree`
-  passed through; skipped for `--build-only`).
+  security profile, codex pinned to a non-login shell under a security profile); the
+  model a case runs on (the declared production model, a case's own, or
+  `EXOBRAIN_TEST_MODEL`); `--parallel` (every run tallied from its own result); ERROR
+  (a failed `setup.sh` or a nonzero agent exit never reaches the check, a case with no
+  graded failure reports ERROR, and every run failing other than by timeout skips the
+  agent's remaining cases and exits 2); and the authoring review run first (findings
+  stop the run before a session, `--working-tree` passed through, skipped for
+  `--build-only`).
 - **`test-models.sh`** — `models.sh`: the production and fast model `models.json`
   declares per agent, fast falling back to production, nothing printed for an
   undeclared agent or a missing file; and the validator's `models.json` shape check
@@ -188,15 +188,14 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   the shipped file passes.
 - **`test-exobrain-ab.sh`** — the `exobrain-ab` runner's own machinery against a fake
   `claude`: `run_one.sh` grades a pattern that begins with `-` in every mode (stdout
-  and the stub log, positive and negative), and `run.sh` refuses a task row that is
-  not six fields — naming the row and its count — before building a sandbox, while
-  the shipped task template passes its own rule; each run builds in a sandbox root of
-  its own, removed at exit, defaults to the production model `models.json` declares, and
-  runs the whole matrix as one queue with a row per run in each cell's CSV; a session
-  that exits nonzero is retried and, failing every attempt, grades `FAILED`, aborts the
-  run with no summary, and keeps its output — while a run out of turns is graded; and
-  the authoring review reads the diff first, its findings stopping the run before a
-  build, skipped for an A/A or build-only run.
+  and the stub log, positive and negative), retries a session that exits nonzero, and
+  grades one failing every attempt `FAILED` — aborting the run with its output kept —
+  while a run out of turns is graded; `run.sh` refuses a task row that is not six
+  fields — naming the row and its count — before building a sandbox (the shipped task
+  template passes its own rule), runs the authoring review on the diff first (skipped
+  for an A/A or build-only run), builds in a sandbox root of its own removed at exit,
+  defaults to the production model `models.json` declares, runs the whole matrix as
+  one queue, and stops with no summary when a session failed every attempt.
 
 ### Add a unit harness
 
@@ -224,9 +223,10 @@ $SUITE/run.sh --list                        # list cases
 ```
 
 Flags: `--agents <a1,a2>` (default `claude,codex`), `--cases <c1,c2>`, `--runs <N>`,
-`--parallel <n>` (a case's runs at once, default 4), `--smoke`, `--working-tree` (snapshot uncommitted local changes, not HEAD), `--scope
-<leaf>` (repeatable: wire a scope leaf into every run copy), `--keep` (retain instance
-copies), `--build-only`, `--list`. A case runs on the production model `models.json`
+`--parallel <n>` (a case's runs at once, default 4), `--smoke`, `--working-tree`
+(snapshot uncommitted local changes, not HEAD), `--scope <leaf>` (repeatable: wire a
+scope leaf into every run copy), `--keep` (retain instance copies), `--build-only`,
+`--list`. A case runs on the production model `models.json`
 declares for the agent unless its `meta.json` names one; `EXOBRAIN_TEST_MODEL=<model>`
 swaps in a fast model while writing a case, and such a run is not evidence. Requires `jq`
 and at least one requested agent CLI on PATH and runnable, logged in. Exit: `0` all
@@ -267,8 +267,8 @@ the chain's own cases (below).
 **The run record.** `summary.json` records what the run tested: the snapshot's git
 `tree`, its `source` (`head` / `working-tree`), the `agents` run, the `scopes` wired,
 the default `models` each agent ran on, each case's verdict and `profile`, and
-`harness_error`. `scripts/persist.sh` reads it to
-decide whether a spec change is verified — the `exobrain-persist` skill, step 3.
+`harness_error`. `scripts/persist.sh` reads it to decide whether a spec change is
+verified — the `exobrain-persist` skill, step 3.
 
 ### Permission profiles
 
