@@ -49,6 +49,8 @@
 #   - Domain-profile authoring (deterministic subset of authoring.md): file:line
 #     citations in profiles; "(verified <date>)" temporal markers. Excludes _raw/
 #     and the exobrain meta-domain.
+#   - A unit harness (test-*.sh in skills/exobrain-tests/unit/ or any tests/unit/)
+#     without a "# covers:" line among its first five.
 #   - Shell scripts that do not parse (`bash -n`) — a `*.sh` or any file with a
 #     bash or sh shebang, in changed files only.
 #   - Python that does not compile — a `*.py` or any file with a python shebang,
@@ -419,6 +421,19 @@ while IFS= read -r hit; do
 done < <(printf '%s\n' "$_sh_files" \
          | grep_files -HnE '(^|[;&|(`]|[[:space:]])(mapfile|readarray)[[:space:]]|declare[[:space:]]+-A' \
          | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#')
+
+# ---------------------------------------------------------------------------
+# Unit harness headers — the unit runner discovers a harness (a test-<name>.sh in
+# skills/exobrain-tests/unit/ or in any tests/unit/) and prints what it tests from
+# its "# covers:" line, among its first five; a harness without one is refused.
+# ---------------------------------------------------------------------------
+
+while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    case "$f" in */tests/unit/test-*.sh|*/skills/exobrain-tests/unit/test-*.sh) ;; *) continue ;; esac
+    head -n 5 "$f" | grep -q '^# covers: .' \
+        || record "unit harness without a '# covers: <what it tests>' line among its first five: ${f#"$REPO_DIR"/}"
+done <<< "$_sh_files"
 
 # ---------------------------------------------------------------------------
 # Empty-array expansion — the same bash 3.2, which treats an empty array as

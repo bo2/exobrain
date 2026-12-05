@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
+# covers: the whole-tree checks in validate-exobrain.sh (UPPERCASE names, bash 4 constructs, empty-array expansions, unit harness covers lines, COMPAT markers)
 # test-validator-checks.sh — the whole-tree checks in validate-exobrain.sh that
 # scan every file of a kind: UPPERCASE .md names, bash-4 constructs, unguarded
-# empty-array expansions, and the reverse scan for COMPAT markers. Each test
+# empty-array expansions, unit harness covers lines, and the reverse scan for
+# COMPAT markers. Each test
 # asserts the exact set of violations its fixture raises, so a check that flags
 # too much fails as surely as one that flags too little.
 #
@@ -176,6 +178,25 @@ EOF
         "COMPAT 0001 marker in a file its ledger row doesn't list: knowledge/notes/doc.md"
 }
 
+# Only a test-*.sh in skills/exobrain-tests/unit/ or a tests/unit/ is a harness;
+# its covers line counts among the first five lines and only with a value.
+test_unit_harness_covers_line() {
+    make_repo || return 1
+    mkdir -p skills/exobrain-tests/unit skills/k/tests/unit tests/unit skills/k/tests/other
+    printf '#!/usr/bin/env bash\n# covers: scripts/x.sh\n' > skills/exobrain-tests/unit/test-ok.sh
+    printf '#!/usr/bin/env bash\n# test-none.sh — no covers line\n' > skills/exobrain-tests/unit/test-none.sh
+    printf '#!/usr/bin/env bash\n#\n#\n#\n#\n# covers: too late\n' > skills/k/tests/unit/test-late.sh
+    printf '#!/usr/bin/env bash\n# covers: \n' > tests/unit/test-empty.sh
+    printf '#!/usr/bin/env bash\n' > skills/exobrain-tests/unit/run.sh
+    printf '#!/usr/bin/env bash\n' > skills/k/tests/other/test-elsewhere.sh
+    validate
+    local head="unit harness without a '# covers: <what it tests>' line among its first five: "
+    assert_violations "unit harness without" \
+        "${head}skills/exobrain-tests/unit/test-none.sh" \
+        "${head}skills/k/tests/unit/test-late.sh" \
+        "${head}tests/unit/test-empty.sh"
+}
+
 test_clean_tree_is_clean() {
     make_repo || return 1
     printf '#!/usr/bin/env bash\nset -euo pipefail\necho ok\n' > scripts/fine.sh
@@ -192,6 +213,7 @@ run_test "UPPERCASE .md names"                          test_uppercase_names
 run_test "bash 4 constructs"                            test_bash4_constructs
 run_test "unguarded empty-array expansions"             test_unguarded_empty_arrays
 run_test "COMPAT markers in every file kind"            test_compat_markers_found_in_every_file_kind
+run_test "unit harness covers line"                     test_unit_harness_covers_line
 run_test "a clean tree is clean"                        test_clean_tree_is_clean
 
 echo
