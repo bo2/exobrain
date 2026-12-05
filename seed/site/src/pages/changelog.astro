@@ -6,6 +6,9 @@ const cards = (await getCollection('feed')).sort(
   (a, b) => b.data.date.getTime() - a.data.date.getTime() || b.id.localeCompare(a.id),
 );
 
+// An empty feed means the loader's path is wrong, not that nothing changed: fail the build instead of publishing a blank page.
+if (cards.length === 0) throw new Error('changelog: no feed cards found; check the feed collection base in src/content.config.ts');
+
 const monthOf = (d: Date) =>
   d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const dayOf = (d: Date) =>
