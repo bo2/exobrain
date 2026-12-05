@@ -23,6 +23,10 @@
 # The run opens with scripts/authoring-review.sh --diff over the change and exits 1
 # while the review has findings; an A/A or BUILD_ONLY run skips it.
 #
+# The summary ends with a verdict: moved when a positive task gained at least the
+# margin — a third of N, never fewer than 2 runs — and no task got worse; regressed
+# when any task got worse; else not moved.
+#
 # A session that fails every attempt (nonzero exit or empty stdout; see run_one.sh)
 # stops the run: the remaining sessions are skipped and run.sh exits 1 with no summary.
 # The output of each run graded other or FAILED stays in <cell>.kept/ beside its CSV.
@@ -192,6 +196,10 @@ fi
 echo
 echo "================ SUMMARY (agent=$AGENT, model=$MODEL, N=$N, filter=$FILTER) ================"
 printf '%-18s %-8s %-18s %-18s %s\n' "task" "set" "control correct" "treatment correct" ""
+# The margin a positive task must gain by to count as movement: a third of N, never
+# fewer than 2 runs, so a one-run lead reads as the noise it is.
+MARGIN=$(( (N + 2) / 3 )); [ "$MARGIN" -ge 2 ] || MARGIN=2
+MOVED=""; REGRESSED=""
 for entry in ${TASKS[@]+"${TASKS[@]}"}; do
   IFS='|' read -r id set grade correct wrong prompt <<< "$entry"
   in_filter "$set" "$id" || continue
@@ -203,6 +211,15 @@ for entry in ${TASKS[@]+"${TASKS[@]}"}; do
     output_absent) note="(neg: correct = banned pattern absent)" ;;
   esac
   printf '%-18s %-8s %-18s %-18s %s\n' "$id" "$set" "$cc/$N" "$tc/$N" "$note"
+  case "$grade" in no_tool|output_absent) ;; *) [ $((tc - cc)) -lt "$MARGIN" ] || MOVED="$MOVED $id" ;; esac
+  [ "$tc" -ge "$cc" ] || REGRESSED="$REGRESSED $id"
 done
+if [ -n "$REGRESSED" ]; then
+  echo "Verdict: regressed —$REGRESSED got worse under the treatment"
+elif [ -n "$MOVED" ]; then
+  echo "Verdict: moved —$MOVED gained at least $MARGIN of $N runs, and no task got worse"
+else
+  echo "Verdict: not moved — no positive task gained the margin of $MARGIN of $N runs"
+fi
 echo "Results: $OUTDIR"
 echo "DONE ($AGENT/$MODEL, filter=$FILTER)"

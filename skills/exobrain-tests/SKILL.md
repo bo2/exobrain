@@ -204,7 +204,9 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   template passes its own rule), runs the authoring review on the diff first (skipped
   for an A/A or build-only run), builds in a sandbox root of its own removed at exit,
   defaults to the production model `models.json` declares, runs the whole matrix as
-  one queue, and stops with no summary when a session failed every attempt.
+  one queue, stops with no summary when a session failed every attempt, and ends the
+  summary with a verdict that counts movement only past the margin and names any task
+  that got worse.
 
 ### Add a unit harness
 
