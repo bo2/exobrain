@@ -1,5 +1,6 @@
 ---
 name: exobrain-persist
+summary: "Land completed work as one command (scripts/persist.sh): worktree, timeline, commit, push, PR, squash-merge, main-copy update, cleanup. Invoked by persist, save, land, ship."
 description: "The default way completed exobrain work lands: worktree → timeline updates → one commit per logical change → push → PR → squash-merge → update the main copy → worktree cleanup, run as one command (scripts/persist.sh). Runs automatically at each completed logical change (standing authorization in AGENTS.md); also invokable by saying 'persist' / 'save' / 'land' / 'ship'."
 ---
 

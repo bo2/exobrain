@@ -63,7 +63,7 @@ Connecting is per-machine. To connect a tool, follow its doc's **Setup**, then r
 3. **`.env.example`.** Add any `.env` variables with placeholder values. Keychain/OAuth credentials are documented in the tool doc, not `.env.example`.
 4. **Test the flow** from a fresh checkout: walk the doc's Setup, then confirm Verify passes.
 
-The tool doc is the single source — its presence at a scope is its registration. Humans browse `tools/`; the `exobrain-tools` skill reads the docs on demand; and `connect-agent.sh` regenerates the auto-loaded **tools index** (name + path + first-line purpose, deepest scope wins on a name collision) on every relink. There is no hand-maintained summary table — the index is a pure function of the committed docs.
+The tool doc is the single source — its presence at a scope is its registration. Humans browse `tools/`; the `exobrain-tools` skill reads the docs on demand; and `connect-agent.sh` regenerates the auto-loaded **tools index** (one row per tool: its name and the first sentence of its purpose, capped and grouped under the doc path the rows share — [`skills.md`](skills.md) § Index rows; deepest scope wins on a name collision) on every relink. There is no hand-maintained summary table — the index is a pure function of the committed docs.
 
 ## Cross-references
 

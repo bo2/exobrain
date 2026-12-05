@@ -1,5 +1,6 @@
 ---
 name: exobrain-tests
+summary: "Run the exobrain self-tests: unit (the framework scripts), behavior (whether agents follow the specs, hermetic), onboarding (a fresh machine clones and connects)."
 description: >
   The exobrain self-test skill — three sub-suites under one roof. unit/ holds
   deterministic harnesses for the framework scripts under scripts/; no agent, no
@@ -64,7 +65,8 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
 
 - **`test-connect-agent.sh`** — `connect-agent.sh` + `skills-registry.sh`: scope-chain
   resolution, opt-in skill tiers, flag-driven identity, the per-agent surfaces, the
-  generated indexes, validator/fetcher plumbing, and the OpenClaw runtime-config
+  generated indexes (each row a capped one-liner, a skill's `summary:` winning over
+  its description, rows grouped under the path they share), validator/fetcher plumbing, and the OpenClaw runtime-config
   reconcile (against a fake `openclaw` CLI), the cron sync on an OpenClaw connect and
   relink (the chain's registries, never from a sandbox, a failure that does not fail
   the connect), the root `AGENTS.md` inlined ahead of OpenClaw's deeper scopes, the

@@ -92,12 +92,12 @@ Physical skill directories at any scope, inert until declared in a `skills.json`
 |---|---|
 | `skills.json` (root) + per-scope (`<group>/`, `<person>/`, `<host>/`) | Registries. **Declarations** (`name`, `owner`, `tier`, optional `force`) introduce a skill in their own scope; **overrides** (`from` + `tier`) opt one in/out elsewhere. Tiers `always` / `optional` / `unlisted` / `off`; agent filtering via `agent` / `skipAgents`. |
 | `skills.schema.json` | Registry schema (declaration/override). |
-| `scripts/skills-registry.sh` | Resolver — walks the connected scope chain (`build_scope_chain`), deepest contribution wins; a declaration fires only if forced or owned. |
+| `scripts/skills-registry.sh` | Resolver — walks the connected scope chain (`build_scope_chain`), deepest contribution wins; a declaration fires only if forced or owned. Also builds every index row (`index_row`, capped at `INDEX_ROW_WORDS`) and renders the rows grouped by path (`index_render`). |
 | `scripts/skills-status.sh` | Show the resolved registry; `--all` catalogs every declared skill for discovery. |
 | `scripts/skills-validate.sh` | Verify declarations have directories and overrides reference real declarations. |
 | `scripts/skills-promote.sh` | Opt a skill in/out (override) or `--force` a declaration, without hand-editing JSON. |
 | `scripts/fetch-external-skills.sh` | Fetch external (third-party) skills declared with `source`. |
-| optional-skills index *(generated)* | Index of optional-tier skills, read on demand — `.claude/optional-skills.md` (Claude), or inlined into `AGENTS.override.md` (Codex) / `~/.openclaw/workspace/USER.md` (OpenClaw). |
+| optional-skills index *(generated)* | Index of optional-tier skills, one capped row each under the path the rows share ([`skills.md`](skills.md) § Index rows), read on demand — `.claude/optional-skills.md` (Claude), or inlined into `AGENTS.override.md` (Codex) / `~/.openclaw/workspace/USER.md` (OpenClaw). |
 
 Global skills the seed ships: `exobrain-ab`, `exobrain-authoring-audit`, `exobrain-knowledge`, `exobrain-evolve`, `exobrain-mounts`, `exobrain-persist`, `exobrain-repair-findings` (unlisted), `exobrain-tests`, `exobrain-tools`.
 
@@ -109,7 +109,7 @@ The per-tool catalog of external data sources — see [`tools.md`](tools.md).
 |---|---|
 | `tools/*.md` | The catalog: one self-contained doc per tool (its presence at a scope *is* its registration). The seed ships `tools/README.md` + `tools/example-tool.md` (a template); add a doc per tool you connect, with group/person/host overlays as needed. |
 | `.exobrain.json` *(gitignored)* | Per-machine, per-tool connection state (the `tools` block). |
-| tools index *(generated)* | Flat catalog of every visible tool doc (name + path + first-line purpose), composed into each agent's surface like the optional-skills index — `.claude/tools-index.md` (Claude), or inlined into `AGENTS.override.md` (Codex) / `~/.openclaw/workspace/USER.md` (OpenClaw). Visibility only; connection stays per-machine in `.exobrain.json`. |
+| tools index *(generated)* | Flat catalog of every visible tool doc (name + the first sentence of its purpose, under the doc path the rows share), composed into each agent's surface like the optional-skills index — `.claude/tools-index.md` (Claude), or inlined into `AGENTS.override.md` (Codex) / `~/.openclaw/workspace/USER.md` (OpenClaw). Visibility only; connection stays per-machine in `.exobrain.json`. |
 | `exobrain-tools` skill | Drives the catalog: `onboard` / `status` / `add` / `refresh` / `doctor` over the connected scope chain. |
 | `scripts/envfile.py` | The one reader/writer of `.env` for a tool client that rotates a token: a save replaces the file atomically (temp file + `os.replace`) under a lock beside it, follows a worktree's symlinked `.env` to the real file, and never prints a value. Imported as a sibling by a script under `scripts/`. |
 
@@ -121,8 +121,8 @@ The durable knowledge areas — see [`domains.md`](domains.md).
 
 | Artifact | Role |
 |---|---|
-| `knowledge/*/README.md` | Each domain's entry point — frontmatter (`name`, `type`, `curator`, `summary`) + TL;DR + file index. The one-line `summary:` is pulled verbatim into the knowledge index. |
-| knowledge index *(generated)* | Flat catalog of every knowledge domain (name + README path + `summary:`), composed into each agent's surface like the tools index — `.claude/knowledge-index.md` (Claude), or inlined into `AGENTS.override.md` (Codex) / `~/.openclaw/workspace/USER.md` (OpenClaw). Root-only and unscoped (no tiers/overlays), followed by one section per mount — its purpose, audience, and one row per held domain with the charter's own description, never text the mount's audience wrote ([`mounts.md`](mounts.md)); a function of the committed READMEs, `mounts.json`, and this machine's mount state, regenerated on relink. |
+| `knowledge/*/README.md` | Each domain's entry point — frontmatter (`name`, `type`, `curator`, `summary`) + TL;DR + file index. The first sentence of the one-line `summary:` is the domain's knowledge-index row. |
+| knowledge index *(generated)* | Flat catalog of every knowledge domain (name + `summary:`, under the README path the rows share), composed into each agent's surface like the tools index — `.claude/knowledge-index.md` (Claude), or inlined into `AGENTS.override.md` (Codex) / `~/.openclaw/workspace/USER.md` (OpenClaw). Root-only and unscoped (no tiers/overlays), followed by one section per mount — its purpose, audience, and one row per held domain with the charter's own description, never text the mount's audience wrote ([`mounts.md`](mounts.md)); a function of the committed READMEs, `mounts.json`, and this machine's mount state, regenerated on relink. |
 | `exobrain-knowledge` skill | Builds and maintains knowledge domains (`create` / `distill` / `curate` / `update`), including setting and refreshing each README's `summary:`. |
 
 ## Git workflow

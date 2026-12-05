@@ -65,7 +65,7 @@ Schema: [`/skills.schema.json`](../../skills.schema.json).
 | Tier | Behavior |
 |---|---|
 | **`always`** | Symlinked into the agent's skills dir; full `SKILL.md` description auto-loaded; invokable via the Skill tool. |
-| **`optional`** | Not auto-loaded. Listed in a generated `optional-skills.md` (name, path, one-line summary). The agent reads `SKILL.md` on demand when the user names it or the request maps to the summary. |
+| **`optional`** | Not auto-loaded. Listed in a generated `optional-skills.md`, one row per skill (§ Index rows). The agent reads `SKILL.md` on demand when the user names it or the request maps to the row. |
 | **`unlisted`** | Registered and invocable **by name**, but absent from every auto-loaded surface — not linked, not in the optional index. For misfire-risk or name-only skills. The agent reaches it only when the user names it or it consults the registry (`skills-status.sh --all`). |
 | **`off`** | Override-only. Shadow/disable a skill that would otherwise resolve on (e.g. opt out of a forced shared skill); removes any previously linked/fetched artifact. |
 
@@ -91,6 +91,29 @@ So a forced or owned skill resolves on; a non-forced skill someone else declared
 
 Because a non-forced declaration is invisible to non-owners, list every declared skill repo-wide with `scripts/skills-status.sh --all` — name, home scope, owner, recommended tier, whether forced, and a one-line description — then opt one in with `scripts/skills-promote.sh <name> --from=<home-scope> --to=<tier>`.
 
+## Index rows
+
+The connector writes three auto-loaded indexes — optional skills, tools, knowledge domains — and gives every entry one row, so the surface costs a line per entry however long the source is. The full text stays in the file the row points at.
+
+| Entry | Row text |
+|---|---|
+| Optional skill | The `SKILL.md`'s `summary:` frontmatter as written; without one, the first sentence of its `description` |
+| Tool doc | The first sentence of its opening paragraph |
+| Knowledge domain | The first sentence of its README's `summary:` |
+| Mounted domain | The first sentence of the charter's description of it ([`mounts.md`](mounts.md)) |
+
+A row holds at most `INDEX_ROW_WORDS` words (set in [`/scripts/skills-registry.sh`](../../scripts/skills-registry.sh)); a longer one is cut and ends in ` …`. A skill whose description's first sentence runs long, or does not say when to use it, gets a `summary:` that does.
+
+Rows render as `- <name>: <row>` lines, grouped under the path they share, written once with `<name>` where each row's name goes:
+
+```
+`skills/<name>/SKILL.md`
+- trip-planner: Plan a trip end to end: flights, lodging, and a day-by-day itinerary.
+- tax-prep: Gather the year's tax documents and draft the return checklist.
+```
+
+A row whose path does not hold its name — a domain whose frontmatter `name` differs from its directory — carries its path inline, ahead of the groups.
+
 ## Linker and fetcher
 
 - **Linker** (`connect-agent.sh`): for each `always` in-tree row, symlink `<agent>/skills/<name>.<home-scope>/` → the source dir. The suffix lets two scopes supply same-named skills without collision. `optional` / `unlisted` / `off` aren't symlinked.
@@ -107,7 +130,7 @@ Mutually exclusive; universal skills omit both. A skill tagged `agent: "claude"`
 
 ## Authoring a skill
 
-1. Create the directory + `SKILL.md` (frontmatter `name`, `description`; body for usage) at the right scope — `people/<id>/skills/` for personal, `groups/<g>/skills/` for shared.
+1. Create the directory + `SKILL.md` (frontmatter `name`, `description`, and for an optional skill whose description's first sentence runs past the index cap or does not say when to use it, a one-line `summary:` — § Index rows; body for usage) at the right scope — `people/<id>/skills/` for personal, `groups/<g>/skills/` for shared.
 2. **Declare** it in that scope's `skills.json`: `{ "name", "owner": "<you>", "tier" }`. It reaches just you until you add `"force": true` (share it scope-wide) — or someone else opts in with an override.
 3. To enable a skill declared elsewhere for your scope, add an **override** (or run `scripts/skills-promote.sh <name> --from=<home-scope> --to=<tier>`).
 4. `scripts/skills-validate.sh` to confirm it resolves and isn't dangling.

@@ -8,7 +8,7 @@ A **mount** is a shared knowledge repository this instance reads from a local ch
 
 | Field | Meaning | Enforced by |
 |---|---|---|
-| `name` | Kebab-case id, distinct from every local domain: the default checkout (`src/<name>/`), the index prefix (`<name>/<domain>`), and the citation prefix (`<name>:<path>`) | The validator |
+| `name` | Kebab-case id, distinct from every local domain: the default checkout (`src/<name>/`), the index heading, and the citation prefix (`<name>:<path>`) | The validator |
 | `repo` | The clone URL; an existing checkout is accepted when its origin is the same repository in any spelling | `mounts.sh enable` |
 | `audience` | Person ids who can read the repository | The index heading; a fact is recorded there only when everyone named may read it |
 | `purpose` | One line: what the repository is for | The index heading |
@@ -21,7 +21,7 @@ A mount whose boundary cannot be stated in `holds` and `never` is not declared. 
 
 ## What a mount exposes
 
-- **The held knowledge domains, and nothing else.** Each `knowledge/<domain>/README.md` the charter holds appears in this instance's knowledge index as `<mount>/<domain>`, with the charter's description as its summary. No text the mount's audience writes reaches an auto-loaded surface: the README's own summary is not read.
+- **The held knowledge domains, and nothing else.** Each `knowledge/<domain>/README.md` the charter holds appears in this instance's knowledge index under the mount's heading, by its directory name, with the charter's description as its row. No text the mount's audience writes reaches an auto-loaded surface: the README's own summary is not read.
 - **Its workspaces are read by path** and cited like any other mounted file; nothing indexes them.
 - **A mount carries no framework.** An `AGENTS.md`, or a `scripts/`, `skills/`, `people/`, or `tools/` directory in the checkout is reported by `mounts.sh status`, the connector, and the healthcheck as a misconfigured mount; the held domains are still indexed.
 - **One-way and non-transitive.** The mounted repository does not know it is mounted, never references the instance that mounts it, and any `mounts.json` of its own is ignored. `validate-exobrain.sh` rejects a relative link that climbs out of a repository, which is the shape such a reference takes.
@@ -35,7 +35,7 @@ A mount whose boundary cannot be stated in `holds` and `never` is not declared. 
 
 Each declared mount gets its own section after this instance's domains:
 
-- **Available:** the heading names the mount and its purpose, then the audience, the repository, the checkout path, the citation form, and one row per held domain with the README's absolute path and the charter's description.
+- **Available:** the heading names the mount and its purpose, then the audience, the repository, the checkout path, the citation form, and one row per held domain with the first sentence of the charter's description, under the README path the rows share — relative to this checkout when the mount's checkout sits inside it, absolute otherwise ([`skills.md`](skills.md) § Index rows).
 - **Not available** (not enabled on this machine, or no checkout): the section says so and names the enable command. That way the missing knowledge reads as not here rather than as not existing.
 
 OpenClaw's semantic recall also covers each indexed mounted domain (`memory.search.extraPaths`).
