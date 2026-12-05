@@ -1,6 +1,6 @@
 // Compounding knowledge: everything a team learns lands in one repo and adds up. The long version is the page compounding-knowledge.
-import { anim, arrow, bubble, file, label, note, person, plate, sack, shelf, word } from './draw.mjs';
-import { agent } from './props.mjs';
+import { C, anim, arrow, bubble, file, label, note, person, plate, sack, shelf, word } from './draw.mjs';
+import { agent, bin, desk } from './props.mjs';
 
 const G = 700;
 
@@ -17,14 +17,28 @@ function scattered() {
   ];
 }
 
+/** A magnifying glass held at x, y, its lens up and to the right. */
+const lens = (x, y) => `<path d="M${x} ${y} L${x + 28} ${y - 28}" stroke="${C.ink}" stroke-width="12"/>`
+  + `<circle cx="${x + 52}" cy="${y - 52}" r="34" fill="${C.white}" fill-opacity=".45" stroke="${C.ink}" stroke-width="7"/>`;
+
 function weekOne() {
-  const a = agent(380, G, { right: 'up', look: [4, -2] });
-  const first = [[600, 520, -14, 'A COMMAND', 0], [760, 420, 10, 'AN ADDRESS', 0.5], [900, 540, 22, 'A GOTCHA', 1]];
+  const a = agent(170, G, { right: 'out', look: [4, -1] });
+  const c = agent(600, G, { colour: 'green', left: 'out', right: [60, -92], look: [5, 3] });
+  const tossed = [[330, 470, -14, 'A COMMAND', 0], [440, 360, 10, 'A GOTCHA', 0.5]];
+  const tabs = [[428, 'DEPLOY'], [536, 'STAGING'], [644, 'CONTACTS']];
   return [
-    label(880, 250, 'WEEK ONE', 56), a.svg,
-    ...first.map(([x, y, t, s, d]) => anim('toss', note(x, y, { turn: t }) + plate(x + 6, y + 58, s, 24, { fill: 'white', turn: t / 4, off: 4 }), d)),
-    shelf(1240, G, { k: 1.1, full: 0.12 }),
-    word(380, G + 52, 'the agent'), file(1240, G + 52, 'knowledge/'),
+    label(820, 250, 'WEEK ONE: CHECKED, THEN KEPT', 52), a.svg,
+    ...tossed.map(([x, y, t, s, d]) => anim('toss', note(x, y, { turn: t }) + plate(x + 6, y + 56, s, 22, { fill: 'white', turn: t / 4, off: 4 }), d)),
+    desk(840, G, { w: 260 }), bin(1020, G, { k: 0.8 }),
+    note(770, G - 160, { k: 0.95, turn: -4 }), anim('pop', note(860, G - 160, { k: 0.95, turn: 5, mark: 'tick' }), 0.6),
+    c.svg, lens(...c.right),
+    anim('pop', bubble(720, 330, 'THE CODE SAYS 8443, NOT 8080.', { size: 26, tx: 630, ty: 425 }), 0.9),
+    anim('land', note(1020, 590, { k: 0.85, turn: 18, mark: 'cross' }), 1.2),
+    arrow(1070, 520, 1170, 520, { w: 10, size: 24 }),
+    anim('pop', plate(1115, 466, 'REVIEWED', 24, { fill: 'violet', turn: -3 }), 1.4),
+    shelf(1330, G, { k: 1, full: 0.2 }),
+    ...tabs.map(([y, s]) => plate(1410, y, s, 20, { fill: 'white', turn: 0, off: 4 })),
+    word(170, G + 52, 'the agent'), word(720, G + 52, 'the knowledge skill'), word(1020, G + 52, 'caught'), file(1330, G + 52, 'knowledge/'),
   ];
 }
 
@@ -59,7 +73,7 @@ export const COMPOUNDING = {
   },
   panels: [
     { draw: scattered, caption: "Out of the box, what a team learns is scattered: in heads, in one agent's notes, in old chat threads. When someone leaves, it leaves too." },
-    { draw: weekOne, caption: 'With an exobrain, each small thing lands in one repo as it comes up: a command, an address, a gotcha.' },
+    { draw: weekOne, caption: 'With an exobrain, nothing is just jotted down. A skill checks each thing against its source and against what is already written, fixes what is wrong, and files it on the right page. A review reads it before it lands.' },
     { draw: monthThree, caption: 'It adds up: pitfalls, workarounds, contacts, legacy quirks, weird rules. Nobody has to learn them twice.' },
     { draw: yearOne, caption: "A year in, a new teammate's agent knows all of it on day one. It belongs to the team, and it keeps compounding." },
   ],

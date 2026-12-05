@@ -20,6 +20,10 @@ A bare agent is capable and forgetful in the ways that matter. What it learns si
 
 The trigger is easy to spot: **you have explained it twice.** Write it down the second time, and nobody explains it a third.
 
+## How it gets written
+
+Nothing reaches a knowledge area as a raw note. The knowledge skill checks each fact against its source and against what the area already says, fixes what is wrong, and files it on the page that owns it. A second model reviews the change before it lands. [Distilled knowledge](/distilled-knowledge/) and [Quality gates](/quality-gates/) have the long versions.
+
 ## What it is made of
 
 | Part | What it is | Page |

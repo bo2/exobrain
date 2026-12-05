@@ -8,7 +8,7 @@ description: The rules are run against real agents, and a change to them has to 
 ## How a case runs
 
 1. **Snapshot.** The suite copies your instance into a throwaway directory. Nothing runs against your real files.
-2. **Run.** A real agent gets the task, one to three times. Each run is a fresh copy and a fresh session.
+2. **Run.** A real agent gets the task, written as a request from you, one to three times. Each run is a fresh copy and a fresh session, and its transcript is kept.
 3. **Check.** A script inspects the outcome: which files changed, what the agent wrote, what it tried to send. Where behavior cannot be read off the filesystem, a second model judges the transcript against a strict rubric.
 4. **Report.** Pass rate per agent and case, and an exit code that fails if a gated case fell short.
 

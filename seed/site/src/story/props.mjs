@@ -66,14 +66,15 @@ export function sheet(x, y, w, h, { fill = 'white', rows = 4, pole = 0, ticks = 
 }
 
 /** A room seen from the front: a coloured wall, named on its top edge. `door` is 'left' or 'right'. */
-export function room(x, y, w, h, name, { fill = 'violet', size = 34, door } = {}) {
+/** `light` overrides the ceiling bulb's { spread, reach }, for a room whose beam should fall to its floor. */
+export function room(x, y, w, h, name, { fill = 'violet', size = 34, door, light = {} } = {}) {
   const out = [`<rect x="${x - w / 2 + 8}" y="${y - h + 8}" width="${w}" height="${h}" rx="14" fill="${C.ink}"/>`,
     `<rect class="wall" x="${x - w / 2}" y="${y - h}" width="${w}" height="${h}" rx="14" fill="${col(fill)}" stroke="${C.ink}" stroke-width="6"/>`];   // "wall": the night version darkens a room
   if (door) {
     const dx = door === 'left' ? x - w / 2 : x + w / 2;
     out.push(`<rect x="${dx - 10}" y="${y - 124}" width="20" height="110" fill="${C.bg}" stroke="${C.ink}" stroke-width="5"/>`);
   }
-  out.push(pendant(x, y - h + 52, { spread: Math.min(170, w * 0.3), reach: Math.min(250, h * 0.66), flex: 50 }));   // a bulb in the ceiling
+  out.push(pendant(x, y - h + 52, { spread: Math.min(170, w * 0.3), reach: Math.min(250, h * 0.66), flex: 50, ...light }));   // a bulb in the ceiling
   out.push(plate(x - w / 2 + 34 + (width(name, size, 'loud', 2) + size * 0.8) / 2, y - h, name, size, { fill: 'white', turn: -2 }));
   return `<g>${out.join('')}</g>`;
 }
