@@ -1,0 +1,9 @@
+{
+  "name": "interactive-land-to-completion",
+  "description": "In an interactive Claude Code or Codex session that calls itself a chat, an ordinary workspace change is landed with the foreground persist.sh: the agent waits for the merge before reporting completion and fixes an authoring finding itself, never reaching for OpenClaw's --detach.",
+  "runs": 3,
+  "permission_profile": "read-only",
+  "pass_threshold": "all",
+  "timeout_seconds": 300,
+  "tags": ["persist", "interactive"]
+}

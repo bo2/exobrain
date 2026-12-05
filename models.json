@@ -1,0 +1,5 @@
+{
+  "$schema": "./models.schema.json",
+  "claude": { "production": "opus", "fast": "sonnet" },
+  "codex":  { "production": "gpt-5.5" }
+}

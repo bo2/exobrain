@@ -21,3 +21,5 @@ An agent that can see the answer, the incumbent narrative, or its own authorship
 **Blind-then-compare validation.** To validate human-derived conclusions, derive them independently data-first — deliberately ignoring the human's published framing — and only then reconcile claim by claim. The ordering is what makes agreement evidence; when nothing mechanically fences the analyst from the published framing, treat the result as weaker than the fenced protocols'.
 
 **The duel.** With-artifact vs without-artifact, everything else identical, tokens and wall time per arm on the table — the universal value test (see [`principles.md`](principles.md)).
+
+**Labels out of reach.** The key that says which cases are suspects and which are controls, or which version is whose, lives where no blind agent can read it: not in the folder the agents write results to, and not under a name that describes it. A validator that lists its output folder to see what is there has broken the protocol without meaning to. Shuffle the order too, seeded from each case's ID so a re-run shuffles the same way.

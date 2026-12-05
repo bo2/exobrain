@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://exobrain.local/schemas/models.json",
+  "title": "Models registry",
+  "description": "The model each agent's behavior runs and A/B runs use, declared once at the repo root and read through scripts/models.sh. `production` is the model the people of this exobrain run day to day: only a run on it counts as evidence. `fast` is an optional smaller model for iterating on a test or a change before the recorded run. Values are whatever the agent's CLI accepts for its model flag (an alias such as opus, or a full model id).",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["production"],
+      "properties": {
+        "production": { "type": "string", "minLength": 1, "description": "The model deployed agents run; the default for behavior and A/B runs, and the only one whose results are the record." },
+        "fast":       { "type": "string", "minLength": 1, "description": "A smaller, faster model for iterating. Omit the key when there is none." }
+      }
+    }
+  },
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "format": "uri-reference",
+      "description": "Path or URL to this schema, for editor autocomplete and validation."
+    },
+    "claude": { "$ref": "#/$defs/agent" },
+    "codex":  { "$ref": "#/$defs/agent" }
+  }
+}
