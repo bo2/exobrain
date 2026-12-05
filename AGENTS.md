@@ -51,7 +51,7 @@ Links the right scopes into the agent's space and installs a post-merge hook to 
 ## Setup and relink safety
 
 - `scripts/connect-agent.sh` writes outside the tracked tree — git hooks, (for codex/openclaw) per-agent config under your home dir, and whatever each connected scope's own `scripts/connect-agent[.<agent>].sh` hook writes. Don't run it during routine work; run it only when the user explicitly asks to set up, reconnect, or refresh links, and state that write surface first.
-- A Claude `SessionStart` hook runs `scripts/exobrain-healthcheck.sh` (read-only, advisory). When it warns that the agent isn't connected or its links are stale, relay its suggested command — `scripts/connect-agent.sh <agent>` to connect, `--relink` to refresh — and let the human run it. When it warns the trunk is behind, `git pull --ff-only` in the main checkout is the fix.
+- `scripts/exobrain-healthcheck.sh` (read-only; a Claude `SessionStart` hook runs it) closes any warning with what to do about it — follow that line.
 
 ## Skills
 
@@ -119,7 +119,7 @@ A suspected weakness you notice while working — a credential scoped wider than
 - **Apply coding discipline to specs** — DRY, single-responsibility; each rule states its own scope, not "as above".
 - **No machine-specific paths outside host scope** — files at global, group, or person scope are shared across machines. Use relative paths or describe locations generically ("a sibling directory", not `~/src/`). Absolute or machine-specific paths belong only in host-scoped files (the `hosts/` collection at any depth, e.g. `people/<id>/hosts/<h>/`).
 - **No downstream specifics in shared scopes** — backporting a change up into the seed, feed, or any shared scope strips the source instance's org, internal hostnames, ticket prefixes, usernames, and private repo/tool names; re-synthesize to generic terms. Depth: `knowledge/exobrain/propagation.md` → Provenance hygiene.
-- **Verify a script before running it** — confirm its path and type with Glob/Grep, don't infer. Agent-specific scripts use the `<name>.<agent>.sh` suffix.
+- **Verify a script before running it** — confirm its path and type by searching the repo, don't infer. Agent-specific scripts use the `<name>.<agent>.sh` suffix.
 
 ## Reader Lens
 

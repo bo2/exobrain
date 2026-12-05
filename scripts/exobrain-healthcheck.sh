@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # exobrain-healthcheck.sh — read-only check that this checkout is wired and
 # current for the running agent. It detects these issues and SUGGESTS the fix;
-# it never writes, never runs connect-agent.sh, and never pulls (see AGENTS.md →
-# "Setup and relink safety" — relink and pull are human-driven):
+# it never writes, never runs connect-agent.sh, and never pulls:
 #
 #   - not connected  → suggest: scripts/connect-agent.sh <agent>
 #   - links stale    → suggest: scripts/connect-agent.sh <agent> --relink
@@ -16,7 +15,8 @@
 #     copy is deleted with the work that needed it
 #
 # On every run, first, it prints one line with the machine's local date, time, and
-# zone and the UTC time beside it.
+# zone and the UTC time beside it. Output that reports anything closes with one line
+# telling the agent what to do with it.
 #
 # Connection markers and trunk freshness come from the main checkout. Codex
 # surfaces and skills are checked in the active checkout, including a worktree.
@@ -203,6 +203,9 @@ clock_line() {
 }
 clock_line
 
+# What the agent does with whatever this run reported: the closing line of any output.
+AGENT_LINE="  Agent: tell the person what this reports, then carry on with the task — connect-agent.sh and mounts.sh enable are theirs to run, git pull --ff-only in the main checkout is yours, and anything else is fixed only when asked."
+
 # 1. Configured at all?
 if [[ ! -f "$MAIN/.exobrain.json" ]]; then
     echo "⚠ exobrain isn't set up in this checkout (no .exobrain.json)."
@@ -210,6 +213,7 @@ if [[ ! -f "$MAIN/.exobrain.json" ]]; then
     compat_due_report
     security_report
     scratch_report
+    echo "$AGENT_LINE"
     exit 0
 fi
 
@@ -229,6 +233,7 @@ if [[ ${#agents[@]} -eq 0 ]]; then
     compat_due_report
     security_report
     scratch_report
+    echo "$AGENT_LINE"
     exit 0
 fi
 
@@ -376,5 +381,7 @@ fi
 
 if [[ ${#problems[@]} -eq 0 && -z "$fresh" && ${#mount_notes[@]} -eq 0 && -z "$compat" && -z "$security" && -z "$scratch" ]]; then
     $VERBOSE && echo "✓ exobrain: ${agents[*]} connected and linked ($here), trunk current ($MAIN)."
+else
+    echo "$AGENT_LINE"
 fi
 exit 0

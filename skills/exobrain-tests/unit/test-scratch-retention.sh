@@ -2,7 +2,8 @@
 # test-scratch-retention.sh — the scratch report in exobrain-healthcheck.sh: a tmp/
 # entry or a _cache/ directory with no file touched in the window is named with its
 # age and size, one touched inside the window is not, the listing is capped, the
-# window is EXOBRAIN_SCRATCH_DAYS, and the check stays advisory (exit 0).
+# window is EXOBRAIN_SCRATCH_DAYS, the report closes with the line telling the agent
+# what to do with it, and the check stays advisory (exit 0).
 #
 #   skills/exobrain-tests/unit/test-scratch-retention.sh            # run all
 #   skills/exobrain-tests/unit/test-scratch-retention.sh <pattern>  # filter by name
@@ -66,6 +67,8 @@ test_stale_entries_named_with_age_and_size() {
     assert_contains "$o" "workspaces/2026/01/01-w/_cache — 45d untouched," "the stale cache" || return 1
     assert_not_contains "$o" "today.txt" "a fresh entry is not named" || return 1
     assert_contains "$o" "Delete what its work no longer needs" || return 1
+    assert_contains "$(tail -1 <<<"$o")" "Agent: tell the person what this reports, then carry on with the task" \
+        "the report closes with what the agent does with it" || return 1
 }
 
 test_one_fresh_file_clears_a_directory() {
