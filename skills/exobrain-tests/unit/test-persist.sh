@@ -452,6 +452,24 @@ test_timeline_row_for_tracked_domain_only() {
     assert_no_file "$MAIN/knowledge/plain/TIMELINE.md" "plain domain has no timeline"
 }
 
+# A merge of trunk into the branch (a conflict resolved before the land) is not the
+# change: the timeline row and the PR title take the newest non-merge commit's subject.
+test_timeline_and_title_skip_a_merge_commit() {
+    setup_repo
+    local wt; wt="$(add_worktree feat-m)"
+    commit_in "$wt" knowledge/tracked/fact.md "f" "Record a tracked fact"
+    commit_in "$MAIN" knowledge/plain/other.md "o" "Record a plain fact"
+    git -C "$MAIN" push -q origin main
+    git -C "$wt" merge -q --no-edit main
+    assert_contains "$(git -C "$wt" log -1 --format=%s)" "Merge branch" "the branch tip is a merge commit" || return 1
+    local out; out="$(persist "$wt")" || { echo "$out"; return 1; }
+    git -C "$MAIN" pull -q --ff-only
+    assert_contains "$(cat "$MAIN/knowledge/tracked/TIMELINE.md")" "| tester-person | Record a tracked fact |" "the row names the change" || return 1
+    assert_not_contains "$(cat "$MAIN/knowledge/tracked/TIMELINE.md")" "Merge branch" || return 1
+    assert_contains "$(cat "$TEST_DIR/prs")" "Record a tracked fact" "so does the PR title" || return 1
+    assert_not_contains "$(cat "$TEST_DIR/prs")" "Merge branch"
+}
+
 test_timeline_summary_defaults_to_commit_subject() {
     setup_repo
     local wt; wt="$(add_worktree feat-h)"
@@ -794,6 +812,7 @@ run_test sidecar_needs_its_agent                     test_sidecar_needs_its_agen
 run_test openclaw_sidecar_needs_the_flag             test_openclaw_sidecar_needs_the_flag
 run_test uncommitted_spec_matches_a_working_tree_run test_uncommitted_spec_matches_a_working_tree_run
 run_test timeline_row_for_tracked_domain_only        test_timeline_row_for_tracked_domain_only
+run_test timeline_and_title_skip_a_merge_commit      test_timeline_and_title_skip_a_merge_commit
 run_test timeline_summary_defaults_to_commit_subject test_timeline_summary_defaults_to_commit_subject
 run_test review_failure_stops_before_push            test_review_failure_stops_before_push
 run_test validation_failure_stops_before_push        test_validation_failure_stops_before_push

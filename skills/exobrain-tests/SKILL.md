@@ -101,6 +101,12 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   bank export newly added under `knowledge/` or `workspaces/` is caught (any extension
   case), while an already-tracked file, text/SQL/chart formats, and paths outside those
   trees pass.
+- **`test-cross-refs.sh`** — `validate-exobrain.sh`'s added-line reference checks: a
+  `§` reference after a file's name that names no heading or bold label of it is
+  caught in each form `section-refs.py` reads, while a prefix, a numbered heading, an
+  unresolvable path, and a grandfathered, workspace, test or feed line pass; a knob's
+  numeric default beside its name is caught and a `NAME=value` usage passes; a merge
+  subject in a new timeline row is caught.
 - **`test-portable-paths.sh`** — `validate-exobrain.sh`'s machine-specific-path gate:
   an absolute `/Users/…` or `/home/…` path in a changed file is caught, while a
   relative path through a directory named `home` or `Users`, a `<name>` placeholder,

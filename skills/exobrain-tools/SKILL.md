@@ -19,7 +19,7 @@ Dispatch on the request: *"set me up"* / *"I'm new"* → `onboard`; *"what do I 
 
 ## Principles
 
-- **Never read, echo, or store a secret value.** You provision *where a credential lives*, never its contents; the tool reads it at use-time. Say once, before any paste: *"I won't read or repeat this back."* (Root `AGENTS.md` § Security is invariant.)
+- **Never read, echo, or store a secret value.** You provision *where a credential lives*, never its contents; the tool reads it at use-time. Say once, before any paste: *"I won't read or repeat this back."* (Root `AGENTS.md` § Security.)
 - **Don't assume the user knows the jargon.** Gloss terms like MCP, OAuth, keychain, or tunnel in a sentence, and say *why* a step exists before asking for it. Read the root `README.md` so your vocabulary matches the user's mental model.
 - **Scratch files go in `<repo>/tmp/`** (gitignored), under a `tmp/exobrain-tools/` subdir — never `~/.cache`, `/tmp`, or `~/Downloads`. Preserve-worthy artifacts go in `workspaces/`; credentials in `.env`.
 - **Read-modify-write `.exobrain.json`** — merge your changes into the existing file; never overwrite it (the connector and other skills own other keys).

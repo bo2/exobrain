@@ -21,6 +21,10 @@
 #   - Relative markdown links escaping the repository in changed files — they
 #     break in every other clone, and from a mounted checkout they reach into the
 #     instance that mounts it. Diff-scoped like the path check below.
+#   - In the lines a branch adds to markdown: a `§` reference after a file's name
+#     that names no heading of it (scripts/section-refs.py), a knob's numeric
+#     default beside its EXOBRAIN_* / PERSIST_* name, a TIMELINE.md row carrying a
+#     merge commit's subject.
 #   - An index row a branch writes that the index would cut: an optional skill's
 #     `summary:` or first description sentence, a tool doc's first sentence, a
 #     domain README's or a mount hold's first summary sentence, past the word cap
@@ -462,6 +466,17 @@ if [[ -n "$default_ref" && ! -f "$INSTANCE_DIR/scripts/changed-paths.sh" ]]; the
     default_ref=""
 fi
 
+# added_lines <path> — the lines the branch's commits add to <path>, each as
+# "<line number>:<text>", read off a zero-context diff against the default branch.
+# A check reading these refuses only what a branch writes: a line already on the
+# default branch is grandfathered even when the branch edits its file.
+added_lines() {
+    git -C "$REPO_DIR" -c core.quotePath=false diff --no-color -U0 "$default_ref...HEAD" -- ":(literal)$1" 2>/dev/null \
+    | awk '/^@@ /              { n = $3; sub(/^\+/, "", n); sub(/,.*/, "", n); n += 0; hunk = 1; next }
+           /^\+\+\+ / && !hunk { next }
+           /^\+/               { printf "%d:%s\n", n, substr($0, 2); n++; next }'
+}
+
 # ---------------------------------------------------------------------------
 # Portability — machine-specific absolute paths outside host scope. Files at
 # global, group, and person scope are shared across machines, so a /Users/<someone>/
@@ -640,6 +655,48 @@ if [[ -n "$default_ref" && -f "$REPO_DIR/mounts.json" && -f "$INSTANCE_DIR/scrip
     if (( _cite_unchecked > 0 )) && ! $QUIET; then
         echo "note: $_cite_unchecked mount citation(s) not checked — the mount is not enabled on this machine"
     fi
+fi
+
+# ---------------------------------------------------------------------------
+# Cross-references, knobs and timeline rows — three slips a hand review keeps
+# finding, refused in the lines a branch adds to a markdown file:
+#   - a `§ Heading` right after a file's name that names no heading or bold label
+#     of that file (scripts/section-refs.py reads the forms and resolves the path;
+#     one that resolves to no file is left unchecked);
+#   - a knob's numeric default beside its EXOBRAIN_* / PERSIST_* name — the script
+#     that reads the variable owns the number, and a copy in a doc drifts from it
+#     (knowledge/exobrain/authoring.md § Don't duplicate drift-prone facts);
+#     NAME=value, a usage, passes;
+#   - a TIMELINE.md row carrying a merge commit's subject — the row summarizes the
+#     change (knowledge/exobrain/domains.md § Timeline tracking).
+# Exempt: _raw/, tmp/, test fixtures; for the first two also what records what was —
+# workspaces/, feed cards, an instance's adopted-feed.md.
+# ---------------------------------------------------------------------------
+
+if [[ -n "$default_ref" ]]; then
+    _section_refs=0
+    command -v python3 >/dev/null 2>&1 && [[ -f "$INSTANCE_DIR/scripts/section-refs.py" ]] && _section_refs=1
+    _knob_re='(EXOBRAIN|PERSIST)_[A-Z0-9_]+`? ?(\( ?(defaults?:? (to |of |is )?)?[0-9]+|, [0-9]+[,) ]|,? defaults? (to |of |is )?[0-9]+)'
+    _merge_row_re='^[0-9]+:\| [0-9]{4}-[0-9]{2}-[0-9]{2} \| [^|]* \| Merge (branch|pull request|remote-tracking branch) '
+    while IFS= read -r f; do
+        [[ "$f" == *.md ]] || continue
+        case "$f" in _raw/*|*/_raw/*|tmp/*|tests/*|*/tests/*|*/fixtures/*) continue ;; esac
+        [[ -f "$REPO_DIR/$f" ]] || continue
+        if [[ "${f##*/}" == TIMELINE.md ]]; then
+            while IFS= read -r hit; do
+                [[ -n "$hit" ]] && record "timeline row carries a merge commit's subject — the row summarizes the change (knowledge/exobrain/domains.md § Timeline tracking): $f:${hit%%:*}"
+            done < <(added_lines "$f" | grep -E "$_merge_row_re")
+            continue
+        fi
+        case "$f" in workspaces/*|seed/feed/*|adopted-feed.md) continue ;; esac
+        while IFS= read -r hit; do
+            [[ -n "$hit" ]] && record "a knob's default beside its name — the script reading the variable owns the number; name the knob, not its value (knowledge/exobrain/authoring.md § Don't duplicate drift-prone facts): $f:${hit%%:*}"
+        done < <(added_lines "$f" | grep -E "$_knob_re")
+        (( _section_refs )) || continue
+        while IFS= read -r hit; do
+            [[ -n "$hit" ]] && record "section reference names no heading of its file — repoint the § at a heading or bold label of that file, or drop it: $f:$hit"
+        done < <(added_lines "$f" | python3 "$INSTANCE_DIR/scripts/section-refs.py" "$REPO_DIR" "$f")
+    done < <(changed_files)
 fi
 
 # ---------------------------------------------------------------------------

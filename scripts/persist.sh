@@ -453,7 +453,10 @@ land() {
         rm -f "$marker"; log "nothing to land: $branch has no changes against $base"; return 0
     fi
     [[ -n "$message" || "$ahead" != "0" ]] || die "uncommitted changes and no commit yet — pass -m <message>" 2
-    [[ -n "$tl_summary" ]] || tl_summary="${message:-$(git -C "$wt" log -1 --format=%s)}"
+    # The newest non-merge commit names the change: a merge of trunk into the branch
+    # (a conflict resolved before the land) is not what the timeline records.
+    [[ -n "$tl_summary" ]] || tl_summary="${message:-$(git -C "$wt" log -1 --no-merges --format=%s "$base"..HEAD 2>/dev/null)}"
+    [[ -n "$tl_summary" ]] || tl_summary="$(git -C "$wt" log -1 --format=%s)"
 
     timeline_rows "$wt" "$base" "$tl_summary" "$author"
 
@@ -548,8 +551,9 @@ land() {
         run git -C "$wt" push --quiet -u origin "$branch" || die "push failed"
         if [[ -z "$pr" ]]; then
             local title body
-            # The branch's first commit names the change; later ones refine it.
-            title="${PR_TITLE:-$(git -C "$wt" log --reverse --format=%s "$base"..HEAD | head -1)}"
+            # The branch's first commit names the change; later ones refine it, and a
+            # merge of trunk into the branch names nothing.
+            title="${PR_TITLE:-$(git -C "$wt" log --reverse --no-merges --format=%s "$base"..HEAD | head -1)}"
             body="$(git -C "$wt" log --reverse --format='- %s%n%n%b' "$base"..HEAD | sed -e 's/[[:space:]]*$//' | cat -s)"
             if [[ -n "$VERIFY_NOTE" ]]; then
                 body="$body"$'\n\n'"## Behavioral verification"$'\n\n'"$VERIFY_NOTE"
