@@ -38,4 +38,8 @@ ignore rule gets no link there and nothing untracked.
 
 An instance whose connector writes another agent's skills elsewhere adds that
 surface to the linker's loop. Run the linker again in an existing worktree to
-repair it; it never replaces a file the worktree already has.
+repair it; it never replaces a file the worktree already has. The linked
+`.claude/*.md` do not reach a scripted Claude session started inside the worktree
+(`claude -p` there loads none of them; real copies, or a session started in the
+main checkout, do), so scripted work that needs the connected context starts in
+the main checkout — `knowledge/exobrain/agents.md` § Worktree context says so.
