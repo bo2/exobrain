@@ -47,7 +47,7 @@ A change to what the agent reads usually ships on a feeling. Here it has to beat
 - **Count, do not judge.** Tools are replaced with stubs that log the call. What is counted is which command the agent reached for.
 - **Kept honest.** The task must depend on the change, tasks where the right move is to do nothing are mandatory, and results are reported on tasks held out from tuning.
 
-Three gates use it. A change to an agent spec lands only after a recorded passing run that tested it. A change to other shared machinery needs the agent to state that it was verified. A newly shared skill needs committed proof.
+Three gates use it. A change to what an agent reads unprompted — a spec, an always-loaded skill, an index row — lands only after a recorded passing run whose cases cover it. A change to other shared machinery needs the agent to state that it was verified. A newly shared skill needs committed proof.
 
 ## What this does not show
 

@@ -61,7 +61,7 @@ setup_repo() {
     local no_remote=0; [[ "${1:-}" == "--no-remote" ]] && no_remote=1
     local seed="$TEST_DIR/seed"
     mkdir -p "$seed/scripts" "$seed/skills/exobrain-tests/unit" "$seed/knowledge/tracked" "$seed/knowledge/plain" "$seed/people/p"
-    cp "$SCRIPTS_DIR/persist.sh" "$SCRIPTS_DIR/changed-paths.sh" "$seed/scripts/"
+    cp "$SCRIPTS_DIR/persist.sh" "$SCRIPTS_DIR/changed-paths.sh" "$SCRIPTS_DIR/skills-registry.sh" "$seed/scripts/"
     REC="$TEST_DIR/calls"; : > "$REC"
     cat > "$seed/scripts/validate-exobrain.sh" <<EOF
 #!/usr/bin/env bash
@@ -85,8 +85,18 @@ EOF
     chmod +x "$seed/scripts/"*.sh "$seed/skills/exobrain-tests/unit/run.sh"
     printf '# Exobrain\n' > "$seed/AGENTS.md"
     printf -- '---\nname: tracked\ntimeline: true\n---\n# Tracked\n' > "$seed/knowledge/tracked/README.md"
-    printf -- '---\nname: plain\n---\n# Plain\n' > "$seed/knowledge/plain/README.md"
+    printf -- '---\nname: plain\nsummary: Plain facts kept current.\n---\n# Plain\n\nBody.\n' > "$seed/knowledge/plain/README.md"
     printf '# p\n' > "$seed/people/p/AGENTS.md"
+    # Skills of each tier and a tool doc, for the gate's kinds of change: a root optional
+    # and always skill, an unlisted one, and a person-scope always skill.
+    mkdir -p "$seed/skills/opt" "$seed/skills/alw" "$seed/skills/hid" "$seed/people/p/skills/s" "$seed/tools"
+    printf '{"skills":[{"name":"opt","owner":"m","tier":"optional","force":true},{"name":"alw","owner":"m","tier":"always","force":true},{"name":"hid","owner":"m","tier":"unlisted","force":true}]}\n' > "$seed/skills.json"
+    printf '{"skills":[{"name":"s","owner":"p","tier":"always"}]}\n' > "$seed/people/p/skills.json"
+    printf -- '---\nname: %s\nsummary: "Does the %s thing."\n---\n# %s\n\nBody.\n' opt opt opt > "$seed/skills/opt/SKILL.md"
+    printf -- '---\nname: %s\nsummary: "Does the %s thing."\n---\n# %s\n\nBody.\n' alw alw alw > "$seed/skills/alw/SKILL.md"
+    printf -- '---\nname: %s\nsummary: "Does the %s thing."\n---\n# %s\n\nBody.\n' hid hid hid > "$seed/skills/hid/SKILL.md"
+    printf -- '---\nname: s\n---\n# s\n' > "$seed/people/p/skills/s/SKILL.md"
+    printf '# t\n\nReads the t service. More on it below.\n\n## Setup\n\nRun it.\n' > "$seed/tools/t.md"
     printf '.exobrain.json\ntmp/\n' > "$seed/.gitignore"
     git -C "$seed" init -q -b main; git_id "$seed"
     git -C "$seed" add -A; git -C "$seed" commit -q -m "Seed"
@@ -200,12 +210,14 @@ sweep() { (cd "$MAIN" && PATH="$FAKE_BIN:$PATH" env "$@" scripts/persist.sh --sw
 
 # write_run <worktree> <run name> <tree> [jq filter] — record a behavioral run under the
 # worktree's tmp/test-runs, as the behavior suite does: by default one that qualifies
-# (every case met, an agent-driven case passed, claude, no scope wired). The filter
-# edits it into the variant a test needs.
+# (every case met, an agent-driven case from the suite's cases/ passed, so it covers the
+# root specs; claude, no scope wired). The filter edits it into the variant a test needs.
 write_run() {
     local dir="$1/tmp/test-runs/$2"; mkdir -p "$dir"
     jq -n --arg tree "$3" '{
-        cases: [{name: "claude/some-case", verdict: "PASS", passes: 1, errors: 0, total: 1, threshold: "all", profile: "action"}],
+        cases: [{name: "claude/some-case", verdict: "PASS", passes: 1, errors: 0, total: 1, threshold: "all", profile: "action",
+                 dir: "skills/exobrain-tests/behavior/cases/some-case",
+                 covers: ["AGENTS.md", "AGENTS.*.md", "CLAUDE.md", "CLAUDE.*.md", "CODEX.md", "CODEX.*.md"]}],
         all_met: true, tree: $tree, source: "head", agents: ["claude"], scopes: [], harness_error: false
     } | '"${4:-.}" > "$dir/summary.json"
 }
@@ -402,17 +414,20 @@ test_runs_that_do_not_count() {
     return 0
 }
 
+# person_case — a jq filter: the run's case sits beside the person scope's always skill.
+person_case='.cases[0].dir = "people/p/skills/s/tests/behavior/c" | .cases[0].covers = ["people/p/skills/s/SKILL.md"]'
+
 test_person_scope_spec_needs_its_scope_wired() {
     setup_repo
     local wt; wt="$(add_worktree feat-pspec)"
-    commit_in "$wt" people/p/skills/s/SKILL.md "# s" "Add a person skill"
-    write_run "$wt" guest "$(head_tree "$wt")"
+    commit_in "$wt" people/p/skills/s/SKILL.md "# s, reworded" "Reword a person skill"
+    write_run "$wt" guest "$(head_tree "$wt")" "$person_case"
     local out; out="$(persist "$wt" 2>&1)"; local rc=$?
     assert_eq 3 "$rc" "an unwired run never loaded the skill" || return 1
     assert_contains "$out" "people/p/skills/s/SKILL.md — needs a passing run since its last edit, wired to people/p" || return 1
-    write_run "$wt" wired "$(head_tree "$wt")" '.scopes = ["people/p/hosts/h"]'
+    write_run "$wt" wired "$(head_tree "$wt")" "$person_case"' | .scopes = ["people/p/hosts/h"]'
     persist "$wt" >/dev/null || { echo "a run wired below the scope loads it"; return 1; }
-    assert_eq "Add a person skill (#1)" "$(origin_log | head -1)"
+    assert_eq "Reword a person skill (#1)" "$(origin_log | head -1)"
 }
 
 test_a_sibling_scope_does_not_cover() {
@@ -712,6 +727,161 @@ test_detached_land_still_blocks_on_the_proof_gate() {
 }
 
 # ---------------------------------------------------------------------------
+# Tests — the verification gate by kind of change
+# ---------------------------------------------------------------------------
+
+# commit_edit <worktree> <file> <sed expression> <message> — edit a tracked file in place.
+commit_edit() {
+    sed -e "$3" "$1/$2" > "$1/$2.new" && mv "$1/$2.new" "$1/$2"
+    git -C "$1" add -A; git -C "$1" commit -q -m "$4"
+}
+
+# What reads on demand lands on the review alone: an optional or unlisted skill's
+# body, a tool doc past its opening sentence, a domain README past its summary.
+test_on_demand_bodies_land_on_the_review_alone() {
+    setup_repo
+    local wt; wt="$(add_worktree feat-bodies)"
+    commit_edit "$wt" skills/opt/SKILL.md 's/^Body\.$/Body, reworded./' "Reword an optional skill's body"
+    commit_edit "$wt" skills/hid/SKILL.md 's/^summary: .*/summary: "Does another thing."/' "Reword an unlisted skill's summary"
+    commit_edit "$wt" tools/t.md 's/^Run it\.$/Run it twice./' "Reword a tool doc's setup"
+    commit_edit "$wt" knowledge/plain/README.md 's/^Body\.$/Body, reworded./' "Reword a domain body"
+    local out; out="$(persist "$wt" 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$(cat "$REC")" "review" "the authoring review ran" || return 1
+    assert_not_contains "$(cat "$REC")" "unit" "a SKILL.md is not machinery" || return 1
+    assert_not_contains "$(cat "$TEST_DIR/pr-body-1")" "## Behavioral verification" "nothing needed a run"
+}
+
+# What auto-loads needs a covering run: an always-tier skill's body, and each changed
+# index row — an optional skill's summary, a tool doc's opening sentence, a domain's
+# summary. The refusal names each, and offers --untested only when a row is among them.
+test_auto_loaded_text_needs_a_run() {
+    setup_repo
+    local wt out rc
+    wt="$(add_worktree feat-alw)"
+    commit_edit "$wt" skills/alw/SKILL.md 's/^Body\.$/Body, reworded./' "Reword an always skill"
+    out="$(persist "$wt" 2>&1)"; rc=$?
+    assert_eq 3 "$rc" "an always-tier body auto-loads" || return 1
+    assert_contains "$out" "skills/alw/SKILL.md — needs a passing run" || return 1
+    assert_not_contains "$out" "--untested" "no stand-in is offered for a rule" || return 1
+    wt="$(add_worktree feat-rows)"
+    commit_edit "$wt" skills/opt/SKILL.md 's/^summary: .*/summary: "Does a new thing."/' "Reword an optional skill's summary"
+    commit_edit "$wt" tools/t.md 's/^Reads the t service\./Reads and writes the t service./' "Reword a tool's purpose"
+    commit_edit "$wt" knowledge/plain/README.md 's/^summary: .*/summary: Plain facts, kept current./' "Reword a domain summary"
+    out="$(persist "$wt" 2>&1)"; rc=$?
+    assert_eq 3 "$rc" "changed index rows auto-load" || return 1
+    assert_contains "$out" "skills/opt/SKILL.md (its index row) — needs a passing run" || return 1
+    assert_contains "$out" "tools/t.md (its index row)" || return 1
+    assert_contains "$out" "knowledge/plain/README.md (its index row)" || return 1
+    assert_contains "$out" "--untested" "a row gap offers the stand-in" || return 1
+    origin_has_branch feat-rows && { echo "pushed despite the gate"; return 1; }
+    return 0
+}
+
+# A tool doc's second sentence never reaches its row, so editing it reads on demand.
+test_a_tool_docs_later_sentence_is_not_its_row() {
+    setup_repo
+    local wt; wt="$(add_worktree feat-tool2)"
+    commit_edit "$wt" tools/t.md 's/More on it below\./More on it further down./' "Reword a tool's second sentence"
+    persist "$wt" >/dev/null || { echo "the row did not change"; return 1; }
+    assert_eq "Reword a tool's second sentence (#1)" "$(origin_log | head -1)"
+}
+
+# A run vouches only for what a passing case of it covers: the specs beside the case,
+# or a path its meta.json covers names.
+test_a_run_covers_only_what_its_cases_cover() {
+    setup_repo
+    local wt out rc
+    wt="$(add_worktree feat-covers)"
+    commit_in "$wt" AGENTS.md "# Exobrain, reworded" "Reword the root spec"
+    commit_edit "$wt" tools/t.md 's/^Reads the t service\./Reads and writes the t service./' "Reword a tool's purpose"
+    write_run "$wt" scope-case "$(head_tree "$wt")" '.cases[0].dir = "people/p/tests/behavior/c" | .cases[0].covers = ["people/p/AGENTS.md"]'
+    out="$(persist "$wt" 2>&1)"; rc=$?
+    assert_eq 3 "$rc" "a person-scope case does not cover the root spec" || return 1
+    assert_contains "$out" "AGENTS.md — needs a passing run" || return 1
+    write_run "$wt" failing "$(head_tree "$wt")" '.cases += [{name: "claude/tool-case", verdict: "FAIL", passes: 0, errors: 0, total: 1, threshold: "all", profile: "action", covers: ["tools/*.md"]}] | .all_met = false'
+    write_run "$wt" root "$(head_tree "$wt")"
+    out="$(persist "$wt" 2>&1)"; rc=$?
+    assert_eq 3 "$rc" "neither a root case nor a failing run covers the tool doc" || return 1
+    assert_not_contains "$out" "AGENTS.md — needs" "the root case covers the root spec" || return 1
+    assert_contains "$out" "tools/t.md (its index row)" || return 1
+    write_run "$wt" named "$(head_tree "$wt")" '.cases[0].covers = ["people/p/AGENTS.md", "tools/*.md"]'
+    out="$(persist "$wt" 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "- run root (claude)" || return 1
+    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "- run named (claude)"
+}
+
+# A run covers a spec as long as its words stand: a reflow or a repointed link since
+# the run does not void it, a changed word does.
+test_a_run_survives_whitespace_and_link_target_edits() {
+    setup_repo
+    local wt out rc
+    wt="$(add_worktree feat-hash)"
+    printf '# Exobrain\n\nKeep it [tight](a.md) and\nshort.\n' > "$wt/AGENTS.md"
+    git -C "$wt" commit -qam "Reword the root spec"
+    write_run "$wt" r "$(head_tree "$wt")"
+    printf '# Exobrain\n\n\nKeep it   [tight](b/c.md) and short.\n' > "$wt/AGENTS.md"
+    git -C "$wt" commit -qam "Reflow it and repoint the link"
+    out="$(persist "$wt" --dry-run 2>&1)" || { echo "a whitespace or link-target edit voided the run: $out"; return 1; }
+    printf '# Exobrain\n\nKeep it [tight](b/c.md) and brief.\n' > "$wt/AGENTS.md"
+    git -C "$wt" commit -qam "Change a word"
+    out="$(persist "$wt" 2>&1)"; rc=$?
+    assert_eq 3 "$rc" "a changed word voids the run" || return 1
+    printf '# Exobrain\n\n[Keep it tight](b/c.md) and brief.\n' > "$wt/AGENTS.md"
+    git -C "$wt" commit -qam "Change the link text"
+    persist "$wt" >/dev/null 2>&1; rc=$?
+    assert_eq 3 "$rc" "changed link text voids the run"
+}
+
+# A spec another change lands on the default branch meanwhile is not this change's:
+# it leaves the run standing for the spec this change edits.
+test_an_unrelated_spec_landing_on_trunk_does_not_void_a_run() {
+    setup_repo
+    local wt other; wt="$(add_worktree feat-mine)"
+    commit_in "$wt" AGENTS.md "# Exobrain, mine" "Reword the root spec"
+    write_run "$wt" r "$(head_tree "$wt")"
+    other="$(add_worktree feat-other)"
+    commit_in "$other" people/p/AGENTS.md "# p, theirs" "Reword a person spec"
+    git -C "$other" push -q origin feat-other:main 2>/dev/null || { echo "could not land the other change"; return 1; }
+    git -C "$wt" fetch -q origin main && git -C "$wt" merge -q --no-edit origin/main || { echo "merge failed"; return 1; }
+    persist "$wt" >/dev/null || { echo "a spec landed elsewhere voided the run"; return 1; }
+    assert_eq "Reword the root spec (#1)" "$(origin_log | head -1)"
+}
+
+# --untested stands in for a changed index row, with its reason in the PR body, and
+# never for a rule; a claim carries it to the sweep.
+test_untested_stands_in_for_an_index_row_only() {
+    setup_repo
+    local wt out rc
+    wt="$(add_worktree feat-untested-rule)"
+    commit_in "$wt" AGENTS.md "# Exobrain, reworded" "Reword the root spec"
+    out="$(persist "$wt" --untested "no case reaches it" 2>&1)"; rc=$?
+    assert_eq 3 "$rc" "--untested does not cover a spec" || return 1
+    assert_contains "$out" "AGENTS.md — needs a passing run" || return 1
+    out="$(persist "$wt" --untested 2>&1)"; rc=$?
+    assert_eq 2 "$rc" "--untested needs a reason" || return 1
+    wt="$(add_worktree feat-untested-row)"
+    commit_edit "$wt" skills/opt/SKILL.md 's/^summary: .*/summary: "Does a new thing."/' "Reword an optional skill's summary"
+    out="$(persist "$wt" --untested "routing is unchanged; the row only names the thing" 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "## Behavioral verification" || return 1
+    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "- skills/opt/SKILL.md: not run — routing is unchanged; the row only names the thing"
+}
+
+test_sweep_honors_a_claimed_untested_reason() {
+    setup_repo
+    local claimed bare
+    claimed="$(add_worktree sw-untested)"
+    commit_edit "$claimed" skills/opt/SKILL.md 's/^summary: .*/summary: "Does a new thing."/' "Reword a summary"
+    printf 'untested: no case reaches it\n' > "$(claim_of sw-untested)"
+    bare="$(add_worktree sw-row)"
+    commit_edit "$bare" tools/t.md 's/^Reads the t service\./Reads and writes the t service./' "Reword a tool's purpose"
+    local out; out="$(sweep PERSIST_QUIET_MINUTES=0 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "sweep: 1 landed, 0 skipped, 1 awaiting verification, 0 stale, 0 failed" || return 1
+    assert_no_file "$claimed" "the claimed stand-in landed" || return 1
+    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "- skills/opt/SKILL.md: not run — no case reaches it" || return 1
+    assert_file "$bare" "a row with no run and no claim waits"
+}
+
+# ---------------------------------------------------------------------------
 # Tests — sweep
 # ---------------------------------------------------------------------------
 
@@ -861,6 +1031,14 @@ run_test a_sibling_scope_does_not_cover              test_a_sibling_scope_does_n
 run_test sidecar_needs_its_agent                     test_sidecar_needs_its_agent
 run_test openclaw_sidecar_needs_the_flag             test_openclaw_sidecar_needs_the_flag
 run_test uncommitted_spec_matches_a_working_tree_run test_uncommitted_spec_matches_a_working_tree_run
+run_test on_demand_bodies_land_on_the_review_alone   test_on_demand_bodies_land_on_the_review_alone
+run_test auto_loaded_text_needs_a_run                test_auto_loaded_text_needs_a_run
+run_test a_tool_docs_later_sentence_is_not_its_row   test_a_tool_docs_later_sentence_is_not_its_row
+run_test a_run_covers_only_what_its_cases_cover      test_a_run_covers_only_what_its_cases_cover
+run_test a_run_survives_whitespace_and_link_target_edits test_a_run_survives_whitespace_and_link_target_edits
+run_test an_unrelated_spec_landing_on_trunk_does_not_void_a_run test_an_unrelated_spec_landing_on_trunk_does_not_void_a_run
+run_test untested_stands_in_for_an_index_row_only    test_untested_stands_in_for_an_index_row_only
+run_test sweep_honors_a_claimed_untested_reason      test_sweep_honors_a_claimed_untested_reason
 run_test timeline_row_for_tracked_domain_only        test_timeline_row_for_tracked_domain_only
 run_test timeline_summary_defaults_to_commit_subject test_timeline_summary_defaults_to_commit_subject
 run_test review_failure_stops_before_push            test_review_failure_stops_before_push

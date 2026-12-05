@@ -89,6 +89,8 @@
 #   mount_domains <mount_dir> <holds-csv>    — TSV <domain>\t<abs-readme> a mount exposes
 #   mount_hold_description / mount_charter_drift / mount_has_framework — the charter against the checkout
 #   mount_fetched_age <mount_dir>            — seconds since its last successful fetch
+#   skill_tiers <repo_dir> <SKILL.md>        — every tier any skills.json gives the skill
+#   rule_text_hash [<file>]                  — hash of a text blind to whitespace and link targets
 
 # sanitize_suffix <path> — filename-safe scope suffix. "/" → "__" (a separator
 # that can't be confused with a hyphen in an id), everything else lowercased and
@@ -769,4 +771,40 @@ mount_fetched_age() {
     t="$(stat -f %m "$gd/exobrain-last-fetch" 2>/dev/null || stat -c %Y "$gd/exobrain-last-fetch" 2>/dev/null)" || return 0
     [[ "$now" =~ ^[0-9]+$ && "$t" =~ ^[0-9]+$ ]] || return 0
     echo $(( now - t ))
+}
+
+# ---------------------------------------------------------------------------
+# Verification — what persist.sh's gate reads to decide whether a recorded
+# behavioral run still covers a file
+# ---------------------------------------------------------------------------
+
+# skill_tiers <repo_dir> <SKILL.md path> — every tier any skills.json in the checkout
+# gives the skill, one per line: its declaration in its home scope, and each override
+# that names that home in `from`. A tier any scope can give is a tier some session
+# loads it at.
+skill_tiers() {
+    local repo_dir="$1" p="$2" name home f scope
+    case "$p" in
+        */skills/*/SKILL.md) home="${p%%/skills/*}" ;;
+        skills/*/SKILL.md)   home="global" ;;
+        *)                   return 0 ;;
+    esac
+    name="${p%/SKILL.md}"; name="${name##*/}"
+    while IFS= read -r f; do
+        scope="${f#"$repo_dir"/}"; scope="${scope%skills.json}"; scope="${scope%/}"
+        [[ -n "$scope" ]] || scope="global"
+        jq -r --arg n "$name" --arg home "$home" --arg s "$scope" \
+            '(.skills // [])[] | select(.name == $n and ((.from // null) == $home or ((.from // null) == null and $s == $home))) | .tier // empty' \
+            "$f" 2>/dev/null
+    done < <(find "$repo_dir" \( "${SCOPE_FIND_PRUNE[@]}" \) -prune -o -name skills.json -type f -print 2>/dev/null)
+}
+
+# rule_text_hash [<file>] — a hash of a text (the file, else stdin) blind to edits
+# that leave what it says unchanged: whitespace (a reflow, a re-indent, a blank line)
+# and Markdown link targets (`](target)`, a `[label]: target` definition). A word
+# changed, added or removed changes it. An absent file hashes as an empty one.
+rule_text_hash() {
+    { if (( $# )); then [[ ! -f "$1" ]] || cat "$1"; else cat; fi; } \
+        | sed -E -e 's/\]\([^)]*\)/]()/g' -e 's/^([[:space:]]*\[[^]]+\]:)[[:space:]]+[^[:space:]].*$/\1/' \
+        | tr -s '[:space:]' ' ' | sed -e 's/^ //' -e 's/ $//' | git hash-object --stdin
 }

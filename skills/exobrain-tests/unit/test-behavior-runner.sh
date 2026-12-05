@@ -166,6 +166,41 @@ test_scope_adds_its_chain_cases_innermost_wins() {
     assert_contains "$(cat "$TEST_DIR/checks")" "people/p/hosts/h/tests/behavior/shadowed wired=yes"
 }
 
+# Each case records its directory and the paths a pass of it covers, which persist.sh
+# matches a gated path against: the specs beside the case — the root's for a case in
+# the suite's cases/, a scope's own, a skill's SKILL.md — plus its meta.json covers.
+test_each_case_records_what_it_covers() {
+    setup_instance
+    add_case "$INST/skills/k/tests/behavior" skill-case
+    add_case "$INST/people/p/skills/q/tests/behavior" person-skill-case
+    chmod +x "$INST"/skills/k/tests/behavior/*/check.sh "$INST"/people/p/skills/q/tests/behavior/*/check.sh
+    git -C "$INST" -c user.email=t@t.test -c user.name=t add -A
+    git -C "$INST" -c user.email=t@t.test -c user.name=t commit -q -m "Add skill cases"
+    set_meta "$INST/skills/exobrain-tests/behavior/cases/global-case" '.covers = ["tools/*.md", "knowledge/plain/README.md"]'
+    local out s; out="$(runner --scope people/p/hosts/h --cases global-case,person-case,skill-case,person-skill-case 2>&1)" || { echo "$out"; return 1; }
+    s="$(summary)"
+    covers() { jq -c --arg n "claude/$1" '.cases[] | select(.name == $n) | .covers' <<< "$s"; }
+    assert_eq "skills/exobrain-tests/behavior/cases/global-case" "$(jq -r '.cases[] | select(.name == "claude/global-case") | .dir' <<< "$s")" || return 1
+    assert_eq '["AGENTS.md","AGENTS.*.md","CLAUDE.md","CLAUDE.*.md","CODEX.md","CODEX.*.md","tools/*.md","knowledge/plain/README.md"]' \
+        "$(covers global-case)" "a suite case covers the root specs and what it names" || return 1
+    assert_eq '["people/p/AGENTS.md","people/p/AGENTS.*.md","people/p/CLAUDE.md","people/p/CLAUDE.*.md","people/p/CODEX.md","people/p/CODEX.*.md"]' \
+        "$(covers person-case)" "a scope case covers its scope's specs" || return 1
+    assert_eq '["skills/k/SKILL.md"]' "$(covers skill-case)" "a global skill's case covers its SKILL.md" || return 1
+    assert_eq '["people/p/skills/q/SKILL.md"]' "$(covers person-skill-case)" "a wired scope's skill case covers its SKILL.md"
+}
+
+# A skill's cases run beside it: the global scope's always, a scope's once it is wired.
+test_skill_cases_are_discovered_beside_their_skill() {
+    setup_instance
+    add_case "$INST/skills/k/tests/behavior" skill-case
+    add_case "$INST/people/p/skills/q/tests/behavior" person-skill-case
+    local out; out="$(runner --list 2>&1)"
+    assert_contains "$out" "[skills/k/tests/behavior/skill-case]" || return 1
+    [[ "$out" != *person-skill-case* ]] || { echo "an unwired scope's skill case is listed"; return 1; }
+    out="$(runner --scope people/p --list 2>&1)"
+    assert_contains "$out" "[people/p/skills/q/tests/behavior/person-skill-case]"
+}
+
 test_unknown_scope_is_a_harness_error() {
     setup_instance
     local out; out="$(runner --scope people/nope --cases global-case 2>&1)"; local rc=$?
@@ -354,6 +389,8 @@ run_test run_records_what_it_tested                 test_run_records_what_it_tes
 run_test working_tree_run_records_the_working_tree  test_working_tree_run_records_the_working_tree
 run_test scope_wires_every_copy_and_records_the_leaf test_scope_wires_every_copy_and_records_the_leaf
 run_test scope_adds_its_chain_cases_innermost_wins  test_scope_adds_its_chain_cases_innermost_wins
+run_test each_case_records_what_it_covers           test_each_case_records_what_it_covers
+run_test skill_cases_are_discovered_beside_their_skill test_skill_cases_are_discovered_beside_their_skill
 run_test unknown_scope_is_a_harness_error           test_unknown_scope_is_a_harness_error
 run_test missing_case_is_recorded_as_a_harness_error test_missing_case_is_recorded_as_a_harness_error
 run_test case_env_reaches_the_engine                 test_case_env_reaches_the_engine

@@ -981,6 +981,31 @@ test_relink_hooks_skip_a_linked_worktree() {
     done
 }
 
+# The persist gate's reading of "the same text": whitespace and link targets aside,
+# a word changed, added, or dropped — link text included — is a different text.
+test_rule_text_hash_ignores_only_whitespace_and_link_targets() {
+    local a="$TEST_DIR/a.md" h
+    printf '# Rule\n\nKeep it [tight](a.md) and\nshort.\n\n[ref]: https://one.example\n' > "$a"
+    h="$(rule_text_hash "$a")"
+    assert_eq "$h" "$(printf '# Rule\nKeep   it [tight](b/c.md) and short.\n[ref]: https://two.example\n' | rule_text_hash)" "reflow and repointed links" || return 1
+    [[ "$h" != "$(printf '# Rule\n\nKeep it [tight](a.md) and\nbrief.\n\n[ref]: https://one.example\n' | rule_text_hash)" ]] || { echo "a changed word hashed the same"; return 1; }
+    [[ "$h" != "$(printf '# Rule\n\nKeep it [short](a.md) and\nshort.\n\n[ref]: https://one.example\n' | rule_text_hash)" ]] || { echo "changed link text hashed the same"; return 1; }
+    [[ "$h" != "$(printf '# Rule\n\nKeepit [tight](a.md) and\nshort.\n\n[ref]: https://one.example\n' | rule_text_hash)" ]] || { echo "two words merged hashed the same"; return 1; }
+    assert_eq "$(printf '' | rule_text_hash)" "$(rule_text_hash "$TEST_DIR/absent.md")" "an absent file hashes as an empty one"
+}
+
+# Every tier any scope gives a skill: its declaration at home, and overrides naming
+# that home — never a same-named skill declared elsewhere.
+test_skill_tiers_reads_every_scope() {
+    local r; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    declare_skill "$r" global k optional force
+    printf '{"skills":[{"name":"k","from":"global","tier":"always"},{"name":"other","from":"global","tier":"always"}]}\n' > "$r/people/alice/skills.json"
+    assert_eq $'optional\nalways' "$(skill_tiers "$r" skills/k/SKILL.md | sort -r)" || return 1
+    printf '{"skills":[{"name":"k","owner":"alice","tier":"always"}]}\n' > "$r/people/alice/skills.json"
+    assert_eq optional "$(skill_tiers "$r" skills/k/SKILL.md)" "a same-named skill at another home is not this one" || return 1
+    assert_eq always "$(skill_tiers "$r" people/alice/skills/k/SKILL.md)"
+}
+
 # ---------------------------------------------------------------------------
 # Tests — validator
 # ---------------------------------------------------------------------------
@@ -1779,6 +1804,8 @@ run_test "openclaw gitignore reports tracked"  test_openclaw_gitignore_reports_t
 run_test "seed scope auto-joins chain"         test_seed_scope_auto_joins_chain
 run_test "no seed scope without seed/"         test_no_seed_scope_without_seed_dir
 run_test "seed scope in manifest"              test_seed_scope_in_manifest
+run_test "rule text hash: whitespace, links"   test_rule_text_hash_ignores_only_whitespace_and_link_targets
+run_test "skill tiers from every scope"       test_skill_tiers_reads_every_scope
 
 echo ""
 printf "Ran %d  ${GREEN}passed %d${RESET}  ${RED}failed %d${RESET}\n" "$TESTS_RUN" "$TESTS_PASSED" "$TESTS_FAILED"
