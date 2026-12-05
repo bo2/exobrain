@@ -346,8 +346,8 @@ git diff below for CLEAR, high-confidence violations of the repo's authoring and
 convention rules. Output text only; do not modify any files.
 
 The rules live in knowledge/exobrain/authoring.md, knowledge/exobrain/domains.md,
-and AGENTS.md (sections "Conventions", "Reader Lens", and "Keep auto-loaded
-specs tight") -- read them if useful. The ones to check:
+and knowledge/exobrain/writing.md (sections "Reader lens" and "Specs") -- read
+them if useful. The ones to check:
 
 - Horizon test: knowledge-domain files hold durable current truth, not point-in-time
   metrics or a sprint changelog.

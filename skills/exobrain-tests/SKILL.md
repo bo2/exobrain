@@ -137,6 +137,9 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   outgoing commit is caught with its value redacted, a key already on the default branch
   is grandfathered, an inline `gitleaks:allow` passes, and without gitleaks the check is
   a note, not a violation. Cases needing gitleaks self-skip without it.
+- **`test-healthcheck-clock.sh`** — `exobrain-healthcheck.sh`'s clock line: first on
+  every run, early exits included, it gives the local date, time, zone, and UTC offset
+  (half-hour, negative, and zero offsets) with the UTC time beside it.
 - **`test-scratch-retention.sh`** — `exobrain-healthcheck.sh`'s scratch report: a `tmp/`
   entry or `_cache/` directory with no file touched in the window is named with its age
   and size, one fresh file clears a directory, the window is `EXOBRAIN_SCRATCH_DAYS`,

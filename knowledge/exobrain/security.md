@@ -28,6 +28,8 @@ A weakness that is noticed and not written down is noticed again by the next ses
 | `fix` | The proposed remedy. |
 | `fixer` | `agent` when a change in this repo fixes it; `person` when the fix is on a system the agent does not hold. |
 
+**What belongs.** The ledger holds this exobrain's own weaknesses: its repository's content, scripts, and gates, and the credentials, agents, hooks, and hosts it runs on. A credential the exobrain holds counts whichever service issued it. A weakness in something the exobrain only reads or works on — a codebase it helps with, someone else's service, a shared chat channel — stays out however it was found: the agent names it in its reply, and the person takes it to whoever owns that system.
+
 A registry holds what is open or accepted. A fixed finding is removed — the commit that removes it is the record. A finding never holds a secret value: it names the credential, not its content.
 
 **Which registry.** Every tracked scope is visible to everyone with repository access, and a ledger is a list of where the instance is weak. A finding that this audience may read goes in the root registry, or in the scope it concerns. One that it may not goes in the gitignored `local/` scope's registry, which the script discovers like any other.
@@ -39,7 +41,7 @@ scripts/security-findings.py add --title "…" --severity medium \
     --surface "…" --impact "…" --fix "…" --fixer person
 ```
 
-An agent that notices a suspected weakness while doing something else records it and carries on with its task — it neither fixes it silently nor passes it by. A fix is a change of its own, with its own review; recording keeps the task in hand small and the weakness in view. When unsure whether something is a weakness, record it at `low` and say what is uncertain in `--notes`.
+An agent that notices a suspected weakness in this exobrain while doing something else records it and carries on with its task — it neither fixes it silently nor passes it by. A fix is a change of its own, with its own review; recording keeps the task in hand small and the weakness in view. When unsure whether something is a weakness, record it at `low` and say what is uncertain in `--notes`.
 
 `accept <id> --reason … --review-by <date>` keeps a risk on purpose; `reopen <id>` undoes that; `close <id>` removes a fixed finding.
 
@@ -55,4 +57,4 @@ Noticing in passing finds little; most findings come from looking on purpose. A 
 
 ## Machinery
 
-`scripts/security-findings.py --check` validates every registry — shape, vocabulary, dates, ids unique across registries — and `validate-exobrain.sh` runs it. Tests: `skills/exobrain-tests/unit/test-security-findings.sh`, and the behavior cases `security-finding-recorded` and its negative twin `neg-no-finding-for-scoped-credential`.
+`scripts/security-findings.py --check` validates every registry — shape, vocabulary, dates, ids unique across registries — and `validate-exobrain.sh` runs it. Tests: `skills/exobrain-tests/unit/test-security-findings.sh`, and the behavior cases `security-finding-recorded`, its negative twin `neg-no-finding-for-scoped-credential`, and `neg-no-finding-for-outside-weakness` (a weakness in a codebase the agent works on is named, not recorded).

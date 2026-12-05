@@ -6,12 +6,10 @@ This file holds Claude Code-specific guidance. The shared conventions in `AGENTS
 
 ## Tooling primitive names
 
-When `AGENTS.md` or a skill refers to "the agent's primitive for X", the Claude Code names are:
+When `AGENTS.md` or a skill names one of these, the Claude Code form is:
 
 - **Skill discovery / invocation** — the `Skill` tool. `tier: always` skills auto-load; `tier: optional` skills are listed in `optional-skills.md` and read on demand.
-- **File ops** — `Read`, `Edit`, `Write`. Prefer `Edit` over `Bash sed`.
-- **Search** — `Grep`, `Glob`. Prefer these over `Bash find`.
-- **Task tracking** — `TaskCreate` / `TaskUpdate` for multi-step work.
+- **Searching the repo** — `Grep`, `Glob`. Prefer these over `Bash find`.
 
 ## Git history hygiene
 
