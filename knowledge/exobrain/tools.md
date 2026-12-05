@@ -21,7 +21,7 @@ The catalog says *"the calendar tool needs an OAuth token"*; the state says *"ca
 
 ## One doc per tool
 
-Each tool is a single self-contained markdown file, `<name>.md`, where the filename stem is the tool's name. There is no JSON entry and no separate connector doc — the file *is* the connector, and its presence at a scope *is* its registration. The file opens with a one-line purpose and an **At a glance** block, then carries the setup contract. That opening line is pulled verbatim into the generated tools index as the tool's summary, so it must be a **complete, self-contained one-liner** (not a wrapped or buried sentence).
+Each tool is a single self-contained markdown file, `<name>.md`, where the filename stem is the tool's name. There is no JSON entry and no separate connector doc — the file *is* the connector, and its presence at a scope *is* its registration. The file opens with a one-line purpose and an **At a glance** block, then carries the setup contract. Its first sentence is the tool's row in the generated tools index, held to the word cap ([`skills.md`](skills.md) § Index rows), so it must be a **complete, self-contained one-liner** (not a wrapped or buried sentence).
 
 | Part | Holds |
 |---|---|

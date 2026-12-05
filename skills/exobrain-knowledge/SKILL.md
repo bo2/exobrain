@@ -20,7 +20,7 @@ Build and maintain exobrain knowledge domains. One skill, four modes — pick by
 
 ## Shared foundation (every mode)
 
-A **mounted domain** (`<mount>/<domain>` in the knowledge index, its README at the absolute path the index gives) is a valid target for every mode; change it per root `AGENTS.md` § Mounts (the `exobrain-mounts` skill).
+A **mounted domain** (listed under its mount's section of the knowledge index, its README at the path the index gives) is a valid target for every mode; change it per root `AGENTS.md` § Mounts (the `exobrain-mounts` skill).
 
 Read this once; each mode's file adds only its own procedure on top.
 
