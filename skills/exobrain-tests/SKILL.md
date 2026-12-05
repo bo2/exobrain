@@ -84,7 +84,8 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   the branch name, the PR title), a land that removes framework files passing the gate
   and the proof gate, a relative `--context` handover, `audience` through a fake `gh`,
   and the review lens blocking an unattended land into a mount — as does a review that
-  did not answer; a review gated by a private mount failing closed and reading
+  did not answer; any review finding stopping an unattended land into the instance while
+  a mount is declared; a review gated by a private mount failing closed and reading
   every changed text file; the `never.policy` definition carried in the lens; and a
   local mount declared in `local/mounts.json`, read by status, enable, the index, the
   healthcheck, the validator, and the gate, and gated against whatever the audiences.

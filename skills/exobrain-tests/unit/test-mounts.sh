@@ -927,6 +927,29 @@ land_instance() {
     (cd "$h" && env "HOME=$TEST_DIR/home" "PATH=$TEST_DIR/bin:$PATH" "$@" bash scripts/persist.sh --repo "$wt" -m "$msg" 2>&1)
 }
 
+test_unattended_land_stops_on_any_finding_with_a_mount() {
+    make_remote >/dev/null; local h wt out finding; h="$(make_host)"
+    lens_engine
+    # fx is declared: any finding, however worded, stops an unattended land before the push.
+    wt="$(instance_worktree "$h" unattended)" || return 1
+    printf 'A local fact.\n' > "$wt/knowledge/health/f.md"
+    for finding in "audience boundary -- move it to fx" "Rationale echo -- cut it"; do
+        out="$(land_instance "$h" "$wt" "Unattended" PERSIST_DETACHED=1 FAKE_OUT="knowledge/health/f.md: $finding")" \
+            && { echo "should stop on '$finding': $out"; return 1; }
+        assert_contains "$out" "a mount is declared, so this unattended land stops before the push" || return 1
+        assert_eq "base" "$(git -C "$h" log -1 --format=%s main)" "nothing landed" || return 1
+    done
+    out="$(land_instance "$h" "$wt" "Unattended" PERSIST_DETACHED=1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "landed unattended onto main (local)" "a clean review lands" || return 1
+    # With no mount declared, an unattended land carries its findings on as before.
+    git -C "$h" rm -q mounts.json && git -C "$h" commit -qm "no mounts" || return 1
+    wt="$(instance_worktree "$h" unmounted)" || return 1
+    printf 'Another fact.\n' > "$wt/knowledge/health/g.md"
+    out="$(land_instance "$h" "$wt" "Unmounted" PERSIST_DETACHED=1 FAKE_OUT="knowledge/health/g.md: Rationale echo -- cut it")" || { echo "$out"; return 1; }
+    assert_contains "$out" "the findings go into a review on the PR instead of blocking" || return 1
+    assert_eq "Unmounted" "$(git -C "$h" log -1 --format=%s main)" "the land carried on"
+}
+
 test_gated_instance_review_fails_closed_and_reads_every_file() {
     make_remote >/dev/null; local h wt out prompt; h="$(make_host)"
     lens_engine
@@ -1070,6 +1093,7 @@ run_test "persist --repo lands a framework removal"     test_persist_repo_lands_
 run_test "audience: collaborators and visibility beside the charter" test_audience
 run_test "gate passes a land that removes framework"    test_gate_passes_removals
 run_test "gate: unscannable text, ++ lines, names, branch, title" test_gate_unscannable_and_names
+run_test "unattended land stops on any finding with a mount" test_unattended_land_stops_on_any_finding_with_a_mount
 run_test "gated instance review fails closed, reads every file" test_gated_instance_review_fails_closed_and_reads_every_file
 run_test "lens carries the never policy in full"         test_lens_carries_never_policy
 run_test "local mount: declared in local/, read everywhere" test_local_mount_declared_in_local

@@ -75,7 +75,7 @@ Information from a root belongs to that root's audience, and landing it in anoth
 **Which review results block.** The review's outcome on a gated land decides whether a root's material reaches another audience, so it blocks more than an ordinary authoring review:
 
 - A finding on a land into a mount blocks in every mode.
-- A finding on a land into this instance blocks an attended land and is posted as a review on the PR of an unattended one, like any authoring finding.
+- A finding on a land into this instance blocks an attended land. On an unattended land (detached or swept) it blocks too whenever a mount is declared — whatever its wording, it may be a mount's material, and a comment posted on the PR comes after the merge has put it in history; the land stops before the push and stays claimed for the sweep. With no mount declared, it is posted as a review on the PR, like any authoring finding.
 - A review that did not answer (no engine, an error, a timeout, an empty result) blocks a land into a mount and a land some root gates — the land waits for one that does. On any other land it degrades open.
 
 **Drift, not a leak.** A local file that restates a fact whose home is a shared mount, instead of citing it as `<mount>:<path>`, exposes nothing; the lens asks the review to name it as drift.
