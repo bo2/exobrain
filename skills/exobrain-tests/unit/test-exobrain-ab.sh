@@ -311,6 +311,47 @@ test_a_filter_matching_nothing_is_refused() {
     assert_contains "$out" "no task matches filter=holdout"
 }
 
+# ---------------------------------------------------------------------------
+# run.sh — the authoring review runs on the change before anything is built
+# ---------------------------------------------------------------------------
+
+# stub_review <repo> <exit> [<output>] — a scripts/authoring-review.sh that records its
+# arguments in $TEST_DIR/review-calls, prints <output> and exits <exit>.
+stub_review() {
+    printf '#!/usr/bin/env bash\necho "$*" >> %q\nprintf "%%s\\n" %q\nexit %s\n' \
+        "$TEST_DIR/review-calls" "${3:-}" "$2" > "$1/scripts/authoring-review.sh"
+    chmod +x "$1/scripts/authoring-review.sh"
+}
+
+test_review_findings_stop_the_run_before_the_build() {
+    local r out rc; r="$(make_repo --connector)"
+    printf 'diff --git a/notes.md b/notes.md\nnew file mode 100644\n--- /dev/null\n+++ b/notes.md\n@@ -0,0 +1 @@\n+a rule\n' > "$TEST_DIR/change.diff"
+    printf 'TASKS=(\n"T1|dev|output|ok||Say ok."\n)\n' > "$TEST_DIR/tasks.sh"
+    stub_review "$r" 1 'notes.md: reader lens -- cut it.'
+    out="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" OUTDIR="$TEST_DIR/out" \
+        bash skills/exobrain-ab/scripts/run.sh "$TEST_DIR/change.diff" "$TEST_DIR/tasks.sh" 1 1 2>&1)"; rc=$?
+    assert_eq 1 "$rc" "exit code" || return 1
+    assert_contains "$out" "notes.md: reader lens -- cut it." "the findings are shown" || return 1
+    assert_contains "$out" "the authoring review has findings" || return 1
+    assert_not_contains "$out" "Building templates" "nothing was built" || return 1
+    assert_contains "$(cat "$TEST_DIR/review-calls")" "--diff $TEST_DIR/change.diff" "the review read the diff" || return 1
+    stub_review "$r" 0
+    out="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" OUTDIR="$TEST_DIR/out" \
+        bash skills/exobrain-ab/scripts/run.sh "$TEST_DIR/change.diff" "$TEST_DIR/tasks.sh" 1 1 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "SUMMARY" "a clean review lets the run go on"
+}
+
+test_an_aa_or_build_only_run_skips_the_review() {
+    local r out; r="$(make_repo --connector)"
+    printf 'diff --git a/notes.md b/notes.md\nnew file mode 100644\n--- /dev/null\n+++ b/notes.md\n@@ -0,0 +1 @@\n+a rule\n' > "$TEST_DIR/change.diff"
+    printf 'TASKS=(\n"T1|dev|output|ok||Say ok."\n)\n' > "$TEST_DIR/tasks.sh"
+    stub_review "$r" 1 'a finding'
+    out="$(run_matrix "$r" "$TEST_DIR/tasks.sh")" || { echo "$out"; return 1; }
+    out="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" BUILD_ONLY=1 \
+        bash skills/exobrain-ab/scripts/run.sh "$TEST_DIR/change.diff" "$TEST_DIR/tasks.sh" 2>&1)" || { echo "$out"; return 1; }
+    [[ ! -e "$TEST_DIR/review-calls" ]] || { echo "the review ran: $(cat "$TEST_DIR/review-calls")"; return 1; }
+}
+
 test_shipped_template_passes_its_own_rule() {
     # shellcheck disable=SC1090
     TASKS=(); source "$AB_DIR/tasks.example.sh"
@@ -344,6 +385,8 @@ run_test "own root removed, explicit root kept"          test_default_sandbox_ro
 run_test "the model defaults to the production model"    test_model_defaults_to_the_declared_production_model
 run_test "the matrix runs as one queue"                  test_the_matrix_runs_as_one_queue
 run_test "a filter matching nothing is refused"          test_a_filter_matching_nothing_is_refused
+run_test "review findings stop the run before the build" test_review_findings_stop_the_run_before_the_build
+run_test "an A/A or build-only run skips the review"     test_an_aa_or_build_only_run_skips_the_review
 
 echo
 if [[ $TESTS_FAILED -gt 0 ]]; then

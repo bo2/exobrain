@@ -130,8 +130,9 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   reported violation exits non-zero, `AUTHORING-OK` counts only as a whole line, the
   new-shared-skill proof gate and its rename grandfathering, the opt-out skipping only
   the model review, `--repo` and `--lens` (workspaces and every text file in scope under
-  a lens), and a mount lens failing closed when no engine answers while the instance
-  lens and no lens stay open.
+  a lens), a mount lens failing closed when no engine answers while the instance
+  lens and no lens stay open, `--working-tree` (uncommitted and untracked files
+  reviewed), and `--diff` (a diff file reviewed as given, as prose only).
 - **`test-secret-scan.sh`** — `validate-exobrain.sh`'s secret scan: a key planted in an
   outgoing commit is caught with its value redacted, a key already on the default branch
   is grandfathered, an inline `gitleaks:allow` passes, and without gitleaks the check is
@@ -177,7 +178,9 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   `EXOBRAIN_TEST_MODEL`) with the record naming it, `--parallel` (every run of a case
   tallied from its own result), and ERROR (a failed `setup.sh` or a nonzero agent exit
   never reaches the check; a case with no graded failure reports ERROR, not FAIL; every
-  run failing other than by timeout skips the agent's remaining cases and exits 2).
+  run failing other than by timeout skips the agent's remaining cases and exits 2), and
+  the authoring review run first (findings stop the run before a session; `--working-tree`
+  passed through; skipped for `--build-only`).
 - **`test-models.sh`** — `models.sh`: the production and fast model `models.json`
   declares per agent, fast falling back to production, nothing printed for an
   undeclared agent or a missing file; and the validator's `models.json` shape check
@@ -191,7 +194,9 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   its own, removed at exit, defaults to the production model `models.json` declares, and
   runs the whole matrix as one queue with a row per run in each cell's CSV; a session
   that exits nonzero is retried and, failing every attempt, grades `FAILED`, aborts the
-  run with no summary, and keeps its output — while a run out of turns is graded.
+  run with no summary, and keeps its output — while a run out of turns is graded; and
+  the authoring review reads the diff first, its findings stopping the run before a
+  build, skipped for an A/A or build-only run.
 
 ### Add a unit harness
 
@@ -226,6 +231,10 @@ declares for the agent unless its `meta.json` names one; `EXOBRAIN_TEST_MODEL=<m
 swaps in a fast model while writing a case, and such a run is not evidence. Requires `jq`
 and at least one requested agent CLI on PATH and runnable, logged in. Exit: `0` all
 met threshold, `1` some below, `2` harness/setup error.
+
+The run opens with `scripts/authoring-review.sh` over what it snapshots (`--working-tree`
+when the run takes one) and exits `2` while the review has findings
+(`EXOBRAIN_SKIP_AUTHORING_REVIEW=1` runs anyway); `--smoke` and `--build-only` skip it.
 
 ### How it works
 

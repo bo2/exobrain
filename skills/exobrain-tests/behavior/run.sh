@@ -42,6 +42,9 @@
 # An agent whose CLI is missing or not runnable is skipped with a notice. The
 # LLM-judge always runs on claude regardless of the agent under test.
 #
+# The run opens with scripts/authoring-review.sh over what it snapshots (--working-tree
+# included) and exits 2 while the review has findings; --smoke and --build-only skip it.
+#
 # A run is ERROR — graded by neither check nor judge — when its setup.sh fails or its
 # agent exits nonzero (a timeout included): a check reads the absence of an action as
 # the agent declining it. When every run of a case errors that way other than by
@@ -170,6 +173,20 @@ else
     CASES=(${ALL_CASES[@]+"${ALL_CASES[@]}"})
 fi
 [[ ${#CASES[@]} -eq 0 ]] && { err "no cases selected"; exit 2; }
+
+# ---- authoring review first ------------------------------------------------
+# Before any session. EXOBRAIN_SKIP_AUTHORING_REVIEW=1 skips the model review; with no
+# agent CLI the review degrades open.
+if (( ! BUILD_ONLY && ! SMOKE )) && [[ -x "$REPO_DIR/scripts/authoring-review.sh" ]]; then
+    review_flag=""; (( WORKTREE )) && review_flag=--working-tree
+    log "authoring review first: scripts/authoring-review.sh${review_flag:+ $review_flag}"
+    if ! review_out="$("$REPO_DIR/scripts/authoring-review.sh" ${review_flag:+"$review_flag"} 2>&1)"; then
+        printf '%s\n' "$review_out" >&2
+        err "the authoring review has findings — fix them and re-run (EXOBRAIN_SKIP_AUTHORING_REVIEW=1 runs anyway)"
+        exit 2
+    fi
+    [[ -z "$review_out" ]] || printf '%s\n' "$review_out" >&2
+fi
 
 # ---- run root -------------------------------------------------------------
 TS="$(date +%Y%m%d-%H%M%S)"

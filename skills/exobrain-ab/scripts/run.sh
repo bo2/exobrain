@@ -20,6 +20,9 @@
 #                  AGENT (scripts/models.sh). Pass the fast one while iterating.
 #   filter         dev | holdout | all (default) | <task-id>.
 #
+# The run opens with scripts/authoring-review.sh --diff over the change and exits 1
+# while the review has findings; an A/A or BUILD_ONLY run skips it.
+#
 # A session that fails every attempt (nonzero exit or empty stdout; see run_one.sh)
 # stops the run: the remaining sessions are skipped and run.sh exits 1 with no summary.
 # The output of each run graded other or FAILED stays in <cell>.kept/ beside its CSV.
@@ -100,6 +103,19 @@ in_filter() { # <set> <id>
     *) [ "$2" = "$FILTER" ] ;;
   esac
 }
+
+# --- Authoring review first -------------------------------------------------------
+# Before a sandbox is built. EXOBRAIN_SKIP_AUTHORING_REVIEW=1 skips the model review;
+# with no agent CLI the review degrades open.
+if [ -n "$DIFF" ] && [ -z "${BUILD_ONLY:-}" ] && [ -x "$REPO/scripts/authoring-review.sh" ]; then
+  echo "Authoring review of the change first (scripts/authoring-review.sh --diff)..."
+  if ! review_out="$("$REPO/scripts/authoring-review.sh" --diff "$DIFF" 2>&1)"; then
+    printf '%s\n' "$review_out" >&2
+    echo "ERROR: the authoring review has findings — fix the change, regenerate the diff, and re-run (EXOBRAIN_SKIP_AUTHORING_REVIEW=1 runs anyway)" >&2
+    exit 1
+  fi
+  [ -z "$review_out" ] || printf '%s\n' "$review_out" >&2
+fi
 
 # --- Build a sandbox: trunk (+ diff for treatment), wired by its OWN connector -----
 # REPO_DIR resolves to the sandbox (connect-agent.sh uses its own location), so the

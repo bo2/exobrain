@@ -319,6 +319,33 @@ test_a_failing_setup_is_an_error() {
     assert_eq 'ERROR' "$(summary | jq -r '.cases[0].verdict')"
 }
 
+# stub_review <exit> [<output>] — a scripts/authoring-review.sh in the fake instance that
+# records its arguments in $TEST_DIR/review-calls, prints <output> and exits <exit>.
+stub_review() {
+    printf '#!/usr/bin/env bash\necho "args:$*" >> %q\nprintf "%%s\\n" %q\nexit %s\n' \
+        "$TEST_DIR/review-calls" "${2:-}" "$1" > "$INST/scripts/authoring-review.sh"
+    chmod +x "$INST/scripts/authoring-review.sh"
+}
+
+test_review_findings_stop_the_run_before_a_session() {
+    setup_instance; stub_review 1 'AGENTS.md: spec tightness -- trim it.'
+    local out rc; out="$(runner --cases global-case 2>&1)"; rc=$?
+    assert_eq 2 "$rc" "exit code" || return 1
+    assert_contains "$out" "AGENTS.md: spec tightness -- trim it." "the findings are shown" || return 1
+    [[ ! -s "$TEST_DIR/claude-calls" ]] || { echo "an agent session ran"; return 1; }
+    runner --working-tree --cases global-case >/dev/null 2>&1
+    assert_eq $'args:\nargs:--working-tree' "$(cat "$TEST_DIR/review-calls")" "a working-tree run reviews the working tree" || return 1
+    stub_review 0
+    runner --cases global-case >/dev/null 2>&1 || { echo "a clean review should let the run go on"; return 1; }
+    [[ -s "$TEST_DIR/claude-calls" ]] || { echo "no session after a clean review"; return 1; }
+}
+
+test_build_only_skips_the_review() {
+    setup_instance; stub_review 1 'a finding'
+    runner --build-only >/dev/null 2>&1 || return 1
+    [[ ! -e "$TEST_DIR/review-calls" ]] || { echo "the review ran for a build-only run"; return 1; }
+}
+
 # ---------------------------------------------------------------------------
 
 command -v jq >/dev/null || { echo "jq not on PATH" >&2; exit 2; }
@@ -339,6 +366,8 @@ run_test a_failed_session_is_an_error_and_stops_the_agent test_a_failed_session_
 run_test a_timeout_is_an_error_but_the_next_case_runs test_a_timeout_is_an_error_but_the_next_case_runs
 run_test one_errored_run_makes_the_case_error_not_fail test_one_errored_run_makes_the_case_error_not_fail
 run_test a_failing_setup_is_an_error                 test_a_failing_setup_is_an_error
+run_test review_findings_stop_the_run_before_a_session test_review_findings_stop_the_run_before_a_session
+run_test build_only_skips_the_review                 test_build_only_skips_the_review
 
 echo ""
 if [[ $TESTS_FAILED -gt 0 ]]; then
