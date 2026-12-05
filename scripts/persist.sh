@@ -20,8 +20,9 @@
 # (scripts/mount-isolation.py): a deterministic scan of what the land adds — the
 # commit messages and the --context handover included — against the charters, and
 # the authoring review then runs with the gate's audience lens. A gate finding
-# blocks attended and unattended alike; so does a lens finding on a land into a
-# mount.
+# blocks attended and unattended alike; so does any authoring finding while a mount
+# is declared, since on an unattended land it would otherwise merge as a PR comment
+# and a mount's material would stay in history.
 #
 # Uncommitted work is committed with -m (required only when nothing is committed yet); a branch that
 # already carries commits needs no message; the PR is titled after the branch's
@@ -506,8 +507,12 @@ land() {
     fi
 
     # ---- gates -----------------------------------------------------------
-    local lens_file="" target_label="this instance"
-    if [[ -x "$SCRIPT_DIR/mount-isolation.py" && -f "$INSTANCE_ROOT/mounts.json" ]] && command -v python3 >/dev/null; then
+    local lens_file="" target_label="this instance" has_mounts=0
+    if [[ -f "$SCRIPT_DIR/skills-registry.sh" ]] && command -v jq >/dev/null \
+       && ( source "$SCRIPT_DIR/skills-registry.sh" && mounts_declared "$INSTANCE_ROOT" ); then
+        has_mounts=1
+    fi
+    if [[ -x "$SCRIPT_DIR/mount-isolation.py" ]] && (( has_mounts )) && command -v python3 >/dev/null; then
         local -a gate_args=(--worktree "$wt" --base "$base")
         # The same path the PR body reads (relative paths resolve against the worktree),
         # so what the gate scans is what lands.
@@ -551,7 +556,13 @@ land() {
         review_out="$(cd "$wt" && "$review_script" ${review_args[@]+"${review_args[@]}"} 2>&1)" || review_rc=$?
         if (( review_rc != 0 )); then
             echo "$review_out"
-            if (( review_rc == 1 && UNATTENDED )) && [[ "$target_label" == "this instance" ]]; then
+            if (( review_rc == 1 && UNATTENDED && has_mounts )) && [[ "$target_label" == "this instance" ]]; then
+                # Any finding may be a mount's material, whatever its wording, and a PR
+                # comment comes after the merge put it in history. Stopped before the push,
+                # the land stays claimed and the sweep retries it.
+                rm -f "$lens_file"
+                die "the authoring review has findings and a mount is declared, so this unattended land stops before the push — fix, amend, then re-run"
+            elif (( review_rc == 1 && UNATTENDED )) && [[ "$target_label" == "this instance" ]]; then
                 log "unattended land: the findings go into a review on the PR instead of blocking"
                 REVIEW_NOTE="$review_out"
             elif (( review_rc == 3 )); then

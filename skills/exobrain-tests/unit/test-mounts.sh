@@ -106,7 +106,7 @@ make_host() {
     printf '# Exobrain\n' > "$h/AGENTS.md"
     printf '{"scopes":[{"type":"person","collection":"people"}]}\n' > "$h/scopes.json"
     printf '{"$schema":"./skills.schema.json","skills":[]}\n' > "$h/skills.json"
-    printf '.claude/\n.codex\n.agents/\n.openclaw\nAGENTS.override.md\n.exobrain.json\n/src/\n/tmp/\n' > "$h/.gitignore"
+    printf '.claude/\n.codex\n.agents/\n.openclaw\nAGENTS.override.md\n.exobrain.json\n/src/\n/tmp/\n/local/\n' > "$h/.gitignore"
     printf -- '---\nname: health\nsummary: Local health facts.\n---\n\n# Health\n' > "$h/knowledge/health/README.md"
     jq -n --arg r "$TEST_DIR/remotes/fx.git" \
         '{instance: {audience: ["alice"], never: {terms: ["Secretword"], patterns: ["ACCT-[0-9]+"]}},
@@ -913,6 +913,150 @@ test_persist_review_lens() {
     git -C "$h/src/fx" worktree remove --force "$wt" >/dev/null 2>&1
 }
 
+# instance_worktree <host> <branch> — a worktree of the host itself, with origin/main
+# standing in for the default branch the authoring review diffs against.
+instance_worktree() {
+    git -C "$1" update-ref refs/remotes/origin/main main
+    (cd "$1" && bash scripts/create-worktree.sh "$2" 2>/dev/null)
+}
+
+# land_instance <host> <worktree> <message> [ENV=value…] — the host's persist on one
+# of its own worktrees, with the fake engine on PATH and the model review on.
+land_instance() {
+    local h="$1" wt="$2" msg="$3"; shift 3
+    (cd "$h" && env "HOME=$TEST_DIR/home" "PATH=$TEST_DIR/bin:$PATH" "$@" bash scripts/persist.sh --repo "$wt" -m "$msg" 2>&1)
+}
+
+test_unattended_land_stops_on_any_finding_with_a_mount() {
+    make_remote >/dev/null; local h wt out finding; h="$(make_host)"
+    lens_engine
+    # fx is declared: any finding, however worded, stops an unattended land before the push.
+    wt="$(instance_worktree "$h" unattended)" || return 1
+    printf 'A local fact.\n' > "$wt/knowledge/health/f.md"
+    for finding in "audience boundary -- move it to fx" "Rationale echo -- cut it"; do
+        out="$(land_instance "$h" "$wt" "Unattended" PERSIST_DETACHED=1 FAKE_OUT="knowledge/health/f.md: $finding")" \
+            && { echo "should stop on '$finding': $out"; return 1; }
+        assert_contains "$out" "a mount is declared, so this unattended land stops before the push" || return 1
+        assert_eq "base" "$(git -C "$h" log -1 --format=%s main)" "nothing landed" || return 1
+    done
+    out="$(land_instance "$h" "$wt" "Unattended" PERSIST_DETACHED=1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "landed unattended onto main (local)" "a clean review lands" || return 1
+    # With no mount declared, an unattended land carries its findings on as before.
+    git -C "$h" rm -q mounts.json && git -C "$h" commit -qm "no mounts" || return 1
+    wt="$(instance_worktree "$h" unmounted)" || return 1
+    printf 'Another fact.\n' > "$wt/knowledge/health/g.md"
+    out="$(land_instance "$h" "$wt" "Unmounted" PERSIST_DETACHED=1 FAKE_OUT="knowledge/health/g.md: Rationale echo -- cut it")" || { echo "$out"; return 1; }
+    assert_contains "$out" "the findings go into a review on the PR instead of blocking" || return 1
+    assert_eq "Unmounted" "$(git -C "$h" log -1 --format=%s main)" "the land carried on"
+}
+
+test_gated_instance_review_fails_closed_and_reads_every_file() {
+    make_remote >/dev/null; local h wt out prompt; h="$(make_host)"
+    lens_engine
+    add_private_mount "$h"; git -C "$h" commit -qam "declare priv"
+    wt="$(instance_worktree "$h" gated)" || return 1
+    mkdir -p "$wt/workspaces/2026/04/04-w/_raw" "$wt/notes"
+    printf 'A raw capture line.\n' > "$wt/workspaces/2026/04/04-w/_raw/dump.txt"
+    printf 'A plan line outside the content trees.\n' > "$wt/notes/plan.txt"
+    # A review that did not answer blocks a land a private mount gates.
+    out="$(land_instance "$h" "$wt" "Gated" FAKE_OUT="")" && { echo "should fail closed: $out"; return 1; }
+    assert_contains "$out" "the land goes into this instance, gated against priv" "the review says why" || return 1
+    assert_contains "$out" "the authoring review did not run" || return 1
+    assert_eq "declare priv" "$(git -C "$h" log -1 --format=%s main)" "nothing landed" || return 1
+    out="$(land_instance "$h" "$wt" "Gated")" || { echo "$out"; return 1; }
+    assert_contains "$out" "landed gated onto main (local)" || return 1
+    prompt="$(cat "$TEST_DIR/prompt.txt")"
+    assert_contains "$prompt" "Gated against: priv." || return 1
+    assert_contains "$prompt" "A raw capture line." "a _raw/ capture is reviewed under a gated lens" || return 1
+    assert_contains "$prompt" "A plan line outside the content trees." "so is any other changed text file" || return 1
+    # Nothing gates a land into the instance when only the shared mount is declared:
+    # a review that did not answer degrades open there.
+    jq '.mounts = [.mounts[0]] | .instance.audience = ["alice"]' "$h/mounts.json" > "$h/m.t" && mv "$h/m.t" "$h/mounts.json"
+    git -C "$h" commit -qam "no private mount"
+    wt="$(instance_worktree "$h" open)" || return 1
+    printf 'An open fact.\n' > "$wt/knowledge/health/o.md"
+    out="$(land_instance "$h" "$wt" "Open" FAKE_OUT="")" || { echo "$out"; return 1; }
+    assert_eq "Open" "$(git -C "$h" log -1 --format=%s main)" "landed"
+}
+
+# The confidentiality definition a charter's never.policy names reaches the lens in
+# full for each root that gates the land, read from that root's checkout.
+test_lens_carries_never_policy() {
+    make_remote >/dev/null; local h wt out; h="$(make_host)"
+    mounts "$h" enable fx >/dev/null || return 1
+    detach_origin "$h/src/fx"
+    mkdir -p "$h/local"
+    printf 'Confidential: anything about the fixture household budget.\nNot confidential: public project names.\n' > "$h/local/never-policy.md"
+    jq '.instance.never.policy = "local/never-policy.md"' "$h/mounts.json" > "$h/m.t" && mv "$h/m.t" "$h/mounts.json"
+    git -C "$h" commit -qam "instance policy"
+    wt="$(mounts "$h" worktree fx lens-policy 2>/dev/null)" || return 1
+    out="$(gate "$h" --worktree "$wt" --lens)" || { echo "$out"; return 1; }
+    assert_contains "$out" "Gated against: this instance." || return 1
+    assert_contains "$out" "  | Confidential: anything about the fixture household budget." "the definition, in full" || return 1
+    assert_contains "$out" "  | Not confidential: public project names." || return 1
+    assert_contains "$out" "a paraphrase, a summary, or an inference" || return 1
+    assert_contains "$(gate "$h" --target fx --plan)" "definition: local/never-policy.md" || return 1
+    rm "$h/local/never-policy.md"
+    out="$(gate "$h" --worktree "$wt" --lens)" || { echo "$out"; return 1; }
+    assert_contains "$out" "(Its definition file local/never-policy.md — not readable here" "an unreadable definition is named, not skipped silently" || return 1
+    # A mount's own definition is read from its checkout, and only while it is enabled.
+    add_private_mount "$h"
+    jq '.mounts[1].never.policy = "../escape.md"' "$h/mounts.json" > "$h/m.t" && mv "$h/m.t" "$h/mounts.json"
+    out="$(gate "$h" --target instance --lens)" || { echo "$out"; return 1; }
+    assert_contains "$out" "../escape.md — not a path inside the root's checkout" || return 1
+    jq '.mounts[1].never.policy = "never.md"' "$h/mounts.json" > "$h/m.t" && mv "$h/m.t" "$h/mounts.json"
+    assert_contains "$(gate "$h" --target instance --lens)" "never.md — the mount is not enabled on this machine" || return 1
+    jq '.mounts[1].never.policy = "/abs.md"' "$h/mounts.json" > "$h/m.t" && mv "$h/m.t" "$h/mounts.json"
+    out="$(validate "$h")" && { echo "should refuse an absolute policy: $out"; return 1; }
+    assert_contains "$out" "mounts.json: mount 'priv' 'never' must be an object of string arrays (topics, terms, patterns) and an optional policy path inside the root's checkout" || return 1
+    git -C "$h/src/fx" worktree remove --force "$wt" >/dev/null 2>&1
+}
+
+# A mount declared in full in local/mounts.json: read by every reader of the charters,
+# and gated against on every land into another root, whatever the audiences.
+test_local_mount_declared_in_local() {
+    make_remote >/dev/null; local h wt out; h="$(make_host)"
+    mkdir -p "$h/local"
+    jq -n --arg r "$TEST_DIR/remotes/fx.git" \
+        '{mounts: [{name: "diary", repo: $r, audience: ["alice"], purpose: "A private diary",
+                    holds: {projects: "Diary projects."}, never: {terms: ["Diaryword"], policy: "never-policy.md"}}]}' > "$h/local/mounts.json"
+    out="$(mounts "$h" status diary)" || true
+    assert_contains "$out" "diary — A private diary" || return 1
+    assert_contains "$out" "charter: local/mounts.json (gitignored)" || return 1
+    mounts "$h" enable diary >/dev/null || return 1
+    assert_file "$h/src/diary/knowledge/projects/README.md" "enabled and cloned" || return 1
+    wire "$h" claude >/dev/null 2>&1 || return 1
+    assert_contains "$(index "$h")" $'`src/diary/knowledge/<name>/README.md`\n- projects: Diary projects.' "indexed" || return 1
+    assert_contains "$(health "$h" 2>&1)" "diary: the charter's never.policy, never-policy.md, is not in the checkout" "the healthcheck reads it" || return 1
+    out="$(mounts "$h" status diary)" && { echo "should report drift: $out"; return 1; }
+    assert_contains "$out" "drift: the never policy never-policy.md is not in the checkout" || return 1
+    out="$(gate "$h" --target instance --plan)" || { echo "$out"; return 1; }
+    assert_contains "$out" "gated against: diary (readable by alice) — declared in local/mounts.json" "equal audiences, still gated" || return 1
+    assert_eq "" "$(git -C "$h" status --porcelain)" "nothing tracked changed" || return 1
+    wt="$(instance_worktree "$h" diary-leak)" || return 1
+    printf 'See diary:knowledge/projects/README.md about Diaryword.\n' > "$wt/knowledge/health/d.md"
+    out="$(gate "$h" --worktree "$wt" --base main)" && { echo "should block: $out"; return 1; }
+    assert_contains "$out" "citation into diary" || return 1
+    assert_contains "$out" "never term: 'Diaryword' (source: diary)" || return 1
+    printf 'Nothing private.\n' > "$wt/knowledge/health/d.md"
+    out="$(cd "$wt" && bash scripts/validate-exobrain.sh 2>&1)" || { echo "$out"; return 1; }
+    # The local file is validated as a charter.
+    jq '.mounts += [{name: "loose", never: {terms: ["x"]}}, {name: "half", repo: "r", audience: ["alice"], holds: {d: "x"}}]
+        | .mounts[0].never.policy = "/abs.md"' "$h/local/mounts.json" > "$h/l.t" && mv "$h/l.t" "$h/local/mounts.json"
+    out="$(cd "$wt" && bash scripts/validate-exobrain.sh 2>&1)" && { echo "should fail: $out"; return 1; }
+    assert_contains "$out" "local/mounts.json: 'loose' names no tracked mount and carries no 'repo'" || return 1
+    assert_contains "$out" "local/mounts.json: mount 'half' missing 'purpose'" || return 1
+    assert_contains "$out" "local/mounts.json: mount 'diary' 'never' must be" || return 1
+    # Only local charters: the tracked file may be absent.
+    rm "$h/mounts.json"
+    jq '.mounts = [.mounts[0]] | .mounts[0].never = {terms: ["Diaryword"]} | .instance = {audience: ["alice", "bob"]}' \
+        "$h/local/mounts.json" > "$h/l.t" && mv "$h/l.t" "$h/local/mounts.json"
+    out="$(gate "$h" --target instance --plan)" || { echo "$out"; return 1; }
+    assert_contains "$out" "target: this instance (readable by alice, bob)" "the local instance block" || return 1
+    assert_contains "$out" "gated against: diary" || return 1
+    git -C "$h" worktree remove --force "$wt" >/dev/null 2>&1
+}
+
 run_test "enable clones and indexes; relink idempotent"  test_enable_clones_and_indexes
 run_test "foreign summary never reaches a surface"      test_foreign_summary_never_indexed
 run_test "charter drift and framework files reported"   test_charter_drift_and_framework_reported
@@ -949,6 +1093,10 @@ run_test "persist --repo lands a framework removal"     test_persist_repo_lands_
 run_test "audience: collaborators and visibility beside the charter" test_audience
 run_test "gate passes a land that removes framework"    test_gate_passes_removals
 run_test "gate: unscannable text, ++ lines, names, branch, title" test_gate_unscannable_and_names
+run_test "unattended land stops on any finding with a mount" test_unattended_land_stops_on_any_finding_with_a_mount
+run_test "gated instance review fails closed, reads every file" test_gated_instance_review_fails_closed_and_reads_every_file
+run_test "lens carries the never policy in full"         test_lens_carries_never_policy
+run_test "local mount: declared in local/, read everywhere" test_local_mount_declared_in_local
 
 echo ""
 printf "Ran %d  ${GREEN}passed %d${RESET}  ${RED}failed %d${RESET}\n" "$TESTS_RUN" "$TESTS_PASSED" "$TESTS_FAILED"

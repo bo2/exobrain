@@ -20,6 +20,8 @@
 #   - mounts.json shape: each mount's charter (kebab-case unique name, repo,
 #     audience as person ids, purpose, held domains with a description each,
 #     an optional never block); no name colliding with a local knowledge domain.
+#     The main checkout's gitignored local/mounts.json the same way: its overlays'
+#     never lists, and each local mount's full charter.
 #   - <mount>:<path> citations in changed markdown that name a file the enabled
 #     mount's checkout does not have. A mount not enabled here is skipped and said so.
 #   - Relative markdown links escaping the repository in changed files — they
@@ -253,62 +255,104 @@ fi
 # the gate decides by them which repository may hold a fact, and the index shows
 # them. A held domain's description is the one line that reaches an auto-loaded
 # surface, so it must be present. `never`, when present, is an object of string
-# arrays (topics, terms, patterns). The top-level `instance` block, when present,
+# arrays (topics, terms, patterns) plus an optional `policy`: a relative path that
+# stays inside the root's checkout. The top-level `instance` block, when present,
 # carries the instance's own audience and never list in the same shapes.
+#
+# The main checkout's gitignored local/mounts.json has the same shape. An entry
+# naming a tracked mount overlays its never list, so only that list is checked; an
+# entry naming none is a local mount and is checked as a full charter. An entry that
+# names no tracked mount and carries no repo is neither, and is reported.
 # ---------------------------------------------------------------------------
 
 _ids_re='^[a-z0-9][a-z0-9._-]*$'
-if [[ -f "$REPO_DIR/mounts.json" ]] && jq -e . "$REPO_DIR/mounts.json" >/dev/null 2>&1; then
-    if ! jq -e '(.mounts // []) | type == "array"' "$REPO_DIR/mounts.json" >/dev/null 2>&1; then
-        record "mounts.json: 'mounts' must be an array"
-    else
-        while IFS=$'\x1f' read -r m_name m_repo m_aud_ok m_audience m_purpose m_holds_ok m_holds m_never_ok m_legacy; do
-            if [[ -z "$m_name" ]]; then record "mounts.json: entry missing 'name'"; continue; fi
-            [[ "$m_name" =~ ^[a-z0-9][a-z0-9-]*$ ]] || record "mounts.json: name '$m_name' is not a kebab-case segment"
-            [[ -n "$m_repo" ]] || record "mounts.json: mount '$m_name' missing 'repo'"
-            if [[ "$m_aud_ok" != true || -z "$m_audience" ]]; then
-                record "mounts.json: mount '$m_name' 'audience' must be a non-empty array of person ids (who can read that repository)"
-            else
-                for _id in ${m_audience//,/ }; do
-                    [[ "$_id" =~ $_ids_re ]] || record "mounts.json: mount '$m_name' audience id '$_id' is not a kebab-case id"
-                done
-            fi
-            [[ -n "$m_purpose" ]] || record "mounts.json: mount '$m_name' missing 'purpose' (one line: what the repository is for)"
-            if [[ "$m_holds_ok" != true || -z "$m_holds" ]]; then
-                record "mounts.json: mount '$m_name' 'holds' must be a non-empty object of <domain>: <one-line description> (the domains it carries)"
-            else
-                for _d in ${m_holds//,/ }; do
-                    [[ "$_d" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || record "mounts.json: mount '$m_name' holds '$_d', which is not a kebab-case domain name"
-                done
-            fi
-            [[ "$m_never_ok" == true ]] || record "mounts.json: mount '$m_name' 'never' must be an object of string arrays (topics, terms, patterns)"
-            [[ "$m_legacy" == false ]] || record "mounts.json: mount '$m_name' uses 'skip_domains', which 'holds' replaces (list the domains it carries)"
-            [[ -d "$REPO_DIR/knowledge/$m_name" ]] && record "mounts.json: mount '$m_name' collides with the local domain knowledge/$m_name"
-        done < <(jq -r '
-            def strarr: type == "array" and all(type == "string");
-            def never_ok: (. == null) or (type == "object" and all(.[]; strarr) and (keys - ["topics","terms","patterns"] | length == 0));
-            def holds_ok: type == "object" and all(.[]; type == "string" and length > 0);
-            .mounts // [] | .[] | [
-                (.name // "" | tostring), (.repo // "" | tostring),
-                ((.audience // null) | (strarr and length > 0) | tostring),
-                ((.audience // []) | if strarr then join(",") else "" end),
-                (.purpose // "" | tostring),
-                ((.holds // null) | holds_ok | tostring),
-                ((.holds // {}) | if type == "object" then keys_unsorted | join(",") else "" end),
-                (.never | never_ok | tostring),
-                (has("skip_domains") | tostring)
-            ] | join("\u001f")' "$REPO_DIR/mounts.json" 2>/dev/null)
-        while IFS= read -r dup; do
-            [[ -n "$dup" ]] && record "mounts.json: duplicate mount name '$dup'"
-        done < <(jq -r '(.mounts // [])[] | .name // empty' "$REPO_DIR/mounts.json" 2>/dev/null | sort | uniq -d)
+# shellcheck disable=SC2016
+_never_ok_jq='def strarr: type == "array" and all(type == "string");
+    def never_ok: (. == null) or (type == "object"
+        and (keys - ["topics","terms","patterns","policy"] | length == 0)
+        and all(to_entries[]; if .key == "policy"
+            then (.value | type == "string" and length > 0 and ((test("^/") or test("(^|/)[.][.](/|$)")) | not))
+            else (.value | strarr) end));'
+_never_msg="must be an object of string arrays (topics, terms, patterns) and an optional policy path inside the root's checkout"
+
+# check_charters <file> <label> <tracked-names> — the mount entries of one charter
+# file. <tracked-names> is empty for the tracked file; for local/mounts.json it lists
+# the tracked mount names, one per line, whose entries are overlays.
+check_charters() {
+    local file="$1" label="$2" tracked="$3" dup
+    if ! jq -e '(.mounts // []) | type == "array"' "$file" >/dev/null 2>&1; then
+        record "$label: 'mounts' must be an array"; return
     fi
-    if jq -e 'has("instance")' "$REPO_DIR/mounts.json" >/dev/null 2>&1; then
-        jq -e '.instance | type == "object" and ((.audience // null) | type == "array" and all(type == "string") and length > 0)' \
-            "$REPO_DIR/mounts.json" >/dev/null 2>&1 \
-            || record "mounts.json: 'instance.audience' must be a non-empty array of person ids"
-        jq -e '.instance.never | (. == null) or (type == "object" and all(.[]; type == "array" and all(type == "string")) and (keys - ["topics","terms","patterns"] | length == 0))' \
-            "$REPO_DIR/mounts.json" >/dev/null 2>&1 \
-            || record "mounts.json: 'instance.never' must be an object of string arrays (topics, terms, patterns)"
+    while IFS=$'\x1f' read -r m_name m_repo m_aud_ok m_audience m_purpose m_holds_ok m_holds m_never_ok m_legacy; do
+        if [[ -z "$m_name" ]]; then record "$label: entry missing 'name'"; continue; fi
+        if [[ -n "$tracked" && $'\n'"$tracked"$'\n' == *$'\n'"$m_name"$'\n'* ]]; then
+            [[ "$m_never_ok" == true ]] || record "$label: overlay for '$m_name' 'never' $_never_msg"
+            continue
+        fi
+        if [[ "$label" != mounts.json && -z "$m_repo" ]]; then
+            record "$label: '$m_name' names no tracked mount and carries no 'repo' — neither an overlay of a tracked mount nor a local mount's full charter"
+            continue
+        fi
+        [[ "$m_name" =~ ^[a-z0-9][a-z0-9-]*$ ]] || record "$label: name '$m_name' is not a kebab-case segment"
+        [[ -n "$m_repo" ]] || record "$label: mount '$m_name' missing 'repo'"
+        if [[ "$m_aud_ok" != true || -z "$m_audience" ]]; then
+            record "$label: mount '$m_name' 'audience' must be a non-empty array of person ids (who can read that repository)"
+        else
+            for _id in ${m_audience//,/ }; do
+                [[ "$_id" =~ $_ids_re ]] || record "$label: mount '$m_name' audience id '$_id' is not a kebab-case id"
+            done
+        fi
+        [[ -n "$m_purpose" ]] || record "$label: mount '$m_name' missing 'purpose' (one line: what the repository is for)"
+        if [[ "$m_holds_ok" != true || -z "$m_holds" ]]; then
+            record "$label: mount '$m_name' 'holds' must be a non-empty object of <domain>: <one-line description> (the domains it carries)"
+        else
+            for _d in ${m_holds//,/ }; do
+                [[ "$_d" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || record "$label: mount '$m_name' holds '$_d', which is not a kebab-case domain name"
+            done
+        fi
+        [[ "$m_never_ok" == true ]] || record "$label: mount '$m_name' 'never' $_never_msg"
+        [[ "$m_legacy" == false ]] || record "$label: mount '$m_name' uses 'skip_domains', which 'holds' replaces (list the domains it carries)"
+        [[ -d "$REPO_DIR/knowledge/$m_name" ]] && record "$label: mount '$m_name' collides with the local domain knowledge/$m_name"
+    done < <(jq -r "$_never_ok_jq"'
+        def holds_ok: type == "object" and all(.[]; type == "string" and length > 0);
+        .mounts // [] | .[] | [
+            (.name // "" | tostring), (.repo // "" | tostring),
+            ((.audience // null) | (strarr and length > 0) | tostring),
+            ((.audience // []) | if strarr then join(",") else "" end),
+            (.purpose // "" | tostring),
+            ((.holds // null) | holds_ok | tostring),
+            ((.holds // {}) | if type == "object" then keys_unsorted | join(",") else "" end),
+            (.never | never_ok | tostring),
+            (has("skip_domains") | tostring)
+        ] | join("\u001f")' "$file" 2>/dev/null)
+    while IFS= read -r dup; do
+        [[ -n "$dup" ]] && record "$label: duplicate mount name '$dup'"
+    done < <(jq -r '(.mounts // [])[] | .name // empty' "$file" 2>/dev/null | sort | uniq -d)
+    if jq -e 'has("instance")' "$file" >/dev/null 2>&1; then
+        if [[ "$label" == mounts.json ]] || jq -e '.instance | has("audience")' "$file" >/dev/null 2>&1; then
+            jq -e '.instance | type == "object" and ((.audience // null) | type == "array" and all(type == "string") and length > 0)' \
+                "$file" >/dev/null 2>&1 \
+                || record "$label: 'instance.audience' must be a non-empty array of person ids"
+        fi
+        jq -e "$_never_ok_jq"' .instance.never | never_ok' "$file" >/dev/null 2>&1 \
+            || record "$label: 'instance.never' $_never_msg"
+    fi
+}
+
+_tracked_mounts=""
+if [[ -f "$REPO_DIR/mounts.json" ]] && jq -e . "$REPO_DIR/mounts.json" >/dev/null 2>&1; then
+    check_charters "$REPO_DIR/mounts.json" mounts.json ""
+    _tracked_mounts="$(jq -r '(.mounts // [])[] | objects | .name // empty' "$REPO_DIR/mounts.json" 2>/dev/null)"
+fi
+# The local charter belongs to the main checkout of this instance; a mount's own
+# checkout (--repo) has none that counts.
+_main_dir="$(git -C "$REPO_DIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; _main_dir="${_main_dir%/.git}"
+_inst_main="$(git -C "$INSTANCE_DIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; _inst_main="${_inst_main%/.git}"
+if [[ -n "$_main_dir" && "$_main_dir" == "$_inst_main" && -f "$_main_dir/local/mounts.json" ]]; then
+    if jq -e . "$_main_dir/local/mounts.json" >/dev/null 2>&1; then
+        check_charters "$_main_dir/local/mounts.json" local/mounts.json "$_tracked_mounts"
+    elif [[ "$REPO_DIR" != "$_main_dir" ]]; then
+        record "Invalid JSON: local/mounts.json"   # in the main checkout the JSON syntax check names it
     fi
 fi
 
@@ -718,8 +762,8 @@ fi
 # citation is left unchecked and the count is noted. Diff-scoped; _raw/ exempt.
 # ---------------------------------------------------------------------------
 
-if [[ -n "$default_ref" && -f "$REPO_DIR/mounts.json" && -f "$INSTANCE_DIR/scripts/skills-registry.sh" ]] \
-   && jq -e . "$REPO_DIR/mounts.json" >/dev/null 2>&1; then
+if [[ -n "$default_ref" && -f "$INSTANCE_DIR/scripts/skills-registry.sh" ]] \
+   && ( source "$INSTANCE_DIR/scripts/skills-registry.sh" && mounts_declared "$REPO_DIR" ); then
     # shellcheck source=skills-registry.sh
     source "$INSTANCE_DIR/scripts/skills-registry.sh"
     _cite_unchecked=0

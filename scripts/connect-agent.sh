@@ -148,7 +148,7 @@ install_hook() {
 # the worktree is. The main checkout relinks on its own pull.
 [[ "$(git rev-parse --git-dir)" -ef "$(git rev-parse --git-common-dir)" ]] || exit 0
 REPO_DIR="$(git rev-parse --show-toplevel)"
-if [[ -f "$REPO_DIR/mounts.json" && -x "$REPO_DIR/scripts/mounts.sh" ]]; then
+if [[ ( -f "$REPO_DIR/mounts.json" || -f "$REPO_DIR/local/mounts.json" ) && -x "$REPO_DIR/scripts/mounts.sh" ]]; then
     "$REPO_DIR/scripts/mounts.sh" sync 2>/dev/null || true
 fi
 for a in claude codex openclaw; do
@@ -168,7 +168,7 @@ HOOK
 # the worktree is. The main checkout relinks on its own pull.
 [[ "$(git rev-parse --git-dir)" -ef "$(git rev-parse --git-common-dir)" ]] || exit 0
 REPO_DIR="$(git rev-parse --show-toplevel)"
-if [[ -f "$REPO_DIR/mounts.json" && -x "$REPO_DIR/scripts/mounts.sh" ]]; then
+if [[ ( -f "$REPO_DIR/mounts.json" || -f "$REPO_DIR/local/mounts.json" ) && -x "$REPO_DIR/scripts/mounts.sh" ]]; then
     "$REPO_DIR/scripts/mounts.sh" sync 2>/dev/null || true
 fi
 for a in claude codex openclaw; do
@@ -767,7 +767,8 @@ fi
 
 # --------------------------------------------------------------------------
 # Mounts — shared knowledge repositories this instance reads from a local
-# checkout. mounts.json (tracked) declares each mount with its charter; .exobrain.json
+# checkout. mounts.json (tracked) declares each mount with its charter, and the
+# gitignored local/mounts.json a mount the tracked tree must not name; .exobrain.json
 # (per machine) enables it and may point it at an existing checkout
 # (skills-registry.sh § Mounts). Only the domains the charter holds are indexed,
 # and each row's summary is the charter's own one-line description — written by
@@ -781,8 +782,8 @@ echo ""; echo "Mounts:"
 MOUNTS_INDEX_FILE="$(mktemp)"
 MOUNT_DOMAIN_DIRS=()   # each indexed mounted domain's dir, for OpenClaw's recall paths
 trap 'rm -f "$INDEX_FILE" "$TOOLS_INDEX_FILE" "$KNOWLEDGE_INDEX_FILE" "$MOUNTS_INDEX_FILE"' EXIT
-if [[ -f "$REPO_DIR/mounts.json" ]] && ! jq -e . "$REPO_DIR/mounts.json" >/dev/null 2>&1; then
-    echo "  ! mounts.json is not valid JSON — no mounts indexed (scripts/validate-exobrain.sh names the error)"
+if ! mounts_merged_json "$REPO_DIR" >/dev/null 2>&1; then
+    echo "  ! mounts.json or local/mounts.json is not valid JSON — no mounts indexed (scripts/validate-exobrain.sh names the error)"
 else
     MOUNTS_ROWS="$(mounts_list "$REPO_DIR")"
     [[ -n "$MOUNTS_ROWS" ]] || echo "  (none declared)"

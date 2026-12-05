@@ -347,10 +347,12 @@ fi
 # scripts/mounts.sh, and anything it would not touch is only reported. A mount
 # whose last successful fetch is over a day old is reported as possibly stale.
 # The checkout is also read against the mount's charter: a domain outside the
-# charter's holds, a held domain it lacks, and framework files (a mount is a
-# content-only repository) are each named.
+# charter's holds, a held domain it lacks, framework files (a mount is a
+# content-only repository), and a never.policy file it lacks are each named. The
+# charters are mounts.json read with the main checkout's local/mounts.json.
 mount_notes=()
-if [[ -f "$here/mounts.json" && -f "$here/scripts/skills-registry.sh" ]] && command -v jq >/dev/null 2>&1; then
+if [[ -f "$here/scripts/skills-registry.sh" ]] && command -v jq >/dev/null 2>&1 \
+   && ( source "$here/scripts/skills-registry.sh" && mounts_declared "$here" ); then
     source "$here/scripts/skills-registry.sh"
     while IFS=$'\x1f' read -r m_name _ _ _ m_holds; do
         [[ -n "$m_name" ]] && mount_name_ok "$m_name" || continue
@@ -363,12 +365,16 @@ if [[ -f "$here/mounts.json" && -f "$here/scripts/skills-registry.sh" ]] && comm
         while IFS=' ' read -r d_kind d_name; do
             [[ -n "$d_kind" ]] || continue
             case "$d_kind" in
-                unheld)  mount_notes+=("$m_name: knowledge/$d_name in the checkout is outside the charter's holds (mounts.json) — not indexed") ;;
+                unheld)  mount_notes+=("$m_name: knowledge/$d_name in the checkout is outside the charter's holds — not indexed") ;;
                 missing) mount_notes+=("$m_name: held domain '$d_name' has no README in the checkout") ;;
             esac
         done < <(mount_charter_drift "$m_dir" "$m_holds")
         if mount_has_framework "$m_dir"; then
             mount_notes+=("$m_name: the checkout carries framework files (AGENTS.md, scripts/, skills/, people/, tools/) — a mount is a content-only repository")
+        fi
+        m_pol="$(mount_never_policy "$here" "$m_name")"
+        if [[ -n "$m_pol" && ! -s "$m_dir/$m_pol" ]]; then
+            mount_notes+=("$m_name: the charter's never.policy, $m_pol, is not in the checkout — the authoring review judges by the never-topics alone")
         fi
         m_gd="$(git -C "$m_dir" rev-parse --absolute-git-dir 2>/dev/null)"
         bounded_fetch "$m_dir" "$m_gd" && m_fetched=true || m_fetched=false

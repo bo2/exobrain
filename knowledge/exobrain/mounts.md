@@ -4,7 +4,7 @@ A **mount** is a shared knowledge repository this instance reads from a local ch
 
 ## The charter
 
-`mounts.json` at the repo root (schema: `mounts.schema.json`) declares each mount with its **charter**, and a mount is never declared without one:
+`mounts.json` at the repo root (schema: `mounts.schema.json`) declares each mount with its **charter** — or, for a mount the tracked tree must not name, `local/mounts.json` (below) — and a mount is never declared without one:
 
 | Field | Meaning | Enforced by |
 |---|---|---|
@@ -13,9 +13,15 @@ A **mount** is a shared knowledge repository this instance reads from a local ch
 | `audience` | Person ids who can read the repository | The index heading; a fact is recorded there only when everyone named may read it |
 | `purpose` | One line: what the repository is for | The index heading |
 | `holds` | The domains it carries, by directory name, each with a one-line description written here | Only these are indexed, with that description; a domain in the checkout outside the list, or a held domain the checkout lacks, is reported as drift |
-| `never` | Topics, literal terms, and patterns that do not belong there | § Isolation: terms and patterns by the gate, topics by the authoring review |
+| `never` | Topics, literal terms, and patterns that do not belong there, and `policy`: the path of a plain-language definition of what must never leave the root | § Isolation: terms and patterns by the gate, topics and the definition by the authoring review |
 
-The top-level `instance` block is this instance's own charter relative to its mounts: its audience and its `never` list. Charters live in the instance that mounts, never in the mount: a mount carries no configuration about who reads it. A `never` term too sensitive for the tracked file goes in the gitignored `local/` scope's `local/mounts.json`, the same shape, merged over the tracked charter on the machine that carries it.
+The top-level `instance` block is this instance's own charter relative to its mounts: its audience and its `never` list. Charters live in the instance that mounts, never in the mount: a mount carries no configuration about who reads it.
+
+The gitignored `local/` scope's `local/mounts.json` has the same shape and is read with the tracked file by every reader of the charters — `mounts.sh`, the connector's index, the validator, the healthcheck, the gate, persist — on the machine that carries it:
+
+- **An entry naming a tracked mount** overlays its `never` list: the lists concatenate, and its `policy` replaces the tracked one. A term too sensitive for the tracked file goes here. Its `instance` block overlays the tracked instance's `never` list the same way.
+- **An entry naming no tracked mount** is a **local mount**: a full charter, `repo` included, for a repository whose existence the tracked tree must not show — a person's private repository in an instance others can read. It is enabled, synced, indexed, and validated like a tracked one, and what it generates stays in gitignored surfaces (`.exobrain.json`, the agents' index files). Every land into another root is gated against it, whatever the audiences (§ Isolation). With no tracked `mounts.json`, the local `instance` block is the instance's charter.
+- An entry naming no tracked mount and carrying no `repo` is neither; the validator names it.
 
 A mount whose boundary cannot be stated in `holds` and `never` is not declared. A fuzzy boundary is a leak waiting to happen.
 
@@ -50,6 +56,7 @@ Information from a root belongs to that root's audience, and landing it in anoth
 
 - A mount whose audience is **strictly narrower** than this instance's is the **private party**: every land into this instance is gated against it.
 - Any other mount is the **shared party** — what its people write is what this instance's people chose to read by mounting it — and every land into it is gated against this instance, and against every other mount whose audience does not include all of its own.
+- A **local mount** (§ The charter) gates every land into every other root, whatever the audiences: its existence is itself what must not cross.
 - Equal audiences gate nothing.
 
 `scripts/mount-isolation.py --worktree <dir> --plan` says which roots gate a given land and why.
@@ -61,7 +68,15 @@ Information from a root belongs to that root's audience, and landing it in anoth
 - **Never terms and patterns** of every gated source, plus card numbers and IBANs (checksum-validated, so an arbitrary digit run is not a hit). National identifiers, emails, and phone numbers are not built in; a charter lists the shapes that must stay out under `patterns`.
 - **References into a gated source:** its repository, its checkout path, a mount's name as a `<mount>:<path>` citation — and, into a mount, any `<name>:<path>` citation at all.
 
-**The topics** are judged by the authoring review, which persist runs with the gate's audience lens (`--lens`): who reads the target, its purpose and held domains, and each gated source's never-topics. Under the lens, every changed text file under `knowledge/` and `workspaces/` is reviewed, not only markdown. A lens finding on a land into a mount blocks in every mode, and so does a review that did not answer (no engine, an error, a timeout, an empty result) — the land waits for one that does; a finding on a land into this instance blocks an attended land and is posted as a review on the PR of an unattended one, like any authoring finding, and a review that did not answer there degrades open.
+**The topics** are judged by the authoring review, which persist runs with the gate's audience lens (`--lens`): who reads the target, its purpose and held domains, and, for each root that gates the land, its never-topics and its definition. Under the lens, every changed text file under `knowledge/` and `workspaces/` is reviewed, not only markdown; when a root gates the land, every changed text file is, `_raw/` captures and files outside the content trees included.
+
+**The definition.** A `never.policy` names a markdown file — relative to the mount's checkout, or to the main checkout for the `instance` block (a `local/` path keeps it out of the tracked tree) — holding the plain-language definition of what must never leave that root: what it is, what it is not, with examples, adjusted as the line moves. When the root gates a land, the lens carries its full text, quoted as data to judge by, and the review judges every changed line against it: a paraphrase, a summary, or an inference that reveals the material counts as much as a quotation. The term scan stays the literal net under it. A definition the lens cannot read — the mount is not enabled here, the file is missing, the path leaves the checkout — is named in the lens, and the review judges by the topics alone; `mounts.sh status` and the healthcheck report a missing one as drift.
+
+**Which review results block.** The review's outcome on a gated land decides whether a root's material reaches another audience, so it blocks more than an ordinary authoring review:
+
+- A finding on a land into a mount blocks in every mode.
+- A finding on a land into this instance blocks an attended land. On an unattended land (detached or swept) it blocks too whenever a mount is declared — whatever its wording, it may be a mount's material, and a comment posted on the PR comes after the merge has put it in history; the land stops before the push and stays claimed for the sweep. With no mount declared, it is posted as a review on the PR, like any authoring finding.
+- A review that did not answer (no engine, an error, a timeout, an empty result) blocks a land into a mount and a land some root gates — the land waits for one that does. On any other land it degrades open.
 
 **Drift, not a leak.** A local file that restates a fact whose home is a shared mount, instead of citing it as `<mount>:<path>`, exposes nothing; the lens asks the review to name it as drift.
 
@@ -82,7 +97,7 @@ The checkout itself never holds edits: `sync` will not touch a dirty checkout, a
 A mount is read as of its last sync. Pulling this instance syncs its mounts: the post-merge and post-rewrite hooks run `scripts/mounts.sh sync` before they relink, so a domain a mount gained reaches the index in the same pull.
 
 - `scripts/mounts.sh sync [<name>]` fetches, then fast-forwards a clean checkout sitting on its origin's default branch. It resolves that branch from origin rather than assuming a name. A checkout that is dirty, off that branch, ahead, or diverged is reported and left as it is: sync never resets, stashes, rebases, or switches branches. When a sync adds or removes a domain, it relinks.
-- `exobrain-healthcheck.sh` runs the same throttled, time-boxed fetch it uses for trunk. It reports an enabled mount that is missing, behind, dirty, off its default branch, or ahead of its origin, one whose last successful fetch is more than a day old, and charter drift: a domain outside the charter, a held domain missing, framework files in the checkout. The time of the last successful fetch is kept in `.git/exobrain-last-fetch` inside the mount's checkout.
+- `exobrain-healthcheck.sh` runs the same throttled, time-boxed fetch it uses for trunk. It reports an enabled mount that is missing, behind, dirty, off its default branch, or ahead of its origin, one whose last successful fetch is more than a day old, and charter drift: a domain outside the charter, a held domain missing, framework files in the checkout, a `never.policy` file the checkout lacks. The time of the last successful fetch is kept in `.git/exobrain-last-fetch` inside the mount's checkout.
 - Offline, the last checkout is what is read, and the healthcheck says how old it is.
 
 ## The `exobrain-mounts` skill
@@ -93,7 +108,7 @@ The judgment layer over these scripts is the `exobrain-mounts` skill (`skills/ex
 
 | Command | Does |
 |---|---|
-| `status [<name>]` | Each declared mount: purpose, audience, held domains, repository, checkout path, branch, ahead/behind as of the last fetch, clean or dirty, and charter drift. No network. Exits 1 on drift. |
+| `status [<name>]` | Each declared mount: purpose, audience, held domains, repository, whether its charter is local, its never policy, checkout path, branch, ahead/behind as of the last fetch, clean or dirty, and charter drift (a missing policy file included). No network. Exits 1 on drift. |
 | `enable <name> [--path <dir> \| --default-path]` | Clones into `src/<name>/`, or into `<dir>`, or verifies the existing checkout there. Records the state and relinks. |
 | `disable <name>` | Stops indexing the mount and relinks. The checkout stays where it is. |
 | `sync [<name>]` | Described under § Freshness. Exits 1 when any mount needs attention. |
