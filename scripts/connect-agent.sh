@@ -525,11 +525,11 @@ fi
 MARKER="$(agent_marker "$AGENT")"
 case "$AGENT" in
     claude)   TARGET_DIR="$REPO_DIR/.claude"
-              AGENT_SIDECAR="CLAUDE.md";   AGENT_SIDECAR_BASE="CLAUDE" ;;
+              AGENT_SIDECAR="CLAUDE.md" ;;
     codex)    TARGET_DIR="${CODEX_HOME:-$HOME/.codex}"
-              AGENT_SIDECAR="CODEX.md";    AGENT_SIDECAR_BASE="CODEX" ;;
+              AGENT_SIDECAR="CODEX.md" ;;
     openclaw) TARGET_DIR="${OPENCLAW_WORKSPACE:-$HOME/.openclaw/workspace}"
-              AGENT_SIDECAR="OPENCLAW.md"; AGENT_SIDECAR_BASE="OPENCLAW" ;;
+              AGENT_SIDECAR="OPENCLAW.md" ;;
 esac
 
 # --wire-sandbox promises no writes outside the checkout, but openclaw
@@ -609,17 +609,6 @@ echo "Connected: ${CONNECTED_LEAVES[*]:-<guest: global only>}"
 mkdir -p "$SKILLS_DIR"
 [[ "$AGENT" == codex ]] || mkdir -p "$TARGET_DIR"
 clean_stale "$SKILLS_DIR"
-# Specs reach each agent without per-scope symlinks now (claude: a manifest of
-# @-imports in connected-scopes.md; codex: the in-repo AGENTS.override.md; openclaw:
-# the USER.md marker block). Remove any
-# AGENTS.<suffix>.md or sidecar symlink an earlier connect (old scheme) left behind.
-# Only symlinks are deleted, so the generated files below are never touched.
-# Codex owns only repo-local files; personal instruction links in its home are
-# outside this connector's write surface, including on a normal connect/relink.
-if [[ "$AGENT" != codex ]]; then
-    find "$TARGET_DIR" -maxdepth 1 \( -name "AGENTS.*.md" -o -name "${AGENT_SIDECAR_BASE}.*.md" \) \
-        -type l -delete 2>/dev/null || true
-fi
 
 # --------------------------------------------------------------------------
 # Resolve the scope chain + skills registry
