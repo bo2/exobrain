@@ -67,7 +67,7 @@ Installed by `connect-agent.sh`, refreshed idempotently on every relink.
 
 | Hook | Runs |
 |---|---|
-| `SessionStart` (committed `.claude/settings.json`) | `scripts/exobrain-healthcheck.sh` — prints the machine's local time and zone with UTC beside it, warns if the agent isn't connected or its links are stale, and closes any warning with one line telling the agent what to do about it. Read-only, advisory. See `AGENTS.md` § Connecting and the healthcheck. |
+| `SessionStart` (committed `.claude/settings.json`) | Runs `scripts/exobrain-healthcheck.sh` (its row in § Validation & quality gates). Read-only, advisory. |
 
 ## Validation & quality gates
 
