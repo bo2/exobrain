@@ -1,0 +1,114 @@
+---
+// The one header of the site, worn by the picture story and by every text page: the name, where to go,
+// and the light switch. A text page passes its search box into the middle.
+interface Props {
+  /** Which of the two halves of the site this page belongs to. */
+  current: 'pictures' | 'docs';
+}
+const { current } = Astro.props;
+const links = [
+  { href: '/', label: 'Pictures', on: current === 'pictures' },
+  { href: '/compounding-knowledge/', label: 'Docs', on: current === 'docs' },
+  { href: '/start/', label: 'Start', on: false },
+  { href: 'https://github.com/bo2/exobrain', label: 'GitHub', on: false },
+];
+---
+
+<div class="site-head">
+  <a class="brand" href="/">exobrain.diy</a>
+  <div class="search"><slot name="search" /></div>
+  <nav aria-label="Site">
+    {links.map((l) => <a href={l.href} aria-current={l.on ? 'page' : undefined}>{l.label}</a>)}
+    <button type="button" class="theme" aria-label="Turn the light off">
+      <svg viewBox="0 0 48 54" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path class="rays" d="M24 1.5v5M6.5 9l3.6 3.6M41.5 9l-3.6 3.6M1.5 25.5h5M46.5 25.5h-5" stroke-width="3.5"></path>
+        <path class="glass" d="M24 10a14 14 0 0 1 9 24.7c-1.6 1.5-2.5 3-2.500 5.300h-13c0-2.300-.9-3.800-2.500-5.300A14 14 0 0 1 24 10z" stroke-width="3.5"></path>
+        <path d="M20 31l4-5 4 5" stroke-width="2.6"></path>
+        <path d="M18 45h12M20 50h8" stroke-width="3.5"></path>
+      </svg>
+    </button>
+  </nav>
+</div>
+
+<script is:inline>
+  // The light switch. Light or dark is one choice for the whole site, kept where the text pages keep it
+  // ('starlight-theme'); the story reads the 'dark' class, the text pages read data-theme, so both are set.
+  (() => {
+    const root = document.documentElement;
+    const btn = document.querySelector('.site-head .theme');
+    const isDark = () => (root.dataset.theme ? root.dataset.theme === 'dark' : root.classList.contains('dark'));
+    const apply = (theme) => {
+      root.dataset.theme = theme;
+      root.classList.toggle('dark', theme === 'dark');
+      const text = theme === 'dark' ? 'Turn the light on' : 'Turn the light off';
+      btn.setAttribute('aria-label', text);
+      btn.title = text;
+    };
+    const settled = () => {
+      let stored = null;
+      try { stored = localStorage.getItem('starlight-theme'); } catch {}
+      if (stored === 'dark' || stored === 'light') return stored;
+      return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';   // no choice made: as the system has it
+    };
+    btn.addEventListener('click', () => {
+      const next = isDark() ? 'light' : 'dark';
+      try { localStorage.setItem('starlight-theme', next); } catch {}
+      apply(next);
+    });
+    // Follow a change made in another tab, or by the system when no choice is stored.
+    addEventListener('storage', (e) => e.key === 'starlight-theme' && apply(settled()));
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => apply(settled()));
+    apply(isDark() ? 'dark' : 'light');
+  })();
+</script>
+
+<style>
+  .site-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    width: 100%;
+    height: 100%;
+    color: var(--sl-color-white, inherit);
+    font-family: 'Comic Neue', 'Comic Sans MS', sans-serif;
+    font-weight: 700;
+  }
+  .brand {
+    font-family: 'Bangers', Impact, sans-serif;
+    font-weight: 400;
+    font-size: 1.6rem;
+    letter-spacing: 0.06em;
+    color: inherit;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .search { flex: 1; max-width: 22rem; margin-inline: 0.5rem auto; }
+  .search:empty { display: none; }
+  nav { display: flex; align-items: center; gap: 1.1rem; }
+  nav a {
+    font-size: 0.85rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: inherit;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  nav a:hover, nav a[aria-current='page'] {
+    text-decoration: underline;
+    text-decoration-thickness: 3px;
+    text-underline-offset: 4px;
+    text-decoration-color: #ff3d2e;
+  }
+  .theme { display: grid; place-items: center; width: 2.1rem; height: 2.1rem; padding: 0; color: inherit; background: none; border: 0; cursor: pointer; }
+  .theme svg { width: 1.75rem; height: auto; overflow: visible; transition: transform 0.15s cubic-bezier(0.3, 1.6, 0.5, 1); }
+  .theme:hover svg { transform: rotate(-10deg) scale(1.12); }
+  .theme .glass { fill: #ffd60a; }
+  :global([data-theme='dark']) .theme .glass { fill: #4a4758; }
+  :global([data-theme='dark']) .theme .rays { display: none; }
+  @media (max-width: 40rem) {
+    nav { gap: 0.7rem; }
+    nav a { font-size: 0.7rem; }
+    .brand { font-size: 1.35rem; }
+  }
+</style>

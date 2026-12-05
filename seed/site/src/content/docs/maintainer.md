@@ -11,7 +11,7 @@ I built exobrain in February 2026 to launch a new product with my team there —
 - **The team coordinated agent-to-agent.** People worked in parallel, and their agents read, wrote and reconciled the same knowledge. There were no status meetings; the shared space carried the coordination.
 - **Every write was reviewed like a deploy.** Whatever landed in the exobrain became true for everyone, so an agent proposed each change and a person approved it.
 
-The idea behind that way of working is on the [philosophy](/philosophy/) page.
+The idea behind that way of working is on the [philosophy](/collaboration/) page.
 
 In June 2026 I lifted the patterns that held up into this public seed. The same machinery runs my household: health checks, document filing, reminders, and a family agent used by people who don't write code.
 

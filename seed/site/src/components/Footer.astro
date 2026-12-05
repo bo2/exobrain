@@ -1,0 +1,52 @@
+---
+// The text pages' way back to the picture version: a button fixed to the corner of every page,
+// which returns to the picture the reader left when they came from one.
+import Default from '@astrojs/starlight/components/Footer.astro';
+---
+
+<Default><slot /></Default>
+
+<a class="to-pictures" href="/">&larr; Back to the pictures</a>
+
+<script is:inline>
+  (() => {
+    const link = document.querySelector('.to-pictures');
+    try {
+      const at = sessionStorage.getItem('exobrain-story-at');
+      if (at) link.href = '/' + at;
+    } catch {}
+  })();
+</script>
+
+<style>
+  .to-pictures {
+    position: fixed;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 20;
+    padding: 0.45rem 0.9rem;
+    font-weight: 700;
+    font-size: 0.95rem;
+    letter-spacing: 0.02em;
+    color: #141414;
+    background: #ffd60a;
+    border: 3px solid #141414;
+    border-radius: 6px;
+    box-shadow: 4px 4px 0 #141414;
+    text-decoration: none;
+    transition: transform 0.08s, box-shadow 0.08s;
+  }
+  .to-pictures:hover {
+    transform: translate(-1px, -1px);
+    box-shadow: 5px 5px 0 #141414;
+  }
+  .to-pictures:active {
+    transform: translate(3px, 3px);
+    box-shadow: 1px 1px 0 #141414;
+  }
+  @media print {
+    .to-pictures {
+      display: none;
+    }
+  }
+</style>
