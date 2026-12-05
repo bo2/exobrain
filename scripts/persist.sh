@@ -270,8 +270,8 @@ gated_text() {
     if [[ "$2" == rule ]]; then cat "$1"; return 0; fi
     case "$3" in
         *SKILL.md)   index_row skill "$1" ;;
-        *tools/*.md) index_row tool "$1" ;;
-        *)           index_row domain "$1" ;;
+        knowledge/*) index_row domain "$1" ;;
+        *)           index_row tool "$1" ;;
     esac
 }
 
