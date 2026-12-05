@@ -20,7 +20,7 @@ A turn answering a channel message lands in the background, as [`OPENCLAW.md`](.
 
 ### The sweep
 
-`scripts/persist.sh --sweep`, scheduled in the `crons.json` of the OpenClaw host, lands whatever a land left behind. Every land claims its worktree first, so one that dies leaves a claim the sweep picks up (a claim made with `--machinery-verified` carries the assertion). From any checkout of the repo, the sweep lands every claimed worktree and every clean worktree ahead of the default branch and untouched for `PERSIST_QUIET_MINUTES` (default 60). It leaves alone a dirty worktree, a shared-machinery change whose claim carries no `--machinery-verified`, and an agent spec change no passing behavior run covers — those wait for a session to verify them — and reports any of them as stale once it has waited `PERSIST_STALE_DAYS` (default 2), which fails the job and sends its alert.
+`scripts/persist.sh --sweep`, scheduled in the `crons.json` of the OpenClaw host, lands whatever a land left behind. Every land claims its worktree first, so one that dies leaves a claim the sweep picks up (a claim made with `--machinery-verified` carries the assertion). From any checkout of the repo, the sweep lands every claimed worktree and every clean worktree ahead of the default branch and untouched for about an hour (`PERSIST_QUIET_MINUTES`). It leaves alone a dirty worktree, a shared-machinery change whose claim carries no `--machinery-verified`, and an agent spec change no passing behavior run covers — those wait for a session to verify them — and reports any of them as stale once it has waited a couple of days (`PERSIST_STALE_DAYS`), which fails the job and sends its alert.
 
 ### Who fixes the findings
 
