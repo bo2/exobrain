@@ -14,7 +14,8 @@
 #   <tasks.sh>     bash file defining TASKS=() — see tasks.example.sh.
 #   N              runs per (task × arm). Default 12.
 #   parallel       concurrent agents. Default 2 (4 concurrent headless agents can fail).
-#   model          agent model. Default: claude→opus, codex→gpt-5.5.
+#   model          agent model. Default: the production model models.json declares for
+#                  AGENT (scripts/models.sh). Pass the fast one while iterating.
 #   filter         dev | holdout | all (default) | <task-id>.
 #
 # Env: AGENT (claude|codex, default claude), BASE_REF (default: the repo's trunk),
@@ -33,12 +34,14 @@ TASKS_FILE="${2:?usage: run.sh <change.diff> <tasks.sh> [N] [parallel] [model] [
 N="${3:-12}"; PAR="${4:-2}"; FILTER="${6:-all}"
 AGENT="${AGENT:-claude}"
 case "$AGENT" in claude|codex) ;; *) echo "AGENT must be claude or codex (got '$AGENT')" >&2; exit 1;; esac
-MODEL="${5:-}"; [ -n "$MODEL" ] || { [ "$AGENT" = codex ] && MODEL=gpt-5.5 || MODEL=opus; }
-export AGENT MODEL MAX_TURNS="${MAX_TURNS:-14}" TIMEOUT="${TIMEOUT:-240}"
 
 # --- Derive everything from the repo, so the skill is instance-portable ----------
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(git -C "$SELF" rev-parse --show-toplevel)" || { echo "not in a git repo" >&2; exit 1; }
+MODEL="${5:-}"
+[ -n "$MODEL" ] || [ ! -x "$REPO/scripts/models.sh" ] || MODEL="$("$REPO/scripts/models.sh" production "$AGENT")"
+[ -n "$MODEL" ] || { echo "no model for $AGENT: pass one, or declare its production model in models.json" >&2; exit 1; }
+export AGENT MODEL MAX_TURNS="${MAX_TURNS:-14}" TIMEOUT="${TIMEOUT:-240}"
 # Trunk = origin's default branch if known, else the current branch.
 default_base() {
   git -C "$REPO" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null | sed 's@^origin/@@'

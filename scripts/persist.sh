@@ -210,7 +210,7 @@ SPEC_RE='(^|/)((AGENTS|CLAUDE|CODEX)(\.[^/]*)?|SKILL)\.md$'
 # scripts, root skills' code, the registries at any scope (skills, scopes, mount
 # charters, scheduled jobs), Claude's committed settings, and OpenClaw sidecars at any
 # scope (no behavioral harness runs OpenClaw).
-MACHINERY_RE='^(scripts/|skills/|scopes\.json$|skills\.schema\.json$|mounts(\.schema)?\.json$|\.claude/settings\.json$)|(^|/)(skills|crons)\.json$|(^|/)OPENCLAW(\.[^/]*)?\.md$'
+MACHINERY_RE='^(scripts/|skills/|scopes\.json$|skills\.schema\.json$|mounts(\.schema)?\.json$|models(\.schema)?\.json$|\.claude/settings\.json$)|(^|/)(skills|crons)\.json$|(^|/)OPENCLAW(\.[^/]*)?\.md$'
 
 # changed_paths <worktree> <base> [-- <pathspec>...] — paths changed on the branch,
 # committed or not, one per line, read through the shared helper so a non-ASCII name

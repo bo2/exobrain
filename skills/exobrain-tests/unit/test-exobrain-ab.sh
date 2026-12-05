@@ -79,9 +79,11 @@ make_repo() {
     local r="$TEST_DIR/repo"
     mkdir -p "$r/skills/exobrain-ab"
     cp -R "$AB_DIR" "$r/skills/exobrain-ab/scripts"
+    mkdir -p "$r/scripts"; cp "$REPO_DIR/scripts/models.sh" "$r/scripts/"
+    printf '{"claude":{"production":"m-prod","fast":"m-fast"}}\n' > "$r/models.json"
     printf 'tmp/\n' > "$r/.gitignore"
     if [[ "${1:-}" == --connector ]]; then
-        mkdir -p "$r/scripts"; printf '#!/usr/bin/env bash\nexit 0\n' > "$r/scripts/connect-agent.sh"
+        printf '#!/usr/bin/env bash\nexit 0\n' > "$r/scripts/connect-agent.sh"
     fi
     git -C "$r" init -q -b main
     git -C "$r" -c user.email=t@t.test -c user.name=t add -A
@@ -193,6 +195,23 @@ test_default_sandbox_root_is_removed_and_explicit_one_kept() {
     [[ -d "$TEST_DIR/shared/control" ]] || { echo "an explicit SANDBOX_ROOT was not kept"; return 1; }
 }
 
+# ---------------------------------------------------------------------------
+# run.sh — the model defaults to the production model models.json declares
+# ---------------------------------------------------------------------------
+
+test_model_defaults_to_the_declared_production_model() {
+    local r out; r="$(make_repo --connector)"
+    printf 'TASKS=(\n"T1|dev|output|ok||Say ok."\n)\n' > "$TEST_DIR/tasks.sh"
+    out="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" OUTDIR="$TEST_DIR/out" \
+        bash skills/exobrain-ab/scripts/run.sh /dev/null "$TEST_DIR/tasks.sh" 1 1 "" dev 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "model=m-prod" "the production model, even under the dev filter" || return 1
+    [[ -f "$TEST_DIR/out/claude-m-prod-T1-control.csv" ]] || { echo "no CSV under the production model"; ls "$TEST_DIR/out"; return 1; }
+    out="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" OUTDIR="$TEST_DIR/out" AGENT=codex \
+        bash skills/exobrain-ab/scripts/run.sh /dev/null "$TEST_DIR/tasks.sh" 1 1 2>&1)"; local rc=$?
+    assert_eq 1 "$rc" "an agent models.json does not declare, with no model given" || return 1
+    assert_contains "$out" "no model for codex"
+}
+
 test_shipped_template_passes_its_own_rule() {
     # shellcheck disable=SC1090
     TASKS=(); source "$AB_DIR/tasks.example.sh"
@@ -217,6 +236,7 @@ run_test "well-formed rows reach the build"              test_well_formed_rows_r
 run_test "the shipped template passes its own rule"      test_shipped_template_passes_its_own_rule
 run_test "each run gets a sandbox root of its own"       test_default_sandbox_root_is_per_run
 run_test "own root removed, explicit root kept"          test_default_sandbox_root_is_removed_and_explicit_one_kept
+run_test "the model defaults to the production model"    test_model_defaults_to_the_declared_production_model
 
 echo
 if [[ $TESTS_FAILED -gt 0 ]]; then

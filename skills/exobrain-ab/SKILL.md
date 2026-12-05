@@ -50,8 +50,11 @@ model are added. Measure, don't guess. The general doctrine this skill implement
   report on a held-out set you touch **once**. Always include negative / no-tool tasks: a
   change that improves discovery but causes *over-reaching* is not a win. The held-out +
   negative tasks are what catch overfitting.
-- **Run the production model.** Effects are strongly model-dependent — testing the wrong
-  model gives the wrong verdict.
+- **Iterate on the fast model; record only production-model runs.** Effects are strongly
+  model-dependent — testing the wrong model gives the wrong verdict. `models.json`
+  declares each agent's production model, the harness default, and optionally a fast
+  one: pass the fast model (`scripts/models.sh fast <agent>`) while iterating treatment
+  variants on the dev set, and cite only a production-model run as evidence.
 - **Concurrency:** default parallel **2**. Several concurrent headless agents can fail with
   empty stdout; the runner retries when stdout is empty (a real failure), distinct from a
   legit no-tool run (empty stublog but real stdout), so negatives aren't corrupted.
@@ -87,6 +90,7 @@ any stub. Codex is isolated by its own `CODEX_HOME` inside the sandbox.
    ```bash
    AGENT=claude skills/exobrain-ab/scripts/run.sh tmp/change.diff <tasks.sh> [N=12] [parallel=2] [model] [dev|holdout|all|<id>]
    ```
+   `model` defaults to the agent's production model in `models.json`.
    Inspect the wired sandboxes first with `BUILD_ONLY=1` (builds + wires, no agent
    runs). Output: per-arm `control correct` vs `treatment correct` k/N, and per-run CSVs
    under `tmp/exobrain-ab/results/`.

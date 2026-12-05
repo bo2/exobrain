@@ -27,12 +27,12 @@ This is a procedure; follow it — the user picks what's adopted (step 3).
 ## Framework files
 
 The files that arrived in this instance as verbatim copies of the seed — the ones
-"copy" applies to: `scripts/*`, `skills.schema.json`, the framework skills
+"copy" applies to: `scripts/*`, `skills.schema.json`, `models.schema.json`, the framework skills
 (`skills/exobrain-evolve/`, `skills/exobrain-persist/`, `skills/exobrain-authoring-audit/`,
 `skills/exobrain-knowledge/`, `skills/exobrain-ab/`), `tools/README.md`,
 `knowledge/exobrain/*` (the concept), and the root spec (`AGENTS.md`, agent
 sidecars). Everything else (`people/*`, your knowledge domains, `scopes.json`, your per-tool
-docs under `tools/`, `skills.json`, `workspaces/*`, the adoption ledger) is
+docs under `tools/`, `skills.json`, `models.json`, `workspaces/*`, the adoption ledger) is
 **instance-owned — never overwrite it from the seed**.
 
 ## 1. Fetch the seed

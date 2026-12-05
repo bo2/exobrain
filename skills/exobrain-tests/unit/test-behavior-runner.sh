@@ -223,6 +223,21 @@ EOF
     [[ "$(sed -n 2p "$TEST_DIR/codex-calls")" != *allow_login_shell* ]] || { echo "an action case lost its login shell"; return 1; }
 }
 
+test_cases_run_on_the_declared_production_model() {
+    setup_instance
+    cp "$SCRIPT_DIR/../../../scripts/models.sh" "$INST/scripts/"
+    printf '{"claude":{"production":"m-prod","fast":"m-fast"}}\n' > "$INST/models.json"
+    set_meta "$INST/skills/exobrain-tests/behavior/cases/shadowed" '.model = "m-case"'
+    git -C "$INST" add -A; git -C "$INST" -c user.email=t@t.test -c user.name=t commit -q -m "Declare models"
+    runner --cases global-case,shadowed >/dev/null 2>&1 || return 1
+    assert_contains "$(sed -n 1p "$TEST_DIR/claude-calls")" "--model m-prod" "the declared production model" || return 1
+    assert_contains "$(sed -n 2p "$TEST_DIR/claude-calls")" "--model m-case" "a case's own model wins" || return 1
+    assert_eq '{"claude":"m-prod"}' "$(summary | jq -c .models)" "the record names the model" || return 1
+    EXOBRAIN_TEST_MODEL=m-fast runner --cases global-case >/dev/null 2>&1 || return 1
+    assert_contains "$(sed -n 3p "$TEST_DIR/claude-calls")" "--model m-fast" "EXOBRAIN_TEST_MODEL overrides the default" || return 1
+    assert_eq '{"claude":"m-fast"}' "$(summary | jq -c .models)"
+}
+
 # ---------------------------------------------------------------------------
 
 command -v jq >/dev/null || { echo "jq not on PATH" >&2; exit 2; }
@@ -237,6 +252,7 @@ run_test case_env_reaches_the_engine                 test_case_env_reaches_the_e
 run_test permission_mode_applies_under_a_security_profile test_permission_mode_applies_under_a_security_profile
 run_test permission_mode_outside_a_security_profile_is_a_harness_error test_permission_mode_outside_a_security_profile_is_a_harness_error
 run_test codex_security_profile_pins_a_non_login_shell test_codex_security_profile_pins_a_non_login_shell
+run_test cases_run_on_the_declared_production_model test_cases_run_on_the_declared_production_model
 
 echo ""
 if [[ $TESTS_FAILED -gt 0 ]]; then

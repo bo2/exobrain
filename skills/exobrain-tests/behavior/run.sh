@@ -28,8 +28,12 @@
 # a scope case shadows a global case of the same name (innermost wins).
 #
 # summary.json records what the run tested — the snapshot's git tree, the agents run,
-# the scopes wired, each case's profile — so persist.sh can tell whether a passing run
-# covers the specs a change edits.
+# the scopes wired, the model each agent ran on by default, each case's profile — so
+# persist.sh can tell whether a passing run covers the specs a change edits.
+#
+# A case runs on the production model models.json declares for the agent unless its
+# meta.json names a model; EXOBRAIN_TEST_MODEL=<model> overrides that default for a
+# fast signal while writing a case.
 #
 # Flags: --agents <a1,a2>  --cases <c1,c2>  --runs <N>  --smoke  --working-tree
 #        --scope <leaf>  --keep  --build-only  --list  -h|--help
@@ -209,6 +213,19 @@ provision_instance() {
         || { err "  wiring $agent to ${SCOPES[*]:-} failed — see $(dirname "$dest")/wire.log"; return 1; }
 }
 
+# ---- models ---------------------------------------------------------------
+# The model an agent's cases run on unless a meta.json names one (see the header);
+# with neither declared, the CLI's own default.
+model_for() {   # model_for <agent>
+    if [[ -n "${EXOBRAIN_TEST_MODEL:-}" ]]; then echo "$EXOBRAIN_TEST_MODEL"
+    elif [[ -x "$REPO_DIR/scripts/models.sh" ]]; then "$REPO_DIR/scripts/models.sh" production "$1"
+    fi
+}
+MODELS_JSON="{}"
+for _a in ${AGENTS[@]+"${AGENTS[@]}"}; do
+    MODELS_JSON="$(jq -c --arg a "$_a" --arg m "$(model_for "$_a")" '. + {($a): $m}' <<< "$MODELS_JSON")"
+done
+
 # ---- main loop: agents x cases x runs -------------------------------------
 summary_init "$RUN_ROOT"
 overall_setup_error=0
@@ -224,6 +241,7 @@ for agent in ${AGENTS[@]+"${AGENTS[@]}"}; do
     thr="$(meta_field "$meta" pass_threshold all)"
     tmo="$(meta_field "$meta" timeout_seconds 300)"
     model="$(meta_field "$meta" model '')"
+    [[ -n "$model" ]] || model="$(jq -r --arg a "$agent" '.[$a] // ""' <<< "$MODELS_JSON")"
     ofmt="$(meta_field "$meta" output_format text)"
     N="$(meta_field "$meta" runs 3)"
     [[ -n "$RUNS_OVERRIDE" ]] && N="$RUNS_OVERRIDE"
@@ -297,8 +315,9 @@ RUN_JSON="$(jq -n --arg tree "$SNAPSHOT_TREE" \
     --arg source "$([[ $WORKTREE -eq 1 ]] && echo working-tree || echo head)" \
     --argjson agents "$(json_list ${AGENTS[@]+"${AGENTS[@]}"})" \
     --argjson scopes "$(json_list ${SCOPES[@]+"${SCOPES[@]}"})" \
+    --argjson models "$MODELS_JSON" \
     --argjson harness_error "$([[ $overall_setup_error -eq 1 ]] && echo true || echo false)" \
-    '{tree: $tree, source: $source, agents: $agents, scopes: $scopes, harness_error: $harness_error}')"
+    '{tree: $tree, source: $source, agents: $agents, scopes: $scopes, models: $models, harness_error: $harness_error}')"
 if summary_write "$RUN_ROOT" "$RUN_JSON"; then
     [[ $overall_setup_error -eq 1 ]] && exit 2
     exit 0
