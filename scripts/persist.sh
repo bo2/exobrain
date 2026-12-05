@@ -42,9 +42,9 @@
 #
 # --detach commits in the foreground, then hands the rest of the land to a
 # process in its own session and returns at once, printing where that process
-# logs (<main checkout>/.git/persist-logs/<branch>.log). A chat turn uses it so
-# the person's reply never waits on the forge; a land that fails is retried by
-# --sweep.
+# logs (<main checkout>/.git/persist-logs/<branch>.log). An OpenClaw channel turn
+# uses it so the person's reply never waits on the forge; a land that fails is
+# retried by --sweep. Claude Code and Codex sessions land in the foreground.
 #
 # Before each squash-merge the land waits for the PR's required checks: it polls
 # the forge while the PR reports BLOCKED or UNKNOWN, for at most
@@ -79,8 +79,8 @@
 # worktree (the branch keeps whatever progress was made; re-run to resume) ·
 # 2 usage · 3 the verification gate (the message says how to clear it).
 #
-# Lands serialize on a lock in the main checkout's .git, so two of them — a chat
-# turn and the sweep, say — never race on the main checkout's pull or worktree
+# Lands serialize on a lock in the main checkout's .git, so two of them — a
+# background land and the sweep, say — never race on the main checkout's pull or worktree
 # table. Environment: EXOBRAIN_SKIP_AUTHORING_REVIEW=1 skips the review (its own
 # opt-out); PERSIST_QUIET_MINUTES sets the sweep's quiet period,
 # PERSIST_STALE_DAYS its stale threshold, and PERSIST_CHECKS_WAIT_SECONDS the
