@@ -162,7 +162,8 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   verification gate (which run records cover a spec change — tested tree, wired scope,
   sidecar agent — and, for the rest of the machinery, the unit suite the script runs,
   the flag the agent asserts, and the claim that carries it into a sweep), timeline
-  rows, resume after an interrupted run, conflict handling, the no-remote fast-forward,
+  rows, resume after an interrupted run, conflict handling, the retry's branch sync
+  running no hooks, the wait for required checks and its cap, the no-remote fast-forward,
   `--detach` (foreground commit and gate refusal, background land), findings an
   unattended land posts as a PR review (once, across a resume), `--context`, and
   `--sweep`'s claimed / quiet / dirty / unverified / stale rules.

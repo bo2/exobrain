@@ -106,7 +106,8 @@ EOF
 
 # setup_fake_gh — a `gh` on PATH: `pr list --head <b>` reports every PR of that head
 # branch from a state file (number, state, and the head commit it was opened at), `pr create` records one, `pr review` appends a review body to
-# pr-review-<n> and `pr view` prints them back, `pr merge --squash` squash-merges
+# pr-review-<n> and `pr view` prints them back (or, asked for mergeStateStatus, the
+# next line of merge-states, the last line repeating), `pr merge --squash` squash-merges
 # the branch into the bare origin's main (refusing on conflict, as the forge would,
 # and refusing the next N merges when refuse-merges holds N).
 setup_fake_gh() {
@@ -135,6 +136,13 @@ case "\$sub" in
     while [[ \$# -gt 0 ]]; do case "\$1" in --body) body="\$2"; shift 2;; *) shift;; esac; done
     printf '%s\n' "\$body" >> "$TEST_DIR/pr-review-\$n" ;;
   "pr view")
+    if [[ " \$* " == *" mergeStateStatus "* ]]; then
+        states="$TEST_DIR/merge-states"
+        [[ -s "\$states" ]] || exit 0
+        head -1 "\$states"
+        (( \$(wc -l < "\$states") < 2 )) || { tail -n +2 "\$states" > "\$states.new"; mv "\$states.new" "\$states"; }
+        exit 0
+    fi
     [[ ! -f "$TEST_DIR/pr-review-\$1" ]] || cat "$TEST_DIR/pr-review-\$1" ;;
   "pr merge")
     n="\$1"; line="\$(awk -v n="\$n" '\$1==n' "\$STATE")"
@@ -159,6 +167,12 @@ case "\$sub" in
 esac
 EOF
     chmod +x "$FAKE_BIN/gh"
+}
+
+# stub_sleep — a `sleep` on the fake PATH that records its argument and returns at once.
+stub_sleep() {
+    printf '#!/usr/bin/env bash\necho "sleep $1" >> "%s"\n' "$REC" > "$FAKE_BIN/sleep"
+    chmod +x "$FAKE_BIN/sleep"
 }
 
 # add_worktree <branch> — a worktree off main, path printed.
@@ -558,6 +572,35 @@ test_retry_merge_runs_no_hooks() {
     assert_eq 1 "$(grep -c post-merge-hook "$REC")" "only the main checkout's pull ran the hook"
 }
 
+# A forge that requires status checks reports the PR BLOCKED until they pass and
+# refuses a merge asked for meanwhile; the land polls until the state clears.
+test_waits_for_required_checks_then_merges() {
+    setup_repo; stub_sleep
+    local wt; wt="$(add_worktree feat-w)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    printf 'UNKNOWN\nBLOCKED\nCLEAN\n' > "$TEST_DIR/merge-states"
+    local out; out="$(persist "$wt" 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "waiting for PR 1's required checks" || return 1
+    assert_eq 2 "$(grep -c '^sleep ' "$REC")" "polled until the state cleared" || return 1
+    assert_eq "Change x (#1)" "$(origin_log | head -1)"
+}
+
+# Still BLOCKED at the cap: a check or a review is outstanding, which syncing the
+# branch cannot fix, so the land fails naming it instead of retrying.
+test_blocked_past_the_cap_fails_without_syncing() {
+    setup_repo; stub_sleep
+    local wt; wt="$(add_worktree feat-x)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    echo BLOCKED > "$TEST_DIR/merge-states"; echo 1 > "$TEST_DIR/refuse-merges"
+    local out; out="$(PERSIST_CHECKS_WAIT_SECONDS=30 persist "$wt" 2>&1)"; local rc=$?
+    assert_eq 1 "$rc" "exit code" || return 1
+    assert_contains "$out" "blocked on a required check or review" || return 1
+    assert_not_contains "$out" "merging origin/main" "no branch sync" || return 1
+    assert_eq 2 "$(grep -c '^sleep ' "$REC")" "bounded by the cap" || return 1
+    assert_eq "Seed" "$(origin_log | head -1)" "nothing merged" || return 1
+    assert_file "$(claim_of feat-x)" "still claimed for the sweep"
+}
+
 test_conflict_fails_cleanly_and_keeps_the_branch() {
     setup_repo
     local wt; wt="$(add_worktree feat-n)"
@@ -827,6 +870,8 @@ run_test pr_title_is_the_first_commit_unless_given  test_pr_title_is_the_first_c
 run_test resumes_after_push_without_pr               test_resumes_after_push_without_pr
 run_test non_conflicting_divergence_lands            test_non_conflicting_divergence_lands
 run_test retry_merge_runs_no_hooks                  test_retry_merge_runs_no_hooks
+run_test waits_for_required_checks_then_merges      test_waits_for_required_checks_then_merges
+run_test blocked_past_the_cap_fails_without_syncing  test_blocked_past_the_cap_fails_without_syncing
 run_test conflict_fails_cleanly_and_keeps_the_branch test_conflict_fails_cleanly_and_keeps_the_branch
 run_test no_remote_fast_forwards_locally             test_no_remote_fast_forwards_locally
 run_test dry_run_changes_nothing                     test_dry_run_changes_nothing

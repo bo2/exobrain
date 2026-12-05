@@ -46,6 +46,12 @@
 # the person's reply never waits on the forge; a land that fails is retried by
 # --sweep.
 #
+# Before each squash-merge the land waits for the PR's required checks: it polls
+# the forge while the PR reports BLOCKED or UNKNOWN, for at most
+# PERSIST_CHECKS_WAIT_SECONDS (default 900), then asks for the merge. BLOCKED also
+# means a required review is missing, so such a PR waits out the cap and the land
+# fails, naming it; re-run once the review is in.
+#
 # A detached or swept land is unattended: nobody is there to act on an authoring
 # finding, so the review's findings are posted as a comment review on the PR for
 # the curator instead of blocking. The review's deterministic proof gate (exit 2) blocks either way,
@@ -76,8 +82,9 @@
 # Lands serialize on a lock in the main checkout's .git, so two of them — a chat
 # turn and the sweep, say — never race on the main checkout's pull or worktree
 # table. Environment: EXOBRAIN_SKIP_AUTHORING_REVIEW=1 skips the review (its own
-# opt-out); PERSIST_QUIET_MINUTES sets the sweep's quiet period and
-# PERSIST_STALE_DAYS its stale threshold; EXOBRAIN_AUTHOR names the timeline
+# opt-out); PERSIST_QUIET_MINUTES sets the sweep's quiet period,
+# PERSIST_STALE_DAYS its stale threshold, and PERSIST_CHECKS_WAIT_SECONDS the
+# wait for required checks; EXOBRAIN_AUTHOR names the timeline
 # author (else .exobrain.json's person, else git user.name).
 
 set -uo pipefail
@@ -97,6 +104,8 @@ CONTEXT_HEADING="## Source context (from the session that made this change)"
 FINDINGS_HEADING="## Authoring review (unattended land, not blocking)"
 LOCK_STALE_MINUTES=30
 LOCK_WAIT_SECONDS=600
+CHECKS_WAIT_SECONDS="${PERSIST_CHECKS_WAIT_SECONDS:-900}"
+CHECKS_POLL_SECONDS=15
 
 log()  { echo "persist: $*"; }
 warn() { echo "persist: $*" >&2; }
@@ -104,7 +113,7 @@ die()  { echo "persist: $1" >&2; exit "${2:-1}"; }
 
 [[ -f "$SCRIPT_DIR/changed-paths.sh" ]] || die "missing $SCRIPT_DIR/changed-paths.sh — every path-scoped gate reads it"
 
-usage() { grep '^#' "$0" | sed -n '2,75p' | sed 's/^# \{0,1\}//'; }
+usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1' "$0" | sed 's/^# \{0,1\}//'; }
 
 # ---------------------------------------------------------------------------
 # Repo geometry
@@ -379,6 +388,29 @@ pr_state() {
     return 0
 }
 
+# wait_for_checks <worktree> <number> — a forge that requires status checks reports
+# the PR BLOCKED until they pass, and refuses a merge asked for meanwhile. Poll while
+# the state is BLOCKED or UNKNOWN (the forge has not computed it yet), for at most
+# PERSIST_CHECKS_WAIT_SECONDS; any other state, or a forge that reports none, goes
+# straight to the merge, which speaks for itself. BLOCKED also covers a required
+# review that is missing: that case waits out the cap. Returns 1 when it did.
+wait_for_checks() {
+    local wt="$1" number="$2" waited=0 state
+    while :; do
+        state="$(cd "$wt" && gh pr view "$number" --json mergeStateStatus --jq '.mergeStateStatus' 2>/dev/null)" || state=""
+        case "$state" in
+            BLOCKED|UNKNOWN) ;;
+            *) return 0 ;;
+        esac
+        if (( waited >= CHECKS_WAIT_SECONDS )); then
+            warn "PR $number is still $state after ${waited}s"
+            return 1
+        fi
+        (( waited > 0 )) || log "waiting for PR $number's required checks (state: $state)"
+        sleep "$CHECKS_POLL_SECONDS"; waited=$((waited + CHECKS_POLL_SECONDS))
+    done
+}
+
 # land <worktree path> [message] [timeline summary] [author]
 # post_findings_review <worktree> <number> — post REVIEW_NOTE's findings as a
 # comment review on PR <number>, unless an earlier run of this land already did.
@@ -566,8 +598,13 @@ land() {
         if (( ! DRY_RUN )); then
             [[ -n "$number" ]] || die "no PR found for $branch after creating one"
             [[ -z "$REVIEW_NOTE" ]] || post_findings_review "$wt" "$number"
+            local checks_waited_out=0
+            wait_for_checks "$wt" "$number" || checks_waited_out=1
             log "squash-merging PR $number"
             if ! (cd "$wt" && gh pr merge "$number" --squash 2>&1 | sed 's/^/    /'; exit "${PIPESTATUS[0]}"); then
+                # Still blocked when the wait ran out: a check or a review is
+                # outstanding, which syncing the branch cannot fix.
+                (( ! checks_waited_out )) || die "PR $number is blocked on a required check or review — re-run once it clears"
                 # Usually a conflict with what landed on the default branch since
                 # this branch forked: bring the branch up to date and try once more.
                 # Hooks off: the post-merge hook relinks the agents after a pull into
@@ -579,6 +616,7 @@ land() {
                     die "conflict with $default — resolve it in $wt, then re-run"
                 fi
                 git -C "$wt" push --quiet origin "$branch" || die "push after merge failed"
+                wait_for_checks "$wt" "$number" || true
                 (cd "$wt" && gh pr merge "$number" --squash) || die "gh pr merge failed after retry"
             fi
             pr="$(pr_state "$wt" "$branch")"; state="${pr#* }"
