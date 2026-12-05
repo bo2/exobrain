@@ -212,6 +212,31 @@ test_model_defaults_to_the_declared_production_model() {
     assert_contains "$out" "no model for codex"
 }
 
+# ---------------------------------------------------------------------------
+# run.sh — the matrix runs as one queue
+# ---------------------------------------------------------------------------
+
+test_the_matrix_runs_as_one_queue() {
+    local r out f; r="$(make_repo --connector)"
+    printf 'TASKS=(\n"D1|dev|output|ok||Say ok."\n"D2|holdout|output|ok||Say ok again."\n)\n' > "$TEST_DIR/tasks.sh"
+    out="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" OUTDIR="$TEST_DIR/out" \
+        bash skills/exobrain-ab/scripts/run.sh /dev/null "$TEST_DIR/tasks.sh" 3 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "running 12 sessions (N=3 per task and arm), 4 at a time" "every job in one queue, four by default" || return 1
+    for f in D1-control D1-treatment D2-control D2-treatment; do
+        assert_eq 3 "$(grep -c ',correct,' "$TEST_DIR/out/claude-m-prod-$f.csv")" "$f: every run graded" || return 1
+    done
+    assert_eq "1 2 3" "$(cut -d, -f1 "$TEST_DIR/out/claude-m-prod-D1-control.csv" | sort -n | tr '\n' ' ' | sed 's/ $//')" "one row per run index"
+}
+
+test_a_filter_matching_nothing_is_refused() {
+    local r out rc; r="$(make_repo --connector)"
+    printf 'TASKS=(\n"D1|dev|output|ok||Say ok."\n)\n' > "$TEST_DIR/tasks.sh"
+    out="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" OUTDIR="$TEST_DIR/out" \
+        bash skills/exobrain-ab/scripts/run.sh /dev/null "$TEST_DIR/tasks.sh" 1 1 "" holdout 2>&1)"; rc=$?
+    assert_eq 1 "$rc" "exit code" || return 1
+    assert_contains "$out" "no task matches filter=holdout"
+}
+
 test_shipped_template_passes_its_own_rule() {
     # shellcheck disable=SC1090
     TASKS=(); source "$AB_DIR/tasks.example.sh"
@@ -237,6 +262,8 @@ run_test "the shipped template passes its own rule"      test_shipped_template_p
 run_test "each run gets a sandbox root of its own"       test_default_sandbox_root_is_per_run
 run_test "own root removed, explicit root kept"          test_default_sandbox_root_is_removed_and_explicit_one_kept
 run_test "the model defaults to the production model"    test_model_defaults_to_the_declared_production_model
+run_test "the matrix runs as one queue"                  test_the_matrix_runs_as_one_queue
+run_test "a filter matching nothing is refused"          test_a_filter_matching_nothing_is_refused
 
 echo
 if [[ $TESTS_FAILED -gt 0 ]]; then

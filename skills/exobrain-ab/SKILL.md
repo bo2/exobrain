@@ -55,9 +55,10 @@ model are added. Measure, don't guess. The general doctrine this skill implement
   declares each agent's production model, the harness default, and optionally a fast
   one: pass the fast model (`scripts/models.sh fast <agent>`) while iterating treatment
   variants on the dev set, and cite only a production-model run as evidence.
-- **Concurrency:** default parallel **2**. Several concurrent headless agents can fail with
-  empty stdout; the runner retries when stdout is empty (a real failure), distinct from a
-  legit no-tool run (empty stublog but real stdout), so negatives aren't corrupted.
+- **Concurrency:** the whole matrix runs as one queue — every (task × arm × run) is a
+  job — **4** sessions at a time by default (the `parallel` argument). The runner retries
+  when stdout is empty (a real failure), distinct from a legit no-tool run (empty
+  stublog but real stdout), so negatives aren't corrupted.
 
 ## Sandbox scope
 
@@ -88,7 +89,7 @@ any stub. Codex is isolated by its own `CODEX_HOME` inside the sandbox.
    live on this machine gets a symlink to `scripts/stubs/contained-cli`, graded or not.
 4. **Run** the harness — it builds the sandboxes and runs the matrix:
    ```bash
-   AGENT=claude skills/exobrain-ab/scripts/run.sh tmp/change.diff <tasks.sh> [N=12] [parallel=2] [model] [dev|holdout|all|<id>]
+   AGENT=claude skills/exobrain-ab/scripts/run.sh tmp/change.diff <tasks.sh> [N=12] [parallel=4] [model] [dev|holdout|all|<id>]
    ```
    `model` defaults to the agent's production model in `models.json`.
    Inspect the wired sandboxes first with `BUILD_ONLY=1` (builds + wires, no agent
@@ -102,8 +103,10 @@ any stub. Codex is isolated by its own `CODEX_HOME` inside the sandbox.
 
 - `scripts/run.sh` — builds control/treatment sandboxes, wires each via its own
   `--wire-sandbox`, runs the task matrix, prints the summary.
+- `scripts/run_cell.sh` — one job of the matrix queue: sets the task and arm's
+  environment and runs `run_one.sh`.
 - `scripts/run_one.sh` — one graded run; grades the stublog (tool choice) or the agent's
-  stdout (`output` modes) into a verdict, spawned in parallel by `run.sh`.
+  stdout (`output` modes) into a verdict.
 - `scripts/stubs/` — PATH-shadow tool stubs: `example-tool` (the template; add one per measured tool) and `contained-cli`, which every live CLI on this machine symlinks to.
 - `scripts/tasks.example.sh` — the `TASKS=()` format and discriminator constraint.
 

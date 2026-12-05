@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One eval run. Spawned in parallel by run.sh via `xargs -P`.
+# One eval run. Spawned by run_cell.sh, one per job of run.sh's matrix queue.
 # Env in: AGENT, ARM, TEMPLATE, STUBS, MODEL, TASK_PROMPT, GRADE, CORRECT_RE, WRONG_RE,
 #         OUT, SANDBOX_ROOT, MAX_TURNS, TIMEOUT.
 # Arg: run index. Appends "<i>,<verdict>,<evidence>" to $OUT.

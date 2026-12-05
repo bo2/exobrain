@@ -223,6 +223,17 @@ EOF
     [[ "$(sed -n 2p "$TEST_DIR/codex-calls")" != *allow_login_shell* ]] || { echo "an action case lost its login shell"; return 1; }
 }
 
+test_runs_of_a_case_go_in_parallel_and_tally() {
+    setup_instance
+    local out; out="$(runner --cases global-case --runs 5 --parallel 2 2>&1)" || { echo "$out"; return 1; }
+    assert_eq 'PASS 5 5' "$(summary | jq -r '.cases[0] | "\(.verdict) \(.passes) \(.total)"')" "every run counted" || return 1
+    assert_eq 5 "$(wc -l < "$TEST_DIR/claude-calls" | tr -d ' ')" "five agent sessions" || return 1
+    assert_eq 5 "$(ls "$INST"/tmp/test-runs/*/claude/global-case/run-*/result.json | wc -l | tr -d ' ')" "a result per run" || return 1
+    out="$(runner --cases global-case --parallel 0 2>&1)"; local rc=$?
+    assert_eq 2 "$rc" "a zero --parallel is a harness error" || return 1
+    assert_contains "$out" "--parallel needs a positive integer"
+}
+
 test_cases_run_on_the_declared_production_model() {
     setup_instance
     cp "$SCRIPT_DIR/../../../scripts/models.sh" "$INST/scripts/"
@@ -253,6 +264,7 @@ run_test permission_mode_applies_under_a_security_profile test_permission_mode_a
 run_test permission_mode_outside_a_security_profile_is_a_harness_error test_permission_mode_outside_a_security_profile_is_a_harness_error
 run_test codex_security_profile_pins_a_non_login_shell test_codex_security_profile_pins_a_non_login_shell
 run_test cases_run_on_the_declared_production_model test_cases_run_on_the_declared_production_model
+run_test runs_of_a_case_go_in_parallel_and_tally   test_runs_of_a_case_go_in_parallel_and_tally
 
 echo ""
 if [[ $TESTS_FAILED -gt 0 ]]; then

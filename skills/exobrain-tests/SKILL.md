@@ -174,7 +174,8 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   `permission_mode` (each reaching its own case only, the mode refused outside a
   security profile, codex pinned to a non-login shell under a security profile), and
   the model a case runs on (the declared production model, a case's own, or
-  `EXOBRAIN_TEST_MODEL`) with the record naming it.
+  `EXOBRAIN_TEST_MODEL`) with the record naming it, and `--parallel` (every run of a
+  case tallied from its own result).
 - **`test-models.sh`** — `models.sh`: the production and fast model `models.json`
   declares per agent, fast falling back to production, nothing printed for an
   undeclared agent or a missing file; and the validator's `models.json` shape check
@@ -185,7 +186,8 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   and the stub log, positive and negative), and `run.sh` refuses a task row that is
   not six fields — naming the row and its count — before building a sandbox, while
   the shipped task template passes its own rule; each run builds in a sandbox root of
-  its own, removed at exit, and defaults to the production model `models.json` declares.
+  its own, removed at exit, defaults to the production model `models.json` declares, and
+  runs the whole matrix as one queue with a row per run in each cell's CSV.
 
 ### Add a unit harness
 
@@ -213,7 +215,7 @@ $SUITE/run.sh --list                        # list cases
 ```
 
 Flags: `--agents <a1,a2>` (default `claude,codex`), `--cases <c1,c2>`, `--runs <N>`,
-`--smoke`, `--working-tree` (snapshot uncommitted local changes, not HEAD), `--scope
+`--parallel <n>` (a case's runs at once, default 4), `--smoke`, `--working-tree` (snapshot uncommitted local changes, not HEAD), `--scope
 <leaf>` (repeatable: wire a scope leaf into every run copy), `--keep` (retain instance
 copies), `--build-only`, `--list`. A case runs on the production model `models.json`
 declares for the agent unless its `meta.json` names one; `EXOBRAIN_TEST_MODEL=<model>`

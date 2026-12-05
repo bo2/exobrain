@@ -13,7 +13,9 @@
 #                  "-", or /dev/null => an A/A noise-floor run (no change applied).
 #   <tasks.sh>     bash file defining TASKS=() — see tasks.example.sh.
 #   N              runs per (task × arm). Default 12.
-#   parallel       concurrent agents. Default 2 (4 concurrent headless agents can fail).
+#   parallel       concurrent agent sessions across the whole matrix. Default 4: every
+#                  (task × arm × run) is one job in a single queue, so no slot idles on
+#                  one cell's last runs.
 #   model          agent model. Default: the production model models.json declares for
 #                  AGENT (scripts/models.sh). Pass the fast one while iterating.
 #   filter         dev | holdout | all (default) | <task-id>.
@@ -31,7 +33,7 @@ set -u
 
 DIFF_ARG="${1:?usage: run.sh <change.diff> <tasks.sh> [N] [parallel] [model] [filter]}"
 TASKS_FILE="${2:?usage: run.sh <change.diff> <tasks.sh> [N] [parallel] [model] [filter]}"
-N="${3:-12}"; PAR="${4:-2}"; FILTER="${6:-all}"
+N="${3:-12}"; PAR="${4:-4}"; FILTER="${6:-all}"
 AGENT="${AGENT:-claude}"
 case "$AGENT" in claude|codex) ;; *) echo "AGENT must be claude or codex (got '$AGENT')" >&2; exit 1;; esac
 
@@ -59,7 +61,7 @@ if [ -z "${SANDBOX_ROOT:-}" ]; then
   [ -n "${BUILD_ONLY:-}" ] || trap 'rm -rf "$SANDBOX_ROOT"' EXIT
 fi
 export SANDBOX_ROOT
-OUTDIR="${OUTDIR:-$REPO/tmp/exobrain-ab/results}"; mkdir -p "$OUTDIR" "$SANDBOX_ROOT"
+OUTDIR="${OUTDIR:-$REPO/tmp/exobrain-ab/results}"; mkdir -p "$OUTDIR" "$SANDBOX_ROOT"; export OUTDIR
 
 # --- Preflight -------------------------------------------------------------------
 command -v "$AGENT" >/dev/null || { echo "$AGENT CLI not found on PATH" >&2; exit 1; }
@@ -140,17 +142,22 @@ if [ -n "${BUILD_ONLY:-}" ]; then
 fi
 
 # --- Run the matrix --------------------------------------------------------------
+# One queue of every (task × arm × run), PAR at a time. A job is the task row, the arm
+# and the run index joined by the 0x1f unit separator and NUL-terminated; run_cell.sh
+# sets the cell's environment and runs run_one.sh. Each run appends one short line to
+# its cell's CSV, so concurrent runs of a cell never interleave.
+JOBS="$SANDBOX_ROOT/jobs"; : > "$JOBS"; TOTAL=0
 for entry in ${TASKS[@]+"${TASKS[@]}"}; do
   IFS='|' read -r id set grade correct wrong prompt <<< "$entry"
   in_filter "$set" "$id" || continue
   for arm in control treatment; do
-    out="$OUTDIR/${AGENT}-${MODEL}-${id}-${arm}.csv"; : > "$out"
-    export TASK_PROMPT="$prompt" GRADE="$grade" CORRECT_RE="$correct" WRONG_RE="$wrong"
-    export ARM="$arm" TEMPLATE="$SANDBOX_ROOT/${arm}" OUT="$out"
-    echo "  running $id/$arm  (agent=$AGENT, N=$N, par=$PAR)"
-    seq 1 "$N" | xargs -P "$PAR" -I{} bash "$SELF/run_one.sh" {}
+    : > "$OUTDIR/${AGENT}-${MODEL}-${id}-${arm}.csv"
+    for i in $(seq 1 "$N"); do printf '%s\037%s\037%s\0' "$entry" "$arm" "$i" >> "$JOBS"; TOTAL=$((TOTAL + 1)); done
   done
 done
+[ "$TOTAL" -gt 0 ] || { echo "no task matches filter=$FILTER" >&2; exit 1; }
+echo "  running $TOTAL sessions (N=$N per task and arm), $PAR at a time (agent=$AGENT)"
+xargs -0 -n 1 -P "$PAR" bash "$SELF/run_cell.sh" < "$JOBS"
 
 # --- Summary ---------------------------------------------------------------------
 echo

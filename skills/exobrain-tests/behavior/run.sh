@@ -13,6 +13,7 @@
 #   run.sh --agents claude             # claude only
 #   run.sh --smoke                     # the trivial 'smoke' case, N=1
 #   run.sh --cases a,b --runs 3        # selected cases, override N
+#   run.sh --runs 6 --parallel 2       # a case's runs two at a time (default 4)
 #   run.sh --scope people/p/hosts/h    # wire a scope leaf into every run copy
 #   run.sh --build-only                # provision + validate the template, stop
 #   run.sh --list                      # list cases
@@ -35,8 +36,8 @@
 # meta.json names a model; EXOBRAIN_TEST_MODEL=<model> overrides that default for a
 # fast signal while writing a case.
 #
-# Flags: --agents <a1,a2>  --cases <c1,c2>  --runs <N>  --smoke  --working-tree
-#        --scope <leaf>  --keep  --build-only  --list  -h|--help
+# Flags: --agents <a1,a2>  --cases <c1,c2>  --runs <N>  --parallel <n>  --smoke
+#        --working-tree  --scope <leaf>  --keep  --build-only  --list  -h|--help
 #
 # An agent whose CLI is missing or not runnable is skipped with a notice. The
 # LLM-judge always runs on claude regardless of the agent under test.
@@ -57,7 +58,7 @@ CASES_DIR="$TESTS_DIR/cases"
 # ---- args -----------------------------------------------------------------
 AGENTS_SEL="claude,codex"
 SEL_CASES=""; RUNS_OVERRIDE=""; SMOKE=0; KEEP=0; BUILD_ONLY=0; LIST=0; WORKTREE=0
-SCOPES=()
+SCOPES=(); PARALLEL=4
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --agents)       AGENTS_SEL="$2"; shift 2 ;;
@@ -66,6 +67,8 @@ while [[ $# -gt 0 ]]; do
         --cases=*)      SEL_CASES="${1#*=}"; shift ;;
         --runs)         RUNS_OVERRIDE="$2"; shift 2 ;;
         --runs=*)       RUNS_OVERRIDE="${1#*=}"; shift ;;
+        --parallel)     PARALLEL="${2:-}"; shift 2 ;;
+        --parallel=*)   PARALLEL="${1#*=}"; shift ;;
         --smoke)        SMOKE=1; shift ;;
         --working-tree|--dirty) WORKTREE=1; shift ;;
         --scope)        SCOPES+=("$2"); shift 2 ;;
@@ -79,6 +82,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 command -v jq >/dev/null 2>&1 || { err "jq not on PATH"; exit 2; }
+[[ "$PARALLEL" =~ ^[1-9][0-9]*$ ]] || { err "--parallel needs a positive integer (got '$PARALLEL')"; exit 2; }
 
 meta_field() { jq -r --arg k "$2" --arg d "$3" '.[$k] // $d' "$1"; }
 
@@ -260,15 +264,18 @@ for agent in ${AGENTS[@]+"${AGENTS[@]}"}; do
     log "=== $agent/$case  (profile=$prof, runs=$N, threshold=$thr) ==="
     passes=0; errors=0
 
-    for ((i=1; i<=N; i++)); do
+    # One run of the case, its verdict written to result.json. Runs of a case go
+    # PARALLEL at a time in the background; the tally below reads the files.
+    case_run() {
+        local i="$1" rdir inst ec rc status
         rdir="$RUN_ROOT/$agent/$case/run-$i"
         inst="$rdir/instance"
         mkdir -p "$rdir"
 
         if ! provision_instance "$inst" "$agent"; then
-            err "  run $i: provisioning failed"; errors=$((errors+1))
-            printf '{"status":"ERROR","reason":"provision"}\n' >"$rdir/result.json"
-            continue
+            err "  run $i: provisioning failed"
+            printf '{"agent":"%s","status":"ERROR","reason":"provision"}\n' "$agent" >"$rdir/result.json"
+            return
         fi
 
         [[ -f "$cdir/setup.sh" ]] && { CASE_DIR="$cdir" BASE_COMMIT_COUNT="$BASE_COMMITS" HARNESS_LIB="$TESTS_DIR/lib" \
@@ -288,8 +295,8 @@ for agent in ${AGENTS[@]+"${AGENTS[@]}"}; do
         rc=$?
 
         case "$rc" in
-            0) status="PASS"; passes=$((passes+1)) ;;
-            2) status="ERROR"; errors=$((errors+1)) ;;
+            0) status="PASS" ;;
+            2) status="ERROR" ;;
             *) status="FAIL" ;;
         esac
         log "  run $i: $status ($agent rc=$ec, check rc=$rc)"
@@ -297,6 +304,19 @@ for agent in ${AGENTS[@]+"${AGENTS[@]}"}; do
             "$agent" "$status" "$ec" "$rc" >"$rdir/result.json"
 
         [[ $KEEP -eq 0 ]] && rm -rf "$rdir"/instance* "$rdir/_build" 2>/dev/null
+        return 0
+    }
+
+    i=1
+    while (( i <= N )); do
+        for ((j=0; j<PARALLEL && i<=N; j++, i++)); do case_run "$i" & done
+        wait
+    done
+    for ((i=1; i<=N; i++)); do
+        case "$(jq -r '.status // "ERROR"' "$RUN_ROOT/$agent/$case/run-$i/result.json" 2>/dev/null || echo ERROR)" in
+            PASS)  passes=$((passes+1)) ;;
+            ERROR) errors=$((errors+1)) ;;
+        esac
     done
 
     met=0
