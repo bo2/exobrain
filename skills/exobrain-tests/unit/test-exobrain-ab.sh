@@ -71,12 +71,18 @@ grade() {
     cat "$out"
 }
 
-# make_repo — a git repo carrying a copy of the harness scripts, so run.sh resolves
-# its repo and trunk there and never under the real checkout.
+# make_repo [--connector] — a git repo carrying a copy of the harness scripts, so
+# run.sh resolves its repo and trunk there and never under the real checkout.
+# --connector adds a scripts/connect-agent.sh that wires nothing and succeeds, so the
+# templates build and the matrix runs.
 make_repo() {
     local r="$TEST_DIR/repo"
     mkdir -p "$r/skills/exobrain-ab"
     cp -R "$AB_DIR" "$r/skills/exobrain-ab/scripts"
+    printf 'tmp/\n' > "$r/.gitignore"
+    if [[ "${1:-}" == --connector ]]; then
+        mkdir -p "$r/scripts"; printf '#!/usr/bin/env bash\nexit 0\n' > "$r/scripts/connect-agent.sh"
+    fi
     git -C "$r" init -q -b main
     git -C "$r" -c user.email=t@t.test -c user.name=t add -A
     git -C "$r" -c user.email=t@t.test -c user.name=t commit -qm init
@@ -160,6 +166,33 @@ test_well_formed_rows_reach_the_build() {
     assert_contains "$out" "Building templates" "the run went on to build" || return 1
 }
 
+# ---------------------------------------------------------------------------
+# run.sh — each run builds its templates in a sandbox root of its own
+# ---------------------------------------------------------------------------
+
+test_default_sandbox_root_is_per_run() {
+    local r a b; r="$(make_repo --connector)"
+    printf 'TASKS=(\n"T1|dev|output|ok||Say ok."\n)\n' > "$TEST_DIR/tasks.sh"
+    a="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" BUILD_ONLY=1 bash skills/exobrain-ab/scripts/run.sh /dev/null "$TEST_DIR/tasks.sh" 2>&1 \
+        | sed -n 's/^BUILD_ONLY: templates under \([^ ]*\) .*/\1/p')"
+    b="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" BUILD_ONLY=1 bash skills/exobrain-ab/scripts/run.sh /dev/null "$TEST_DIR/tasks.sh" 2>&1 \
+        | sed -n 's/^BUILD_ONLY: templates under \([^ ]*\) .*/\1/p')"
+    [[ -n "$a" && -n "$b" ]] || { echo "no sandbox root printed: '$a' '$b'"; return 1; }
+    [[ "$a" == */repo/tmp/exobrain-ab/sandboxes/* ]] || { echo "default root not in the repo's tmp/: $a"; return 1; }
+    [[ "$a" != "$b" ]] || { echo "two runs shared one sandbox root: $a"; return 1; }
+    [[ -d "$a/control" && -d "$b/treatment" ]] || { echo "BUILD_ONLY did not keep its templates"; return 1; }
+}
+
+test_default_sandbox_root_is_removed_and_explicit_one_kept() {
+    local r out; r="$(make_repo --connector)"
+    printf 'TASKS=(\n"T1|dev|output|ok||Say ok."\n)\n' > "$TEST_DIR/tasks.sh"
+    out="$(run_matrix "$r" "$TEST_DIR/tasks.sh")" || { echo "$out"; return 1; }
+    assert_eq "" "$(ls "$r/tmp/exobrain-ab/sandboxes" 2>/dev/null)" "a full run removes its own root" || return 1
+    out="$(cd "$r" && PATH="$TEST_DIR/bin:$PATH" SANDBOX_ROOT="$TEST_DIR/shared" \
+        bash skills/exobrain-ab/scripts/run.sh /dev/null "$TEST_DIR/tasks.sh" 1 1 m all 2>&1)" || { echo "$out"; return 1; }
+    [[ -d "$TEST_DIR/shared/control" ]] || { echo "an explicit SANDBOX_ROOT was not kept"; return 1; }
+}
+
 test_shipped_template_passes_its_own_rule() {
     # shellcheck disable=SC1090
     TASKS=(); source "$AB_DIR/tasks.example.sh"
@@ -182,6 +215,8 @@ run_test "a row with an extra field is refused"          test_row_with_extra_fie
 run_test "a row with a missing field is refused"         test_row_with_missing_field_is_refused
 run_test "well-formed rows reach the build"              test_well_formed_rows_reach_the_build
 run_test "the shipped template passes its own rule"      test_shipped_template_passes_its_own_rule
+run_test "each run gets a sandbox root of its own"       test_default_sandbox_root_is_per_run
+run_test "own root removed, explicit root kept"          test_default_sandbox_root_is_removed_and_explicit_one_kept
 
 echo
 if [[ $TESTS_FAILED -gt 0 ]]; then

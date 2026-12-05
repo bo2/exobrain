@@ -103,7 +103,9 @@ any stub. Codex is isolated by its own `CODEX_HOME` inside the sandbox.
 - `scripts/stubs/` — PATH-shadow tool stubs: `example-tool` (the template; add one per measured tool) and `contained-cli`, which every live CLI on this machine symlinks to.
 - `scripts/tasks.example.sh` — the `TASKS=()` format and discriminator constraint.
 
-All sandboxes and results land under the repo's gitignored `tmp/`, with
-`CODEX_HOME` / `OPENCLAW_WORKSPACE` pointed inside the sandbox; the wiring
-mode's write envelope is `knowledge/exobrain/agents.md` § `connect-agent.sh`
-end-to-end.
+All sandboxes and results land under the repo's gitignored `tmp/`: each run builds
+its templates in a sandbox root of its own (`tmp/exobrain-ab/sandboxes/<stamp>-<pid>/`,
+removed at exit unless `BUILD_ONLY`), so concurrent runs never rebuild each other's
+templates; an explicit `SANDBOX_ROOT` is shared and kept. `CODEX_HOME` /
+`OPENCLAW_WORKSPACE` point inside the sandbox; the wiring mode's write envelope is
+`knowledge/exobrain/agents.md` § `connect-agent.sh` end-to-end.

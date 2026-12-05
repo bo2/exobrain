@@ -18,7 +18,9 @@
 #   filter         dev | holdout | all (default) | <task-id>.
 #
 # Env: AGENT (claude|codex, default claude), BASE_REF (default: the repo's trunk),
-#      SANDBOX_ROOT, OUTDIR (both default under the repo's gitignored tmp/),
+#      SANDBOX_ROOT (default: a directory of this run's own under
+#      tmp/exobrain-ab/sandboxes/, removed at exit unless BUILD_ONLY; set it to share
+#      or keep one), OUTDIR (default tmp/exobrain-ab/results/),
 #      MAX_TURNS (14), TIMEOUT (240), BUILD_ONLY (stop after building+wiring).
 #
 # Sandboxes wire as guest (global scope only) — root AGENTS.md/CLAUDE.md + global skills
@@ -45,7 +47,15 @@ BASE_REF="${BASE_REF:-$(default_base)}"; BASE_REF="${BASE_REF:-$(git -C "$REPO" 
 # Sandbox origin = this instance's own origin, so git/gh tasks behave as in the real repo.
 ORIGIN="$(git -C "$REPO" remote get-url origin 2>/dev/null || echo 'https://example.invalid/exobrain.git')"
 export STUBS="$SELF/stubs"
-SANDBOX_ROOT="${SANDBOX_ROOT:-$REPO/tmp/exobrain-ab/sandboxes}"; export SANDBOX_ROOT
+# A sandbox root of the run's own, so two runs on one machine never rebuild each
+# other's templates mid-matrix (each session copies its arm's template as it starts).
+# An explicit SANDBOX_ROOT is shared and kept; the default is removed at exit unless
+# BUILD_ONLY asked to inspect it.
+if [ -z "${SANDBOX_ROOT:-}" ]; then
+  SANDBOX_ROOT="$REPO/tmp/exobrain-ab/sandboxes/$(date +%Y%m%d-%H%M%S)-$$"
+  [ -n "${BUILD_ONLY:-}" ] || trap 'rm -rf "$SANDBOX_ROOT"' EXIT
+fi
+export SANDBOX_ROOT
 OUTDIR="${OUTDIR:-$REPO/tmp/exobrain-ab/results}"; mkdir -p "$OUTDIR" "$SANDBOX_ROOT"
 
 # --- Preflight -------------------------------------------------------------------
