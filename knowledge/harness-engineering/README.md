@@ -16,5 +16,5 @@ Start with [`principles.md`](principles.md) — the cross-cutting doctrine every
 - [`adversarial-verification.md`](adversarial-verification.md) — critic/judge structures, validating the instrument itself, negative controls, contained red-teaming.
 - [`behavioral-testing.md`](behavioral-testing.md) — treating agent context as testable code: A/B of context changes, behavioral suites, harness-fidelity probes.
 - [`gates-and-proof.md`](gates-and-proof.md) — layered gates on what agents ship, and the proof bar for anything that reaches beyond its author.
-- [`orchestration.md`](orchestration.md) — structuring multi-agent work: panels and handoffs.
+- [`orchestration.md`](orchestration.md) — structuring multi-agent work: model tiers, briefs and returns, panels, and handoffs.
 - [`failure-modes.md`](failure-modes.md) — recurring agent failure classes and their engineered counters.
