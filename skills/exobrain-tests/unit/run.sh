@@ -31,6 +31,7 @@ openclaw-cron-sync|test-openclaw-cron-sync.sh|scripts/openclaw-cron-sync.py (cro
 mounts|test-mounts.sh|scripts/mounts.sh, the mounted knowledge index, the mount checks in the healthcheck and validator, and the isolation gate (scripts/mount-isolation.py) through persist
 portable-paths|test-portable-paths.sh|the machine-specific-path gate in validate-exobrain.sh (absolute home paths caught, relative paths through a home/ directory not, non-ASCII names reached through changed-paths.sh)
 secret-scan|test-secret-scan.sh|the secret scan in validate-exobrain.sh (gitleaks over the commits added against the default branch; self-skips without gitleaks)
+healthcheck-clock|test-healthcheck-clock.sh|the clock line in exobrain-healthcheck.sh (local date, time, zone, and offset with the UTC time beside it, on every run)
 scratch-retention|test-scratch-retention.sh|the scratch report in exobrain-healthcheck.sh (tmp/ entries and _cache/ dirs untouched past the window)
 security-findings|test-security-findings.sh|scripts/security-findings.py (the security findings ledger: recording and settling a finding, what the summary flags, every registry error) and the validator and healthcheck gates that read it
 envfile|test-envfile.sh|scripts/envfile.py (the atomic, locked .env reader/writer tool clients share)

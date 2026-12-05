@@ -15,6 +15,9 @@
 #   - scratch (tmp/ entries, _cache/ dirs) untouched for 30 days → name it; a working
 #     copy is deleted with the work that needed it
 #
+# On every run, first, it prints one line with the machine's local date, time, and
+# zone and the UTC time beside it.
+#
 # Connection markers and trunk freshness come from the main checkout. Codex
 # surfaces and skills are checked in the active checkout, including a worktree.
 #
@@ -188,6 +191,17 @@ check_codex_surface() {
         [[ -s "$skill" ]] || problems+=("codex: missing skill $name in $here — $fix")
     done <<< "$resolved"
 }
+
+# 0. The person's clock. An agent's context carries the date but not the time or the
+# zone, so this line is what it reads them from when a reply gives a date or a time.
+clock_line() {
+    local off sign label
+    off="$(date +%z)"; sign="${off:0:1}"
+    label="UTC$sign$((10#${off:1:2}))"
+    [[ "${off:3:2}" != "00" ]] && label+=":${off:3:2}"
+    echo "Local time: $(date '+%a %-d %b %Y %H:%M %Z'), $label ($(date -u '+%a %-d %b %H:%M') UTC)"
+}
+clock_line
 
 # 1. Configured at all?
 if [[ ! -f "$MAIN/.exobrain.json" ]]; then
