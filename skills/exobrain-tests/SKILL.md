@@ -107,6 +107,12 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   unresolvable path, and a grandfathered, workspace, test or feed line pass; a knob's
   numeric default beside its name is caught and a `NAME=value` usage passes; a merge
   subject in a new timeline row is caught.
+- **`test-spec-budget.sh`** — the auto-load word budgets: a changed root or scope spec
+  past its budget is refused naming the budget and what set it (the default, a
+  scope key, or a per-file entry winning over it), an unchanged offender and a README
+  pass, a malformed `budgets` block is refused; the healthcheck names an agent's
+  auto-loaded total (each `@-import` counted once) past `context_words`, silent under
+  it and advisory.
 - **`test-portable-paths.sh`** — `validate-exobrain.sh`'s machine-specific-path gate:
   an absolute `/Users/…` or `/home/…` path in a changed file is caught, while a
   relative path through a directory named `home` or `Users`, a `<name>` placeholder,

@@ -38,6 +38,7 @@ agent-attribution|test-agent-attribution.sh|scripts/strip-agent-attribution.sh (
 index-rows|test-index-rows.sh|the index-row check in validate-exobrain.sh (a row for an optional skill, tool doc, domain, or mount hold that a branch writes past the word cap)
 raw-data|test-raw-data.sh|the raw-format gate in validate-exobrain.sh (raw data added under knowledge/ or workspaces/)
 cross-refs|test-cross-refs.sh|the added-line reference checks in validate-exobrain.sh and scripts/section-refs.py (a § naming no heading of its file, a knob default beside its name, a merge subject in a timeline row)
+spec-budget|test-spec-budget.sh|the auto-load word budgets: a changed spec past its budget in validate-exobrain.sh, the scopes.json budgets shape, and the context total in exobrain-healthcheck.sh
 script-syntax|test-script-syntax.sh|the syntax gates in validate-exobrain.sh (bash -n and python compile over changed scripts)
 validator-scan|test-validator-scan.sh|find_repo pruning in validate-exobrain.sh (gitignored bulk directories are never walked)
 validator-checks|test-validator-checks.sh|the whole-tree checks in validate-exobrain.sh (UPPERCASE names, bash 4 constructs, empty-array expansions, COMPAT markers)

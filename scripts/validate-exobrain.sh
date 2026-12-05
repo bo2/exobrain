@@ -12,7 +12,8 @@
 #   - Custom UPPERCASE.md filenames (allowed: standard open-source +
 #     AI/tool entry-point conventions).
 #   - JSON syntax errors in skills.json, scopes.json, and mounts.json files.
-#   - scopes.json shape (type + collection; reserved/kebab-case rules).
+#   - scopes.json shape (type + collection; reserved/kebab-case rules; the
+#     optional `budgets` block's keys and word counts).
 #   - mounts.json shape: each mount's charter (kebab-case unique name, repo,
 #     audience as person ids, purpose, held domains with a description each,
 #     an optional never block); no name colliding with a local knowledge domain.
@@ -21,6 +22,8 @@
 #   - Relative markdown links escaping the repository in changed files — they
 #     break in every other clone, and from a mounted checkout they reach into the
 #     instance that mounts it. Diff-scoped like the path check below.
+#   - A changed AGENTS.md or agent sidecar past its word budget (scopes.json's
+#     `budgets`, else the defaults in the check).
 #   - In the lines a branch adds to markdown: a `§` reference after a file's name
 #     that names no heading of it (scripts/section-refs.py), a knob's numeric
 #     default beside its EXOBRAIN_* / PERSIST_* name, a TIMELINE.md row carrying a
@@ -188,6 +191,24 @@ if [[ -f "$REPO_DIR/scopes.json" ]] && jq -e . "$REPO_DIR/scopes.json" >/dev/nul
             record "scopes.json: collection '$collection' is not a simple kebab-case segment"
         fi
     done < <(jq -r '(.scopes // [])[] | [(.type // ""), (.collection // "")] | @tsv' "$REPO_DIR/scopes.json" 2>/dev/null)
+    # `budgets`, when present (knowledge/exobrain/scopes.md § Budgets): spec_words_root,
+    # spec_words and context_words are positive whole numbers; spec_words_for maps a
+    # spec path to one. An unknown key is refused, since a misspelt budget would
+    # otherwise silently leave the default in force.
+    while IFS= read -r bad; do
+        [[ -n "$bad" ]] && record "scopes.json: budgets.$bad — spec_words_root, spec_words and context_words take a positive whole number; spec_words_for maps a spec path to one"
+    done < <(jq -r '
+        def count: type == "number" and . > 0 and . == floor;
+        if has("budgets") | not then empty
+        elif (.budgets | type) != "object" then "(the block) is not an object"
+        else .budgets | to_entries[]
+            | if .key == "spec_words_for" then
+                  (if (.value | type) == "object" then (.value | to_entries[] | select(.value | count | not) | "spec_words_for.\(.key) is not a word count")
+                   else "spec_words_for is not an object" end)
+              elif (.key | IN("spec_words_root", "spec_words", "context_words")) then
+                  (if (.value | count) then empty else "\(.key) is not a word count" end)
+              else "\(.key) is not a budget" end
+        end' "$REPO_DIR/scopes.json" 2>/dev/null)
 fi
 
 # ---------------------------------------------------------------------------
@@ -655,6 +676,53 @@ if [[ -n "$default_ref" && -f "$REPO_DIR/mounts.json" && -f "$INSTANCE_DIR/scrip
     if (( _cite_unchecked > 0 )) && ! $QUIET; then
         echo "note: $_cite_unchecked mount citation(s) not checked — the mount is not enabled on this machine"
     fi
+fi
+
+# ---------------------------------------------------------------------------
+# Auto-loaded spec budget — every word of an AGENTS.md or agent sidecar (CLAUDE.md,
+# CODEX.md, OPENCLAW.md) loads into every session of its scope, so a changed one is
+# held to a word budget (AGENTS.md § Conventions: keep auto-loaded specs tight).
+# The budget is scopes.json's `budgets` block (knowledge/exobrain/scopes.md §
+# Budgets): spec_words_for.<path> for one file, else spec_words_root at the repo
+# root and spec_words at any other scope, else the defaults below. The refusal
+# names the budget and what set it. Diff-scoped: a file already over its budget is
+# refused only when a branch changes it.
+# ---------------------------------------------------------------------------
+
+SPEC_WORDS_ROOT_DEFAULT=1500
+SPEC_WORDS_DEFAULT=400
+
+# budget_setting <key> [<path>] — scopes.json's .budgets.<key>, or the entry for
+# <path> under it, when that is a number; nothing otherwise.
+budget_setting() {
+    [[ -f "$REPO_DIR/scopes.json" ]] || return 0
+    jq -r --arg k "$1" --arg p "${2:-}" \
+        '.budgets[$k] // empty | if $p != "" then (objects | .[$p]) else . end | numbers' \
+        "$REPO_DIR/scopes.json" 2>/dev/null
+}
+
+if [[ -n "$default_ref" ]]; then
+    while IFS= read -r f; do
+        case "${f##*/}" in AGENTS.md|CLAUDE.md|CODEX.md|OPENCLAW.md) ;; *) continue ;; esac
+        case "$f" in knowledge/*|workspaces/*|tmp/*|*/_raw/*) continue ;; esac
+        [[ -f "$REPO_DIR/$f" ]] || continue
+        if [[ "$f" == */* ]]; then spec_key=spec_words; spec_budget=$SPEC_WORDS_DEFAULT
+        else spec_key=spec_words_root; spec_budget=$SPEC_WORDS_ROOT_DEFAULT; fi
+        spec_set="$(budget_setting spec_words_for "$f")"
+        if [[ -n "$spec_set" ]]; then
+            spec_budget="$spec_set"; spec_where="budgets.spec_words_for in scopes.json"
+        else
+            spec_set="$(budget_setting "$spec_key")"
+            if [[ -n "$spec_set" ]]; then
+                spec_budget="$spec_set"; spec_where="budgets.$spec_key in scopes.json"
+            else
+                spec_where="the default; scopes.json's budgets.$spec_key, or budgets.spec_words_for for this file, sets another"
+            fi
+        fi
+        spec_words="$(wc -w < "$REPO_DIR/$f" | tr -d ' ')"
+        (( spec_words > ${spec_budget%.*} )) && \
+            record "auto-loaded spec over budget: $f is $spec_words words, budget $spec_budget ($spec_where) — keep the rule, move the depth to a doc read on demand (AGENTS.md § Conventions)"
+    done < <(changed_files)
 fi
 
 # ---------------------------------------------------------------------------

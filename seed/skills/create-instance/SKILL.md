@@ -64,7 +64,7 @@ Create under `$DST`:
   delete the leading template comment.
 - Per-agent root sidecar — copy `$SRC/CLAUDE.md` (and/or `CODEX.md`/`OPENCLAW.md`)
   for the agents they chose.
-- `scopes.json` — copy `$SRC/scopes.json` (declares collection→type labels).
+- `scopes.json`, `scopes.schema.json` — copy from `$SRC` (collection→type labels and the optional auto-load word budgets).
 - `tools/` — copy `$SRC/tools/` (the catalog `README.md` + the `example-tool.md` template).
 - `skills.schema.json` — copy `$SRC/skills.schema.json`.
 - `skills.json` — register the copied global skills. Each is a declaration with
