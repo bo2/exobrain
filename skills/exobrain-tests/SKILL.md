@@ -115,6 +115,11 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   pass, a malformed `budgets` block is refused; the healthcheck names an agent's
   auto-loaded total (each `@-import` counted once) past `context_words`, silent under
   it and advisory.
+- **`test-email-addresses.sh`** — `validate-exobrain.sh`'s email-address gate: more than
+  the allowed distinct addresses added to one file are refused, `_raw/` included, while
+  repeats in another case, reserved example and test domains, role mailboxes,
+  look-alikes, listed own domains with their subdomains, and lines already on the
+  default branch are not counted; the limit is a setting, and a non-number is refused.
 - **`test-portable-paths.sh`** — `validate-exobrain.sh`'s machine-specific-path gate:
   an absolute `/Users/…` or `/home/…` path in a changed file is caught, while a
   relative path through a directory named `home` or `Users`, a `<name>` placeholder,

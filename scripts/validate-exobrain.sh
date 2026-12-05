@@ -30,6 +30,9 @@
 #     that names no heading of it (scripts/section-refs.py), a knob's numeric
 #     default beside its EXOBRAIN_* / PERSIST_* name, a TIMELINE.md row carrying a
 #     merge commit's subject.
+#   - More distinct email addresses added to one file than
+#     EXOBRAIN_OUTSIDE_ADDRESS_MAX allows — reserved example domains, role
+#     mailboxes and EXOBRAIN_OWN_MAIL_DOMAINS not counted.
 #   - An index row a branch writes that the index would cut: an optional skill's
 #     `summary:` or first description sentence, a tool doc's first sentence, a
 #     domain README's or a mount hold's first summary sentence, past the word cap
@@ -803,6 +806,52 @@ if [[ -n "$default_ref" ]]; then
             [[ -n "$hit" ]] && record "section reference names no heading of its file — repoint the § at a heading or bold label of that file, or drop it: $f:$hit"
         done < <(added_lines "$f" | python3 "$INSTANCE_DIR/scripts/section-refs.py" "$REPO_DIR" "$f")
     done < <(changed_files)
+fi
+
+# ---------------------------------------------------------------------------
+# Email addresses — a list of people is raw data: it stays in the system that
+# holds it, and the exobrain names a person by an ID or the record that holds
+# their case (knowledge/exobrain/entities.md § Synthesized, not raw). A branch that
+# adds more than EXOBRAIN_OUTSIDE_ADDRESS_MAX distinct addresses to one file is
+# refused, counted on the lines it adds. Not counted: the domains reserved for
+# examples and tests (example.com/.org/.net, .example, .test, .invalid, localhost)
+# — what a fixture uses — role mailboxes (noreply@, postmaster@, …), look-alikes
+# that are no address (icon@2x.png), and the exobrain's own domains and their
+# subdomains, listed space-separated in EXOBRAIN_OWN_MAIL_DOMAINS (empty unless
+# set). Diff-scoped, so a file already holding addresses is grandfathered; no tree
+# is exempt, _raw/ and workspaces/ included.
+# ---------------------------------------------------------------------------
+
+OUTSIDE_ADDRESS_MAX="${EXOBRAIN_OUTSIDE_ADDRESS_MAX:-5}"
+_own_mail_re='^$'
+_own_mail_domains="${EXOBRAIN_OWN_MAIL_DOMAINS:-}"
+if [[ -n "${_own_mail_domains// /}" ]]; then
+    _own_mail_re="@([a-z0-9-]+\\.)*($(tr '[:upper:]' '[:lower:]' <<< "$_own_mail_domains" \
+        | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/[[:space:]]\{1,\}/|/g' -e 's/\./\\./g'))\$"
+fi
+
+# outside_addresses — the distinct counted addresses in the text on stdin, lowercased.
+outside_addresses() {
+    grep -oE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}' \
+        | tr '[:upper:]' '[:lower:]' | sort -u \
+        | grep -vE '@(example\.(com|org|net)|([a-z0-9-]+\.)*(example|test|invalid|localhost))$' \
+        | grep -vE '\.(png|jpe?g|gif|svg|webp|ico|css|js|ts|json|md|py|sh|html?)$' \
+        | grep -vE '^(noreply|no-reply|donotreply|do-not-reply|mailer-daemon|postmaster|hostmaster|webmaster|abuse|security|privacy|support|help|info|hello|admin|git|notifications?)@' \
+        | grep -vE "$_own_mail_re"
+}
+
+if [[ -n "$default_ref" ]]; then
+    if ! [[ "$OUTSIDE_ADDRESS_MAX" =~ ^[0-9]+$ ]]; then
+        record "EXOBRAIN_OUTSIDE_ADDRESS_MAX is '$OUTSIDE_ADDRESS_MAX', not a whole number"
+    else
+        while IFS= read -r f; do
+            [[ -n "$f" && -f "$REPO_DIR/$f" ]] || continue
+            n_addr="$(added_lines "$f" | outside_addresses | wc -l | tr -d ' ')"
+            if (( n_addr > OUTSIDE_ADDRESS_MAX )); then
+                record "$n_addr email addresses added to one file (more than $OUTSIDE_ADDRESS_MAX) — a list of people is raw data: keep it in its own system and name a person by ID or record (knowledge/exobrain/entities.md § Synthesized, not raw): $f"
+            fi
+        done < <(changed_files)
+    fi
 fi
 
 # ---------------------------------------------------------------------------
