@@ -48,8 +48,8 @@ general doctrine these suites implement is `knowledge/harness-engineering/behavi
 ## unit/ — the deterministic machinery suite
 
 Hermetic tests of the framework scripts this instance carries under `scripts/` and of
-the code a skill carries. The runner holds no list: it discovers each harness beside
-what it tests (see *Add a unit harness* below). Each harness builds isolated fake exobrains in temp dirs and calls the script under test
+the code a skill carries. The runner discovers each harness beside what it tests
+(see *Add a unit harness* below). Each harness builds isolated fake exobrains in temp dirs and calls the script under test
 directly — no agent CLI, no network, no credentials, nothing touching the real repo
 or `~/`. Free to run, so it is the suite to reach for on any machinery change.
 
