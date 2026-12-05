@@ -5,7 +5,7 @@ description: "Audit a doc/spec against its readers before it lands — the heavy
 
 # exobrain-authoring-audit
 
-Operationalizes the **Reader Lens** principle (root `AGENTS.md`) for substantial writing: scope a doc by *who reads it* before drafting, and audit a draft for facts no reader needs. The principle is the always-on lens; this skill is its heavy tool — model readers, derive scope, verify contested facts against real demand.
+Operationalizes the **reader lens** (root `AGENTS.md` § Writing; in full, `knowledge/exobrain/writing.md` § Reader lens) for substantial writing: scope a doc by *who reads it* before drafting, and audit a draft for facts no reader needs. The principle is the always-on lens; this skill is its heavy tool — model readers, derive scope, verify contested facts against real demand.
 
 ## When to use
 

@@ -113,8 +113,9 @@ security_report() {
     echo "  Details: scripts/security-findings.py list"
 }
 
-# Scratch past its session (AGENTS.md § Synthesized knowledge: a working copy — a
-# database dump, an identity document — is deleted with the work that needed it).
+# Scratch past its session (knowledge/exobrain/entities.md § Synthesized, not raw: a
+# working copy — a database dump, an identity document — is deleted with the work
+# that needed it).
 # Reads the MAIN checkout's gitignored tmp/ entries and every _cache/ under
 # knowledge/ and workspaces/, naming each with no file touched in
 # EXOBRAIN_SCRATCH_DAYS days (30). Advisory: the healthcheck deletes nothing.
@@ -142,7 +143,7 @@ scratch_report() {
         (( shown < 10 )) || { echo "  … and $(( ${#stale[@]} - shown )) more"; break; }
         echo "  - $entry"; shown=$((shown + 1))
     done
-    echo "  Delete what its work no longer needs; what must stay goes to its own system or the file store a connected scope names (AGENTS.md § Synthesized knowledge)."
+    echo "  Delete what its work no longer needs; what must stay goes to its own system or the file store a connected scope names (knowledge/exobrain/entities.md § Synthesized, not raw)."
 }
 
 problems=()

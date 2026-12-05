@@ -640,7 +640,7 @@ fi
 
 # ---------------------------------------------------------------------------
 # Raw data — the exobrain holds what was made from data; the data stays in its own
-# system or the person's file store (AGENTS.md § Synthesized knowledge, not raw data). A file
+# system or the person's file store (knowledge/exobrain/entities.md § Synthesized, not raw). A file
 # in an unambiguously raw format newly ADDED under knowledge/ or workspaces/ is
 # blocked; files already tracked are left alone. Text formats (CSV, JSON, …) pass,
 # being as often derived as raw, and so do PNG, SVG, and GIF, the formats charts
@@ -653,7 +653,7 @@ if [[ -n "$default_ref" ]]; then
         [[ -n "$f" ]] || continue
         case "$f" in knowledge/*|workspaces/*) ;; *) continue ;; esac
         if grep -qiE "$RAW_FORMAT_RE" <<< "$f"; then
-            record "raw-format file added — keep raw data in its own system or the person's file store, and link it (AGENTS.md § Synthesized knowledge, not raw data): $f"
+            record "raw-format file added — keep raw data in its own system or the person's file store, and link it (knowledge/exobrain/entities.md § Synthesized, not raw): $f"
         fi
     done < <(changed_files --added)
 fi
@@ -830,6 +830,6 @@ if ! $QUIET; then
         echo "  - $v"
     done
     echo ""
-    echo "See AGENTS.md § Conventions for the naming and scope rules."
+    echo "See AGENTS.md § Conventions and knowledge/exobrain/writing.md § Names for the naming and scope rules."
 fi
 exit 1

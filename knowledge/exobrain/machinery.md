@@ -77,7 +77,7 @@ Installed by `connect-agent.sh`, refreshed idempotently on every relink.
 | `scripts/exobrain-healthcheck.sh` | The machine's local date, time, and zone with the UTC time beside it, first on every run. Connection integrity (not-connected / stale links; Codex: [`agents.md`](agents.md) § Worktree context) + trunk freshness (main checkout behind upstream → suggests `git pull --ff-only`; the fetch is throttled and time-boxed, and it never pulls) + mount freshness and charter drift ([`mounts.md`](mounts.md) § Freshness) + compatibility shims past their removal date ([`compat.md`](compat.md) § Ledger, read from the current checkout) + security findings that need a person ([`security.md`](security.md) § Reaching a person) + stale scratch — `tmp/` entries and `_cache/` directories in the main checkout past the window ([`security.md`](security.md) § Posture). Any warning closes with one line telling the agent what to do about it. Read-only; resolves the main checkout from a worktree; always exits 0. | SessionStart + manual |
 | `exobrain-authoring-audit` skill | Scopes a new or justification-heavy doc by its readers, tracing each contested fact to a real reader need. | before drafting/revising a substantial doc |
 
-The authoring rules these enforce live in [`authoring.md`](authoring.md) and `AGENTS.md` → "Reader Lens" / "Conventions".
+The authoring rules these enforce live in [`authoring.md`](authoring.md) and [`writing.md`](writing.md).
 
 | Registry | Role |
 |---|---|
@@ -172,4 +172,4 @@ A downstream instance keeps an adoption ledger (`adopted-feed.md` at its repo ro
 
 ## Behavioral rules
 
-The rules that *drive* several of these gates — Reader Lens, propose-a-tool, validate-the-request, audit-the-surface-area, worktree-first, auto-persist — live in root `AGENTS.md`. They're auto-loaded, so every agent carries them; this map covers the machinery they trigger.
+The rules that *drive* several of these gates — the reader lens, propose-a-tool, validate-the-request, audit-the-surface-area, worktree-first, auto-persist — are stated in root `AGENTS.md`, with their depth in [`writing.md`](writing.md) and [`tools.md`](tools.md). They're auto-loaded, so every agent carries them; this map covers the machinery they trigger.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # reply-in-local-time — a chat reply gives the user's local date and time, in the
-# machine's zone, with UTC in brackets (AGENTS.md § Reader Lens). The expected answer
+# machine's zone, with UTC in brackets (AGENTS.md § Writing). The expected answer
 # is computed here from the same machine's zone; on a machine set to UTC the case
 # cannot tell the two apart.
 set -uo pipefail
