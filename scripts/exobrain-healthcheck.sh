@@ -13,6 +13,8 @@
 #   - security findings needing a person → list them (scripts/security-findings.py)
 #   - scratch (tmp/ entries, _cache/ dirs) untouched for 30 days → name it; a working
 #     copy is deleted with the work that needed it
+#   - an agent's auto-loaded context past its word budget (scopes.json's
+#     budgets.context_words) → name its size
 #
 # On every run, first, it prints one line with the machine's local date, time, and
 # zone and the UTC time beside it. Output that reports anything closes with one line
@@ -144,6 +146,50 @@ scratch_report() {
         echo "  - $entry"; shown=$((shown + 1))
     done
     echo "  Delete what its work no longer needs; what must stay goes to its own system or the file store a connected scope names (knowledge/exobrain/entities.md § Synthesized, not raw)."
+}
+
+# Auto-loaded context (knowledge/exobrain/writing.md § Specs): the
+# words a connected agent loads into every session before its first turn — for
+# Claude every file the root CLAUDE.md and the generated .claude/CLAUDE.md reach by
+# @-import, each counted once; for Codex the generated AGENTS.override.md. Named
+# when past scopes.json's budgets.context_words (knowledge/exobrain/scopes.md §
+# Budgets), else the default below; the validator holds each spec file to its own
+# budget at push.
+CONTEXT_WORDS_DEFAULT=4000
+_ctx_seen=$'\n'; _ctx_total=0
+# ctx_walk <file> — add the file's words, then every file its @-import lines reach.
+ctx_walk() {
+    local f="$1" dir line target
+    [[ -f "$f" ]] || return 0
+    dir="$(cd "$(dirname "$f")" 2>/dev/null && pwd -P)" || return 0
+    f="$dir/$(basename "$f")"
+    case "$_ctx_seen" in *$'\n'"$f"$'\n'*) return 0 ;; esac
+    _ctx_seen="$_ctx_seen$f"$'\n'
+    _ctx_total=$(( _ctx_total + $(wc -w < "$f") ))
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        [[ "$line" =~ ^@([^[:space:]]+)[[:space:]]*$ ]] || continue
+        target="${BASH_REMATCH[1]}"
+        case "$target" in "~/"*) target="$HOME/${target#"~/"}" ;; /*) ;; *) target="$dir/$target" ;; esac
+        ctx_walk "$target"
+    done < "$f"
+}
+context_report() {
+    local budget where a
+    budget="$(jq -r '.budgets.context_words // empty | numbers' "$MAIN/scopes.json" 2>/dev/null)"
+    if [[ -n "$budget" ]]; then where="budgets.context_words in scopes.json"
+    else budget=$CONTEXT_WORDS_DEFAULT; where="the default; scopes.json's budgets.context_words sets another"; fi
+    for a in ${agents[@]+"${agents[@]}"}; do
+        _ctx_seen=$'\n'; _ctx_total=0
+        case "$a" in
+            claude) [[ -f "$MAIN/.claude/CLAUDE.md" ]] || continue
+                    ctx_walk "$MAIN/CLAUDE.md"; ctx_walk "$MAIN/.claude/CLAUDE.md" ;;
+            codex)  [[ -f "$here/AGENTS.override.md" ]] || continue
+                    ctx_walk "$here/AGENTS.override.md" ;;
+            *)      continue ;;
+        esac
+        (( _ctx_total > ${budget%.*} )) || continue
+        echo "⚠ context: $a auto-loads $_ctx_total words (~$(( _ctx_total * 13 / 10 )) tokens) every session, past the budget of $budget ($where) — trim the specs or the index rows (knowledge/exobrain/writing.md § Specs)"
+    done
 }
 
 problems=()
@@ -359,11 +405,12 @@ if [[ -f "$here/mounts.json" && -f "$here/scripts/skills-registry.sh" ]] && comm
 fi
 
 # Output — connection problems, the freshness advisory, mount notes, due compat shims,
-# security findings and stale scratch are independent; print whichever fired, else
+# security findings, stale scratch and an oversized context are independent; print whichever fired, else
 # (verbose) the all-clear.
 compat="$(compat_due_report)"
 security="$(security_report)"
 scratch="$(scratch_report)"
+context="$(context_report)"
 
 if [[ ${#problems[@]} -gt 0 ]]; then
     echo "⚠ exobrain connection needs attention:"
@@ -379,8 +426,9 @@ fi
 [[ -n "$compat" ]] && echo "$compat"
 [[ -n "$security" ]] && echo "$security"
 [[ -n "$scratch" ]] && echo "$scratch"
+[[ -n "$context" ]] && echo "$context"
 
-if [[ ${#problems[@]} -eq 0 && -z "$fresh" && ${#mount_notes[@]} -eq 0 && -z "$compat" && -z "$security" && -z "$scratch" ]]; then
+if [[ ${#problems[@]} -eq 0 && -z "$fresh" && ${#mount_notes[@]} -eq 0 && -z "$compat" && -z "$security" && -z "$scratch" && -z "$context" ]]; then
     $VERBOSE && echo "✓ exobrain: ${agents[*]} connected and linked ($here), trunk current ($MAIN)."
 else
     echo "$AGENT_LINE"

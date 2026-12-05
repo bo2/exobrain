@@ -103,6 +103,25 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   bank export newly added under `knowledge/` or `workspaces/` is caught (any extension
   case), while an already-tracked file, text/SQL/chart formats, and paths outside those
   trees pass.
+- **`test-cross-refs.sh`** — `validate-exobrain.sh`'s added-line reference checks: a
+  `§` reference after a file's name that names no heading or bold label of it is
+  caught in each form `section-refs.py` reads, while a prefix, a numbered heading, an
+  unresolvable path, and a grandfathered, workspace, test or feed line pass; a knob's
+  numeric default beside its name is caught and a `NAME=value` usage passes; a merge
+  subject in a new timeline row is caught; a link into a dated workspace from a domain,
+  skill or spec is caught, while the workspaces guide, a timeline, a feed card, a link
+  between workspaces and a link already on the default branch pass.
+- **`test-spec-budget.sh`** — the auto-load word budgets: a changed root or scope spec
+  past its budget is refused naming the budget and what set it (the default, a
+  scope key, or a per-file entry winning over it), an unchanged offender and a README
+  pass, a malformed `budgets` block is refused; the healthcheck names an agent's
+  auto-loaded total (each `@-import` counted once) past `context_words`, silent under
+  it and advisory.
+- **`test-email-addresses.sh`** — `validate-exobrain.sh`'s email-address gate: more than
+  the allowed distinct addresses added to one file are refused, `_raw/` included, while
+  repeats in another case, reserved example and test domains, role mailboxes,
+  look-alikes, listed own domains with their subdomains, and lines already on the
+  default branch are not counted; the limit is a setting, and a non-number is refused.
 - **`test-portable-paths.sh`** — `validate-exobrain.sh`'s machine-specific-path gate:
   an absolute `/Users/…` or `/home/…` path in a changed file is caught, while a
   relative path through a directory named `home` or `Users`, a `<name>` placeholder,

@@ -28,6 +28,22 @@ A scope's **type** (person / group / team / host / …) is cosmetic — inferred
 
 "Any other type when needed" = make a directory with an `AGENTS.md`. `scopes.json` is metadata, never identification.
 
+## Budgets
+
+Every word an agent auto-loads costs tokens in every session, so the spec rules in [`writing.md`](writing.md) § Specs carry numbers, set in the optional `budgets` block of the same `scopes.json` (schema: `scopes.schema.json`):
+
+- `spec_words_root` — the word budget for a root `AGENTS.md` or agent sidecar (`CLAUDE.md`, `CODEX.md`, `OPENCLAW.md`);
+- `spec_words` — the same at any other scope;
+- `spec_words_for` — one spec's own budget, keyed by its repo path, winning over both;
+- `context_words` — the total a connected agent auto-loads (specs plus generated indexes).
+
+`validate-exobrain.sh` refuses a branch that changes a spec past its budget and names the budget and the key that set it; the healthcheck names an agent's total once it passes `context_words`. An unset key takes the reading script's default.
+
+```json
+{ "scopes": [ { "type": "person", "collection": "people" } ],
+  "budgets": { "spec_words_for": { "groups/acme/AGENTS.md": 600 } } }
+```
+
 ## The local scope
 
 `local/` at the repo root is a standalone **gitignored** scope for private context that must never land in the repo — org identifiers, internal hostnames, anything unpublishable. Every *tracked* scope (person and group included) is visible to anyone with repo access; `local/` is the one layer that stays on the machine. It is an ordinary scope in every other way — an `AGENTS.md` dir, connected as a leaf, resolved through the same walk. Because it is not a person-type scope, a setup that connects only `local/` carries no person id in its chain — set `person` in `.exobrain.json` so skill owner-match still works.

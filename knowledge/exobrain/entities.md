@@ -52,6 +52,8 @@ A working copy dies with the work: a dump or a document copied in for a session 
 
 The scope whose people share the folder names it and the tool that reaches it in its `AGENTS.md` — a person scope for a personal folder, a shared scope for one several people use; until one does, ask the person where such a file should go rather than committing it.
 
+A list of people is raw data too: it stays in the system that holds it, and a file names a person by an ID or the record that holds their case. `validate-exobrain.sh` refuses a branch that adds more distinct email addresses to one file than `EXOBRAIN_OUTSIDE_ADDRESS_MAX` allows, counted on the lines it adds; addresses at the domains reserved for examples and tests, role mailboxes, and the exobrain's own domains (`EXOBRAIN_OWN_MAIL_DOMAINS`, empty unless set) are not counted.
+
 `validate-exobrain.sh` blocks a file in an unambiguously raw format — photos, PDFs, office documents, email and bank exports, GEDCOM, archives, audio, video — newly added under `knowledge/` or `workspaces/`. Files already tracked are left alone. CSV, JSON, and other text formats pass the gate, as do PNG, SVG, and GIF, because they are as often derived as raw (a chart, a recording of the work); for those, the table decides.
 
 ## Entry points

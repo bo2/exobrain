@@ -12,7 +12,8 @@
 #   - Custom UPPERCASE.md filenames (allowed: standard open-source +
 #     AI/tool entry-point conventions).
 #   - JSON syntax errors in skills.json, scopes.json, and mounts.json files.
-#   - scopes.json shape (type + collection; reserved/kebab-case rules).
+#   - scopes.json shape (type + collection; reserved/kebab-case rules; the
+#     optional `budgets` block's keys and word counts).
 #   - models.json shape (root, optional): valid JSON; per agent the harnesses run
 #     (claude, codex) a non-empty production model and, when present, a non-empty
 #     fast one; no other keys.
@@ -24,6 +25,17 @@
 #   - Relative markdown links escaping the repository in changed files — they
 #     break in every other clone, and from a mounted checkout they reach into the
 #     instance that mounts it. Diff-scoped like the path check below.
+#   - A Markdown link from a file outside workspaces/ into a dated workspace, in
+#     the lines a branch adds (TIMELINE.md and feed cards exempt).
+#   - A changed AGENTS.md or agent sidecar past its word budget (scopes.json's
+#     `budgets`, else the defaults in the check).
+#   - In the lines a branch adds to markdown: a `§` reference after a file's name
+#     that names no heading of it (scripts/section-refs.py), a knob's numeric
+#     default beside its EXOBRAIN_* / PERSIST_* name, a TIMELINE.md row carrying a
+#     merge commit's subject.
+#   - More distinct email addresses added to one file than
+#     EXOBRAIN_OUTSIDE_ADDRESS_MAX allows — reserved example domains, role
+#     mailboxes and EXOBRAIN_OWN_MAIL_DOMAINS not counted.
 #   - An index row a branch writes that the index would cut: an optional skill's
 #     `summary:` or first description sentence, a tool doc's first sentence, a
 #     domain README's or a mount hold's first summary sentence, past the word cap
@@ -213,6 +225,24 @@ if [[ -f "$REPO_DIR/scopes.json" ]] && jq -e . "$REPO_DIR/scopes.json" >/dev/nul
             record "scopes.json: collection '$collection' is not a simple kebab-case segment"
         fi
     done < <(jq -r '(.scopes // [])[] | [(.type // ""), (.collection // "")] | @tsv' "$REPO_DIR/scopes.json" 2>/dev/null)
+    # `budgets`, when present (knowledge/exobrain/scopes.md § Budgets): spec_words_root,
+    # spec_words and context_words are positive whole numbers; spec_words_for maps a
+    # spec path to one. An unknown key is refused, since a misspelt budget would
+    # otherwise silently leave the default in force.
+    while IFS= read -r bad; do
+        [[ -n "$bad" ]] && record "scopes.json: budgets.$bad — spec_words_root, spec_words and context_words take a positive whole number; spec_words_for maps a spec path to one"
+    done < <(jq -r '
+        def count: type == "number" and . > 0 and . == floor;
+        if has("budgets") | not then empty
+        elif (.budgets | type) != "object" then "(the block) is not an object"
+        else .budgets | to_entries[]
+            | if .key == "spec_words_for" then
+                  (if (.value | type) == "object" then (.value | to_entries[] | select(.value | count | not) | "spec_words_for.\(.key) is not a word count")
+                   else "spec_words_for is not an object" end)
+              elif (.key | IN("spec_words_root", "spec_words", "context_words")) then
+                  (if (.value | count) then empty else "\(.key) is not a word count" end)
+              else "\(.key) is not a budget" end
+        end' "$REPO_DIR/scopes.json" 2>/dev/null)
 fi
 
 # ---------------------------------------------------------------------------
@@ -491,6 +521,17 @@ if [[ -n "$default_ref" && ! -f "$INSTANCE_DIR/scripts/changed-paths.sh" ]]; the
     default_ref=""
 fi
 
+# added_lines <path> — the lines the branch's commits add to <path>, each as
+# "<line number>:<text>", read off a zero-context diff against the default branch.
+# A check reading these refuses only what a branch writes: a line already on the
+# default branch is grandfathered even when the branch edits its file.
+added_lines() {
+    git -C "$REPO_DIR" -c core.quotePath=false diff --no-color -U0 "$default_ref...HEAD" -- ":(literal)$1" 2>/dev/null \
+    | awk '/^@@ /              { n = $3; sub(/^\+/, "", n); sub(/,.*/, "", n); n += 0; hunk = 1; next }
+           /^\+\+\+ / && !hunk { next }
+           /^\+/               { printf "%d:%s\n", n, substr($0, 2); n++; next }'
+}
+
 # ---------------------------------------------------------------------------
 # Portability — machine-specific absolute paths outside host scope. Files at
 # global, group, and person scope are shared across machines, so a /Users/<someone>/
@@ -597,6 +638,14 @@ fi
 # another instance (its src/<name>/) it reaches into that instance, which a mount
 # never references (knowledge/exobrain/mounts.md). Diff-scoped like the path
 # check above; _raw/ exempt.
+#
+# Links into a workspace — a workspace is point-in-time, so a surface that must
+# stay current (a knowledge domain, a skill, a spec, a tool doc) cites one in prose
+# as provenance, never by link (AGENTS.md § Content; knowledge/exobrain/entities.md
+# § Promote, don't link). A link from a file outside workspaces/ into a dated
+# workspace (workspaces/YYYY/…) is refused in the lines a branch adds; a link to
+# workspaces/README.md, the guide, passes. A record cites a workspace by design, so
+# TIMELINE.md and a feed card are exempt.
 # ---------------------------------------------------------------------------
 
 # link_escapes <repo-relative-file> <relative-target> — true when the target,
@@ -616,6 +665,24 @@ link_escapes() {
     return 1
 }
 
+# link_into_workspace <repo-relative-file> <relative-target> — true when a file
+# outside workspaces/ links into a dated workspace, the target resolved from the
+# file's directory.
+link_into_workspace() {
+    case "$1" in workspaces/*|tmp/*) return 1 ;; esac
+    local dir resolved="" seg
+    dir="$(dirname "$1")"; [[ "$dir" == "." ]] && dir=""
+    local IFS=/
+    for seg in $dir $2; do
+        case "$seg" in
+            ""|.) ;;
+            ..)   if [[ "$resolved" == */* ]]; then resolved="${resolved%/*}"; else resolved=""; fi ;;
+            *)    resolved="${resolved:+$resolved/}$seg" ;;
+        esac
+    done
+    [[ "$resolved" =~ ^workspaces/[0-9]{4}/ ]]
+}
+
 if [[ -n "$default_ref" ]]; then
     while IFS= read -r f; do
         [[ "$f" == *.md ]] || continue
@@ -629,6 +696,17 @@ if [[ -n "$default_ref" ]]; then
                 record "relative link escapes the repository — link inside it, or name the other repository (knowledge/exobrain/mounts.md): $f:${hit%%:*}"
             fi
         done < <(grep -noE '\]\([^)[:space:]]+' "$REPO_DIR/$f" 2>/dev/null)
+        case "$f" in TIMELINE.md|*/TIMELINE.md|seed/feed/*) continue ;; esac
+        while IFS= read -r hit; do
+            [[ -n "$hit" ]] || continue
+            while IFS= read -r target; do
+                target="${target#](}"; target="${target%%#*}"
+                case "$target" in ""|*://*|mailto:*|/*|"~"*) continue ;; esac
+                if link_into_workspace "$f" "$target"; then
+                    record "link into a workspace from a surface that must stay current — promote what is durable, and cite the workspace in prose as provenance (AGENTS.md § Content; knowledge/exobrain/entities.md § Promote, don't link): $f:${hit%%:*}"
+                fi
+            done < <(grep -oE '\]\([^)[:space:]]+' <<< "${hit#*:}")
+        done < <(added_lines "$f")
     done < <(changed_files)
 fi
 
@@ -668,6 +746,141 @@ if [[ -n "$default_ref" && -f "$REPO_DIR/mounts.json" && -f "$INSTANCE_DIR/scrip
     done < <(mounts_list "$REPO_DIR")
     if (( _cite_unchecked > 0 )) && ! $QUIET; then
         echo "note: $_cite_unchecked mount citation(s) not checked — the mount is not enabled on this machine"
+    fi
+fi
+
+# ---------------------------------------------------------------------------
+# Auto-loaded spec budget — every word of an AGENTS.md or agent sidecar (CLAUDE.md,
+# CODEX.md, OPENCLAW.md) loads into every session of its scope, so a changed one is
+# held to a word budget (knowledge/exobrain/writing.md § Specs).
+# The budget is scopes.json's `budgets` block (knowledge/exobrain/scopes.md §
+# Budgets): spec_words_for.<path> for one file, else spec_words_root at the repo
+# root and spec_words at any other scope, else the defaults below. The refusal
+# names the budget and what set it. Diff-scoped: a file already over its budget is
+# refused only when a branch changes it.
+# ---------------------------------------------------------------------------
+
+SPEC_WORDS_ROOT_DEFAULT=1500
+SPEC_WORDS_DEFAULT=400
+
+# budget_setting <key> [<path>] — scopes.json's .budgets.<key>, or the entry for
+# <path> under it, when that is a number; nothing otherwise.
+budget_setting() {
+    [[ -f "$REPO_DIR/scopes.json" ]] || return 0
+    jq -r --arg k "$1" --arg p "${2:-}" \
+        '.budgets[$k] // empty | if $p != "" then (objects | .[$p]) else . end | numbers' \
+        "$REPO_DIR/scopes.json" 2>/dev/null
+}
+
+if [[ -n "$default_ref" ]]; then
+    while IFS= read -r f; do
+        case "${f##*/}" in AGENTS.md|CLAUDE.md|CODEX.md|OPENCLAW.md) ;; *) continue ;; esac
+        case "$f" in knowledge/*|workspaces/*|tmp/*|*/_raw/*) continue ;; esac
+        [[ -f "$REPO_DIR/$f" ]] || continue
+        if [[ "$f" == */* ]]; then spec_key=spec_words; spec_budget=$SPEC_WORDS_DEFAULT
+        else spec_key=spec_words_root; spec_budget=$SPEC_WORDS_ROOT_DEFAULT; fi
+        spec_set="$(budget_setting spec_words_for "$f")"
+        if [[ -n "$spec_set" ]]; then
+            spec_budget="$spec_set"; spec_where="budgets.spec_words_for in scopes.json"
+        else
+            spec_set="$(budget_setting "$spec_key")"
+            if [[ -n "$spec_set" ]]; then
+                spec_budget="$spec_set"; spec_where="budgets.$spec_key in scopes.json"
+            else
+                spec_where="the default; scopes.json's budgets.$spec_key, or budgets.spec_words_for for this file, sets another"
+            fi
+        fi
+        spec_words="$(wc -w < "$REPO_DIR/$f" | tr -d ' ')"
+        (( spec_words > ${spec_budget%.*} )) && \
+            record "auto-loaded spec over budget: $f is $spec_words words, budget $spec_budget ($spec_where) — keep the rule, move the depth to a doc read on demand (knowledge/exobrain/writing.md § Specs)"
+    done < <(changed_files)
+fi
+
+# ---------------------------------------------------------------------------
+# Cross-references, knobs and timeline rows — three slips a hand review keeps
+# finding, refused in the lines a branch adds to a markdown file:
+#   - a `§ Heading` right after a file's name that names no heading or bold label
+#     of that file (scripts/section-refs.py reads the forms and resolves the path;
+#     one that resolves to no file is left unchecked);
+#   - a knob's numeric default beside its EXOBRAIN_* / PERSIST_* name — the script
+#     that reads the variable owns the number, and a copy in a doc drifts from it
+#     (knowledge/exobrain/authoring.md § Don't duplicate drift-prone facts);
+#     NAME=value, a usage, passes;
+#   - a TIMELINE.md row carrying a merge commit's subject — the row summarizes the
+#     change (knowledge/exobrain/domains.md § Timeline tracking).
+# Exempt: _raw/, tmp/, test fixtures; for the first two also what records what was —
+# workspaces/, feed cards, an instance's adopted-feed.md.
+# ---------------------------------------------------------------------------
+
+if [[ -n "$default_ref" ]]; then
+    _section_refs=0
+    command -v python3 >/dev/null 2>&1 && [[ -f "$INSTANCE_DIR/scripts/section-refs.py" ]] && _section_refs=1
+    _knob_re='(EXOBRAIN|PERSIST)_[A-Z0-9_]+`? ?(\( ?(defaults?:? (to |of |is )?)?[0-9]+|, [0-9]+[,) ]|,? defaults? (to |of |is )?[0-9]+)'
+    _merge_row_re='^[0-9]+:\| [0-9]{4}-[0-9]{2}-[0-9]{2} \| [^|]* \| Merge (branch|pull request|remote-tracking branch) '
+    while IFS= read -r f; do
+        [[ "$f" == *.md ]] || continue
+        case "$f" in _raw/*|*/_raw/*|tmp/*|tests/*|*/tests/*|*/fixtures/*) continue ;; esac
+        [[ -f "$REPO_DIR/$f" ]] || continue
+        if [[ "${f##*/}" == TIMELINE.md ]]; then
+            while IFS= read -r hit; do
+                [[ -n "$hit" ]] && record "timeline row carries a merge commit's subject — the row summarizes the change (knowledge/exobrain/domains.md § Timeline tracking): $f:${hit%%:*}"
+            done < <(added_lines "$f" | grep -E "$_merge_row_re")
+            continue
+        fi
+        case "$f" in workspaces/*|seed/feed/*|adopted-feed.md) continue ;; esac
+        while IFS= read -r hit; do
+            [[ -n "$hit" ]] && record "a knob's default beside its name — the script reading the variable owns the number; name the knob, not its value (knowledge/exobrain/authoring.md § Don't duplicate drift-prone facts): $f:${hit%%:*}"
+        done < <(added_lines "$f" | grep -E "$_knob_re")
+        (( _section_refs )) || continue
+        while IFS= read -r hit; do
+            [[ -n "$hit" ]] && record "section reference names no heading of its file — repoint the § at a heading or bold label of that file, or drop it: $f:$hit"
+        done < <(added_lines "$f" | python3 "$INSTANCE_DIR/scripts/section-refs.py" "$REPO_DIR" "$f")
+    done < <(changed_files)
+fi
+
+# ---------------------------------------------------------------------------
+# Email addresses — a list of people is raw data: it stays in the system that
+# holds it, and the exobrain names a person by an ID or the record that holds
+# their case (knowledge/exobrain/entities.md § Synthesized, not raw). A branch that
+# adds more than EXOBRAIN_OUTSIDE_ADDRESS_MAX distinct addresses to one file is
+# refused, counted on the lines it adds. Not counted: the domains reserved for
+# examples and tests (example.com/.org/.net, .example, .test, .invalid, localhost)
+# — what a fixture uses — role mailboxes (noreply@, postmaster@, …), look-alikes
+# that are no address (icon@2x.png), and the exobrain's own domains and their
+# subdomains, listed space-separated in EXOBRAIN_OWN_MAIL_DOMAINS (empty unless
+# set). Diff-scoped, so a file already holding addresses is grandfathered; no tree
+# is exempt, _raw/ and workspaces/ included.
+# ---------------------------------------------------------------------------
+
+OUTSIDE_ADDRESS_MAX="${EXOBRAIN_OUTSIDE_ADDRESS_MAX:-5}"
+_own_mail_re='^$'
+_own_mail_domains="${EXOBRAIN_OWN_MAIL_DOMAINS:-}"
+if [[ -n "${_own_mail_domains// /}" ]]; then
+    _own_mail_re="@([a-z0-9-]+\\.)*($(tr '[:upper:]' '[:lower:]' <<< "$_own_mail_domains" \
+        | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/[[:space:]]\{1,\}/|/g' -e 's/\./\\./g'))\$"
+fi
+
+# outside_addresses — the distinct counted addresses in the text on stdin, lowercased.
+outside_addresses() {
+    grep -oE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}' \
+        | tr '[:upper:]' '[:lower:]' | sort -u \
+        | grep -vE '@(example\.(com|org|net)|([a-z0-9-]+\.)*(example|test|invalid|localhost))$' \
+        | grep -vE '\.(png|jpe?g|gif|svg|webp|ico|css|js|ts|json|md|py|sh|html?)$' \
+        | grep -vE '^(noreply|no-reply|donotreply|do-not-reply|mailer-daemon|postmaster|hostmaster|webmaster|abuse|security|privacy|support|help|info|hello|admin|git|notifications?)@' \
+        | grep -vE "$_own_mail_re"
+}
+
+if [[ -n "$default_ref" ]]; then
+    if ! [[ "$OUTSIDE_ADDRESS_MAX" =~ ^[0-9]+$ ]]; then
+        record "EXOBRAIN_OUTSIDE_ADDRESS_MAX is '$OUTSIDE_ADDRESS_MAX', not a whole number"
+    else
+        while IFS= read -r f; do
+            [[ -n "$f" && -f "$REPO_DIR/$f" ]] || continue
+            n_addr="$(added_lines "$f" | outside_addresses | wc -l | tr -d ' ')"
+            if (( n_addr > OUTSIDE_ADDRESS_MAX )); then
+                record "$n_addr email addresses added to one file (more than $OUTSIDE_ADDRESS_MAX) — a list of people is raw data: keep it in its own system and name a person by ID or record (knowledge/exobrain/entities.md § Synthesized, not raw): $f"
+            fi
+        done < <(changed_files)
     fi
 fi
 
