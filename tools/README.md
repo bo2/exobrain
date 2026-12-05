@@ -45,7 +45,7 @@ The credential line names *where* each value lives, never the value itself — t
 
 The **Reach** line flags publishing power: a `public-capable` tool can put content on the open internet (a public repo write, a public page or post, mail to outsiders), so every publish through it falls under the per-publish confirmation rule in [`/AGENTS.md`](../AGENTS.md) § Security — the doc should say which of its operations are public-capable and default to the gated variant.
 
-The `<one-line purpose>` directly under the heading is pulled verbatim into the generated **tools index** that `connect-agent.sh` composes into each agent's auto-loaded context (so the agent knows the tool exists and reaches for its doc). Keep it a complete, self-contained one-liner — a wrapped or buried first line yields a useless index row.
+The first sentence of the `<one-line purpose>` directly under the heading is the tool's row in the generated **tools index** that `connect-agent.sh` composes into each agent's auto-loaded context (so the agent knows the tool exists and reaches for its doc). Make that sentence complete and self-contained, within the index's word cap (`validate-exobrain.sh` refuses one past it — [`skills.md`](../knowledge/exobrain/skills.md) § Index rows); detail goes in the sentence after it.
 
 ## Use-case glossary
 

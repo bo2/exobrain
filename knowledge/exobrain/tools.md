@@ -21,7 +21,7 @@ The catalog says *"the calendar tool needs an OAuth token"*; the state says *"ca
 
 ## One doc per tool
 
-Each tool is a single self-contained markdown file, `<name>.md`, where the filename stem is the tool's name. There is no JSON entry and no separate connector doc — the file *is* the connector, and its presence at a scope *is* its registration. The file opens with a one-line purpose and an **At a glance** block, then carries the setup contract. That opening line is pulled verbatim into the generated tools index as the tool's summary, so it must be a **complete, self-contained one-liner** (not a wrapped or buried sentence).
+Each tool is a single self-contained markdown file, `<name>.md`, where the filename stem is the tool's name. There is no JSON entry and no separate connector doc — the file *is* the connector, and its presence at a scope *is* its registration. The file opens with a one-line purpose and an **At a glance** block, then carries the setup contract. Its first sentence is the tool's row in the generated tools index, held to the word cap ([`skills.md`](skills.md) § Index rows), so it must be a **complete, self-contained one-liner** (not a wrapped or buried sentence).
 
 | Part | Holds |
 |---|---|
@@ -54,6 +54,8 @@ Gitignored, at the repo root. Holds the **identity** keys (`person`, `connected_
 
 ## Connecting a tool
 
+**Propose one when the task needs it.** When a task would be materially better served by a tool that isn't set up on this machine — a not-connected or missing-credential error is the usual sign — name the tool, say what it unlocks for this task, and offer to connect it. Setup involves credentials, so the human drives it; the agent never connects one unasked. A tool the task doesn't need goes unmentioned.
+
 Connecting is per-machine. To connect a tool, follow its doc's **Setup**, then run its **Verify** by hand — or invoke the `exobrain-tools` skill, which automates the flow (`onboard` / `status` / `add <tool>` / `refresh <tool>` / `doctor`): it discovers tools by globbing the scope locations, reads each doc on demand, drives Setup/Verify, and records per-tool state in `.exobrain.json` — never reading or storing a secret value itself.
 
 ## Adding a new tool
@@ -63,7 +65,7 @@ Connecting is per-machine. To connect a tool, follow its doc's **Setup**, then r
 3. **`.env.example`.** Add any `.env` variables with placeholder values. Keychain/OAuth credentials are documented in the tool doc, not `.env.example`.
 4. **Test the flow** from a fresh checkout: walk the doc's Setup, then confirm Verify passes.
 
-The tool doc is the single source — its presence at a scope is its registration. Humans browse `tools/`; the `exobrain-tools` skill reads the docs on demand; and `connect-agent.sh` regenerates the auto-loaded **tools index** (name + path + first-line purpose, deepest scope wins on a name collision) on every relink. There is no hand-maintained summary table — the index is a pure function of the committed docs.
+The tool doc is the single source — its presence at a scope is its registration. Humans browse `tools/`; the `exobrain-tools` skill reads the docs on demand; and `connect-agent.sh` regenerates the auto-loaded **tools index** (one row per tool: its name and the first sentence of its purpose, capped and grouped under the doc path the rows share — [`skills.md`](skills.md) § Index rows; deepest scope wins on a name collision) on every relink. There is no hand-maintained summary table — the index is a pure function of the committed docs.
 
 ## Cross-references
 

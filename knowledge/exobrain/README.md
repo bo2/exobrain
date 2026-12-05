@@ -25,11 +25,12 @@ Crucially, an exobrain is **one implementation of a shared concept, not a fork o
 | [`skills.md`](skills.md) | The skills system — registry, tiers, resolution, linker, fetcher, agent filtering, authoring craft |
 | [`tools.md`](tools.md) | External tools — the per-tool-doc catalog under `tools/`, scope overlays/resolution, `.exobrain.json` state |
 | [`domains.md`](domains.md) | How to structure a knowledge domain — directory layout, scope design, WIP (`.wip`) domains, the `TIMELINE.md` convention |
+| [`writing.md`](writing.md) | What holds for anything written here — the reader lens, spec craft (what stays in an auto-loaded spec), file names, branches, commits, and PRs |
 | [`authoring.md`](authoring.md) | How to write well-formed knowledge domains — horizon, current-state, synthesis, citations |
 | [`grill.md`](grill.md) | The interview discipline — distilling and curating knowledge through adversarial, one-question-at-a-time interrogation |
 | [`propagation.md`](propagation.md) | How exobrains share improvements — the read-target/feed model, the borrow workflow, invariants |
 | [`mounts.md`](mounts.md) | Mounts — shared, content-only knowledge repositories read from a local checkout, each with a charter (audience, purpose, held domains, what never goes there): the index, routing, the isolation gate, freshness |
-| [`landing.md`](landing.md) | How a change reaches the default branch — attended and detached lands, the sweep, who repairs authoring findings, and how to check on a land |
+| [`landing.md`](landing.md) | How a change reaches the default branch — foreground lands and OpenClaw's background lands, the sweep, who repairs authoring findings, and how to check on a land |
 | [`security.md`](security.md) | The security posture and the findings ledger — per-scope `security.json` registries, recording and accepting a finding, how the ledger reaches a person, the review |
 | [`compat.md`](compat.md) | The compatibility-shim ledger — how transitional code is marked, dated, and retired |
 | [`machinery.md`](machinery.md) | Index of the concrete machinery — every script, git/session hook, registry, and quality gate, with the verify-a-connector-change flow |

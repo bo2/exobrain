@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # exobrain-healthcheck.sh — read-only check that this checkout is wired and
 # current for the running agent. It detects these issues and SUGGESTS the fix;
-# it never writes, never runs connect-agent.sh, and never pulls (see AGENTS.md →
-# "Setup and relink safety" — relink and pull are human-driven):
+# it never writes, never runs connect-agent.sh, and never pulls:
 #
 #   - not connected  → suggest: scripts/connect-agent.sh <agent>
 #   - links stale    → suggest: scripts/connect-agent.sh <agent> --relink
@@ -14,6 +13,10 @@
 #   - security findings needing a person → list them (scripts/security-findings.py)
 #   - scratch (tmp/ entries, _cache/ dirs) untouched for 30 days → name it; a working
 #     copy is deleted with the work that needed it
+#
+# On every run, first, it prints one line with the machine's local date, time, and
+# zone and the UTC time beside it. Output that reports anything closes with one line
+# telling the agent what to do with it.
 #
 # Connection markers and trunk freshness come from the main checkout. Codex
 # surfaces and skills are checked in the active checkout, including a worktree.
@@ -110,8 +113,9 @@ security_report() {
     echo "  Details: scripts/security-findings.py list"
 }
 
-# Scratch past its session (AGENTS.md § Synthesized knowledge: a working copy — a
-# database dump, an identity document — is deleted with the work that needed it).
+# Scratch past its session (knowledge/exobrain/entities.md § Synthesized, not raw: a
+# working copy — a database dump, an identity document — is deleted with the work
+# that needed it).
 # Reads the MAIN checkout's gitignored tmp/ entries and every _cache/ under
 # knowledge/ and workspaces/, naming each with no file touched in
 # EXOBRAIN_SCRATCH_DAYS days (30). Advisory: the healthcheck deletes nothing.
@@ -139,7 +143,7 @@ scratch_report() {
         (( shown < 10 )) || { echo "  … and $(( ${#stale[@]} - shown )) more"; break; }
         echo "  - $entry"; shown=$((shown + 1))
     done
-    echo "  Delete what its work no longer needs; what must stay goes to its own system or the file store a connected scope names (AGENTS.md § Synthesized knowledge)."
+    echo "  Delete what its work no longer needs; what must stay goes to its own system or the file store a connected scope names (knowledge/exobrain/entities.md § Synthesized, not raw)."
 }
 
 problems=()
@@ -189,6 +193,20 @@ check_codex_surface() {
     done <<< "$resolved"
 }
 
+# 0. The person's clock. An agent's context carries the date but not the time or the
+# zone, so this line is what it reads them from when a reply gives a date or a time.
+clock_line() {
+    local off sign label
+    off="$(date +%z)"; sign="${off:0:1}"
+    label="UTC$sign$((10#${off:1:2}))"
+    [[ "${off:3:2}" != "00" ]] && label+=":${off:3:2}"
+    echo "Local time: $(date '+%a %-d %b %Y %H:%M %Z'), $label ($(date -u '+%a %-d %b %H:%M') UTC)"
+}
+clock_line
+
+# What the agent does with whatever this run reported: the closing line of any output.
+AGENT_LINE="  Agent: tell the person what this reports, then carry on with the task — connect-agent.sh and mounts.sh enable are theirs to run, git pull --ff-only in the main checkout is yours, and anything else is fixed only when asked."
+
 # 1. Configured at all?
 if [[ ! -f "$MAIN/.exobrain.json" ]]; then
     echo "⚠ exobrain isn't set up in this checkout (no .exobrain.json)."
@@ -196,6 +214,7 @@ if [[ ! -f "$MAIN/.exobrain.json" ]]; then
     compat_due_report
     security_report
     scratch_report
+    echo "$AGENT_LINE"
     exit 0
 fi
 
@@ -215,6 +234,7 @@ if [[ ${#agents[@]} -eq 0 ]]; then
     compat_due_report
     security_report
     scratch_report
+    echo "$AGENT_LINE"
     exit 0
 fi
 
@@ -368,5 +388,7 @@ fi
 
 if [[ ${#problems[@]} -eq 0 && -z "$fresh" && ${#mount_notes[@]} -eq 0 && -z "$compat" && -z "$security" && -z "$scratch" ]]; then
     $VERBOSE && echo "✓ exobrain: ${agents[*]} connected and linked ($here), trunk current ($MAIN)."
+else
+    echo "$AGENT_LINE"
 fi
 exit 0

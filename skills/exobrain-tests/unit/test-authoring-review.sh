@@ -356,6 +356,53 @@ test_opt_out_skips_only_the_model() {
 
 echo ""; echo "${BOLD}authoring-review.sh test suite${RESET}"; echo ""
 
+# --working-tree reviews what is not yet committed too, an untracked file included;
+# without it only the branch's commits are reviewed.
+test_working_tree_reviews_uncommitted_changes() {
+    local r prompt; r="$(setup_repo)"; make_prompt_engine
+    printf '# Sample\n\nBaseline line.\nAn added line under review.\nAn uncommitted line.\n' > "$r/knowledge/sample/profile.md"
+    printf '# New\n\nAn untracked doc.\n' > "$r/knowledge/sample/new.md"
+    (cd "$r" && PATH="$FAKE_BIN:$PATH" bash scripts/authoring-review.sh base --working-tree) || return 1
+    prompt="$(cat "$FAKE_REC")"
+    assert_contains "$prompt" "An added line under review." "the branch's commits" || return 1
+    assert_contains "$prompt" "An uncommitted line." "an uncommitted edit" || return 1
+    assert_contains "$prompt" "An untracked doc." "an untracked file" || return 1
+    rm -f "$FAKE_REC"
+    (cd "$r" && PATH="$FAKE_BIN:$PATH" bash scripts/authoring-review.sh base) || return 1
+    prompt="$(cat "$FAKE_REC")"
+    [[ "$prompt" != *"An uncommitted line."* && "$prompt" != *"An untracked doc."* ]] \
+        || { echo "without --working-tree, uncommitted changes are out of scope"; return 1; }
+}
+
+# --diff reviews a diff file as given, in-scope files only, as prose: the proof gate
+# reads the branch, so an unproven skill on the branch does not block a diff review.
+test_diff_file_is_reviewed_as_prose() {
+    local r prompt o rc; r="$(setup_skill_repo)"; make_prompt_engine
+    write_skill "$r" demo-gamma; declare_skills "$r" demo-alpha demo-gamma
+    git -C "$r" add -A; git -C "$r" commit -q -m add --no-gpg-sign
+    cat > "$TEST_DIR/change.diff" <<'EOF'
+diff --git a/AGENTS.md b/AGENTS.md
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -1 +1,2 @@
+ # Exobrain
++A rule under test.
+EOF
+    (cd "$r" && PATH="$FAKE_BIN:$PATH" bash scripts/authoring-review.sh --diff "$TEST_DIR/change.diff") || return 1
+    prompt="$(cat "$FAKE_REC")"
+    assert_contains "$prompt" "+A rule under test." "the diff as given" || return 1
+    [[ "$prompt" != *demo-gamma* ]] || { echo "the branch leaked into a diff review"; return 1; }
+    rm -f "$FAKE_REC"
+    printf 'diff --git a/scripts/x.sh b/scripts/x.sh\n--- a/scripts/x.sh\n+++ b/scripts/x.sh\n@@ -1 +1 @@\n-a\n+b\n' > "$TEST_DIR/code.diff"
+    o="$(cd "$r" && PATH="$FAKE_BIN:$PATH" bash scripts/authoring-review.sh --diff "$TEST_DIR/code.diff" 2>&1)" || return 1
+    assert_contains "$o" "the diff touches no file in scope" || return 1
+    [[ ! -e "$FAKE_REC" ]] || { echo "the engine reviewed a diff with nothing in scope"; return 1; }
+    o="$(cd "$r" && bash scripts/authoring-review.sh --diff "$TEST_DIR/change.diff" --working-tree 2>&1)" && rc=0 || rc=$?
+    assert_eq 2 "$rc" "--diff and --working-tree together" || return 1
+    o="$(cd "$r" && bash scripts/authoring-review.sh --diff "$TEST_DIR/missing.diff" 2>&1)" && rc=0 || rc=$?
+    assert_eq 2 "$rc" "a --diff file that does not exist"
+}
+
 run_test "proxy env stripped from engine call"  test_proxy_stripped_from_engine
 run_test "reported violation exits non-zero"    test_violation_exits_nonzero
 run_test "renamed shared skill grandfathered"   test_renamed_shared_skill_grandfathered
@@ -367,6 +414,8 @@ run_test "AUTHORING-OK counts only as a whole line" test_ok_token_is_a_whole_lin
 run_test "a lens reviews non-markdown text files too" test_lens_reviews_non_markdown
 run_test "a gated lens fails closed and reads every file" test_gated_lens_fails_closed_and_reads_every_file
 run_test "opt-out skips only the model review"      test_opt_out_skips_only_the_model
+run_test "--working-tree reviews uncommitted changes" test_working_tree_reviews_uncommitted_changes
+run_test "--diff reviews a diff file as prose"       test_diff_file_is_reviewed_as_prose
 
 echo ""; echo "─────────────────────────────────────────────"
 if [[ $TESTS_FAILED -eq 0 ]]; then

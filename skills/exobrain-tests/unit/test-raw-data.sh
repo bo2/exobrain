@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# test-raw-data.sh — the raw-format gate in validate-exobrain.sh (AGENTS.md §
-# Synthesized knowledge, not raw data): a photo, PDF, export, or similar newly
+# test-raw-data.sh — the raw-format gate in validate-exobrain.sh
+# (knowledge/exobrain/entities.md § Synthesized, not raw): a photo, PDF, export, or similar newly
 # added under knowledge/ or workspaces/ is blocked; files already tracked, text and
 # chart formats, and paths outside those trees pass.
 #

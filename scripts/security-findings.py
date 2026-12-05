@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The security findings ledger: record a suspected weakness, settle it, and say what needs a person.
+"""The security findings ledger: record a suspected weakness in this exobrain, settle it, and say what needs a person.
 
 Findings are declared in per-scope security.json registries, discovered at the repo
 root and in every scope directory (any dir carrying an AGENTS.md, the gitignored

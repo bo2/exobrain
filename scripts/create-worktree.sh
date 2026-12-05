@@ -14,7 +14,8 @@
 #   Walks the repo root plus immediate subdirectories so nested env files
 #   like api/.env.development are picked up too.
 # - Symlinks each agent's generated context surface (.claude/*.md,
-#   AGENTS.override.md) and Codex skill folders from the main checkout. The connector writes these
+#   AGENTS.override.md) and skill folders (.claude/skills, .agents/skills) from
+#   the main checkout (link-worktree-context.sh). The connector writes these
 #   and they're gitignored, so a fresh worktree would otherwise load without
 #   the connected scopes, the optional-skills index, or the generated
 #   indexes — an agent working in a worktree would silently miss context a

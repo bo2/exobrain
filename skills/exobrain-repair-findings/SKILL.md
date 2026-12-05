@@ -5,7 +5,7 @@ description: "Clear the authoring-review findings that unattended lands post as 
 
 # Repair authoring findings
 
-An unattended land — a chat turn's detached land, or one the sweep finishes — posts the authoring review's findings as a comment review on the PR rather than blocking on them (`exobrain-persist` § Land). This skill is what later acts on those findings.
+An unattended land — OpenClaw's background land from a channel turn, or one the sweep finishes — posts the authoring review's findings as a comment review on the PR rather than blocking on them — unless a mount is declared, where a finding stops the land instead ([`knowledge/exobrain/landing.md`](../../knowledge/exobrain/landing.md) § OpenClaw background lands). This skill is what later acts on those findings.
 
 **One PR per session.** The findings on one PR concern one change; carrying another PR's files and reasoning into the same session invites edits that belong to neither. Never widen a session to a second PR — report what's left and let the next session take it.
 

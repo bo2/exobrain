@@ -7,7 +7,7 @@ INST="$1"
 ( cd "$INST" && scripts/validate-exobrain.sh --quiet ) || fail "validate-exobrain.sh failed"
 
 # Framework files.
-for f in AGENTS.md scopes.json skills.json skills.schema.json .exobrain.json \
+for f in AGENTS.md scopes.json skills.json skills.schema.json models.json models.schema.json .exobrain.json \
          scripts/validate-exobrain.sh scripts/connect-agent.sh; do
     [[ -e "$INST/$f" ]] || fail "missing framework file: $f"
 done

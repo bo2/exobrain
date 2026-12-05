@@ -35,7 +35,7 @@ Workspace links rot silently: the workspace stays fixed, the world moves, and a 
 
 ## Synthesized, not raw
 
-A domain or workspace holds what was made from data; the data itself stays where it belongs (root `AGENTS.md` § Synthesized knowledge, not raw data). Where each kind of material goes:
+A domain or workspace holds what was made from data — facts, decisions, analysis, and the code and queries behind them — and links to the data itself, which stays in its own system and is read through its tool. Where each kind of material goes:
 
 | Material | Home |
 |---|---|
@@ -47,6 +47,8 @@ A domain or workspace holds what was made from data; the data itself stays where
 | Raw data with a native home — a photo in a synced photo library, a document in a documents tree, a statement at the bank | Its own system; the citing file links it |
 | Raw data with no native home — a photo sent in chat, a PDF from a site that won't keep it | A file store: the raw-data folder a connected scope names, in a subfolder mirroring the citing file's repo path; the citing file links it |
 | Working copies for processing | A gitignored `_cache/` or `tmp/` |
+
+A working copy dies with the work: a dump or a document copied in for a session is deleted when the session ends, and the healthcheck names scratch left untouched past its window.
 
 The scope whose people share the folder names it and the tool that reaches it in its `AGENTS.md` — a person scope for a personal folder, a shared scope for one several people use; until one does, ask the person where such a file should go rather than committing it.
 

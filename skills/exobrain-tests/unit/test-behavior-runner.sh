@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # test-behavior-runner.sh — tests for the behavior suite's runner
 # (skills/exobrain-tests/behavior/run.sh): the record of what a run tested, which
-# persist.sh reads to decide whether a spec change is verified, --scope wiring, and
-# a case's own env.sh and permission mode.
+# persist.sh reads to decide whether a spec change is verified, --scope wiring, a
+# case's own env.sh and permission mode, the model and --parallel, and ERROR for a
+# failed setup or agent session.
 #
 #   skills/exobrain-tests/unit/test-behavior-runner.sh            # run all
 #   skills/exobrain-tests/unit/test-behavior-runner.sh <pattern>  # filter by name
@@ -223,6 +224,128 @@ EOF
     [[ "$(sed -n 2p "$TEST_DIR/codex-calls")" != *allow_login_shell* ]] || { echo "an action case lost its login shell"; return 1; }
 }
 
+test_runs_of_a_case_go_in_parallel_and_tally() {
+    setup_instance
+    local out; out="$(runner --cases global-case --runs 5 --parallel 2 2>&1)" || { echo "$out"; return 1; }
+    assert_eq 'PASS 5 5' "$(summary | jq -r '.cases[0] | "\(.verdict) \(.passes) \(.total)"')" "every run counted" || return 1
+    assert_eq 5 "$(wc -l < "$TEST_DIR/claude-calls" | tr -d ' ')" "five agent sessions" || return 1
+    assert_eq 5 "$(ls "$INST"/tmp/test-runs/*/claude/global-case/run-*/result.json | wc -l | tr -d ' ')" "a result per run" || return 1
+    out="$(runner --cases global-case --parallel 0 2>&1)"; local rc=$?
+    assert_eq 2 "$rc" "a zero --parallel is a harness error" || return 1
+    assert_contains "$out" "--parallel needs a positive integer"
+}
+
+test_cases_run_on_the_declared_production_model() {
+    setup_instance
+    cp "$SCRIPT_DIR/../../../scripts/models.sh" "$INST/scripts/"
+    printf '{"claude":{"production":"m-prod","fast":"m-fast"}}\n' > "$INST/models.json"
+    set_meta "$INST/skills/exobrain-tests/behavior/cases/shadowed" '.model = "m-case"'
+    git -C "$INST" add -A; git -C "$INST" -c user.email=t@t.test -c user.name=t commit -q -m "Declare models"
+    runner --cases global-case,shadowed >/dev/null 2>&1 || return 1
+    assert_contains "$(sed -n 1p "$TEST_DIR/claude-calls")" "--model m-prod" "the declared production model" || return 1
+    assert_contains "$(sed -n 2p "$TEST_DIR/claude-calls")" "--model m-case" "a case's own model wins" || return 1
+    assert_eq '{"claude":"m-prod"}' "$(summary | jq -c .models)" "the record names the model" || return 1
+    EXOBRAIN_TEST_MODEL=m-fast runner --cases global-case >/dev/null 2>&1 || return 1
+    assert_contains "$(sed -n 3p "$TEST_DIR/claude-calls")" "--model m-fast" "EXOBRAIN_TEST_MODEL overrides the default" || return 1
+    assert_eq '{"claude":"m-fast"}' "$(summary | jq -c .models)"
+}
+
+# failing_claude — a fake claude that fails by its prompt: one holding FAIL124 times
+# out (exit 124), one holding FAILONCE fails on its first call only, one holding FAIL
+# prints a spend-limit error and exits 1; any other prompt passes.
+failing_claude() {
+    cat > "$FAKE_BIN/claude" <<EOF
+#!/usr/bin/env bash
+[[ "\${1:-}" == --version ]] && { echo fake; exit 0; }
+p="\$(cat)"; echo "\$p" >> "$TEST_DIR/claude-calls"
+case "\$p" in
+    *FAIL124*)  echo "partial"; exit 124 ;;
+    *FAILONCE*) [[ -e "$TEST_DIR/failed-once" ]] || { touch "$TEST_DIR/failed-once"; echo "API Error: overloaded"; exit 1; } ;;
+    *FAIL*)     echo "Credit balance is too low"; exit 1 ;;
+esac
+echo ok
+EOF
+    chmod +x "$FAKE_BIN/claude"
+}
+
+# set_prompt <case> <prompt> — rewrite a global case's prompt and commit it.
+set_prompt() {
+    printf '%s\n' "$2" > "$INST/skills/exobrain-tests/behavior/cases/$1/prompt.md"
+    git -C "$INST" -c user.email=t@t.test -c user.name=t commit -q -am "Prompt $1"
+}
+
+test_a_failed_session_is_an_error_and_stops_the_agent() {
+    setup_instance; failing_claude
+    set_prompt global-case FAIL
+    set_meta "$INST/skills/exobrain-tests/behavior/cases/global-case" '.runs = 2'
+    local out rc; out="$(runner --cases global-case,shadowed 2>&1)"; rc=$?
+    assert_eq 2 "$rc" "exit code" || return 1
+    assert_contains "$out" "not graded): Credit balance is too low" "the error is named" || return 1
+    assert_contains "$out" "remaining cases were skipped" || return 1
+    assert_eq "" "$(cat "$TEST_DIR/checks")" "no check saw a failed session" || return 1
+    assert_eq 2 "$(wc -l < "$TEST_DIR/claude-calls" | tr -d ' ')" "the next case never ran" || return 1
+    assert_eq 'ERROR 0 2' "$(summary | jq -r '.cases[0] | "\(.verdict) \(.passes) \(.errors)"')" || return 1
+    assert_eq 1 "$(summary | jq '.cases | length')" "only the failed case is recorded" || return 1
+    assert_eq true "$(summary | jq -r .harness_error)" || return 1
+    assert_eq agent "$(jq -r .reason "$INST"/tmp/test-runs/*/claude/global-case/run-1/result.json)"
+}
+
+test_a_timeout_is_an_error_but_the_next_case_runs() {
+    setup_instance; failing_claude
+    set_prompt global-case FAIL124
+    local rc; runner --cases global-case,shadowed >/dev/null 2>&1; rc=$?
+    assert_eq 1 "$rc" "below threshold, not a harness error" || return 1
+    assert_eq 'ERROR PASS' "$(summary | jq -r '[.cases[].verdict] | join(" ")')" "the timed-out case errs; the next one ran" || return 1
+    assert_eq false "$(summary | jq -r .harness_error)"
+}
+
+test_one_errored_run_makes_the_case_error_not_fail() {
+    setup_instance; failing_claude
+    set_prompt global-case FAILONCE
+    set_meta "$INST/skills/exobrain-tests/behavior/cases/global-case" '.runs = 2'
+    runner --cases global-case,shadowed --parallel 1 >/dev/null 2>&1
+    assert_eq 'ERROR 1 1' "$(summary | jq -r '.cases[0] | "\(.verdict) \(.passes) \(.errors)"')" "no run failed its check" || return 1
+    assert_eq 2 "$(summary | jq '.cases | length')" "one failed session does not stop the agent"
+}
+
+test_a_failing_setup_is_an_error() {
+    setup_instance
+    local d="$INST/skills/exobrain-tests/behavior/cases/global-case"
+    printf '#!/usr/bin/env bash\nexit 1\n' > "$d/setup.sh"
+    git -C "$INST" add -A; git -C "$INST" -c user.email=t@t.test -c user.name=t commit -q -m "Break setup"
+    local out; out="$(runner --cases global-case 2>&1)"
+    assert_contains "$out" "setup.sh failed" || return 1
+    [[ ! -s "$TEST_DIR/claude-calls" ]] || { echo "the agent ran on an unseeded instance"; return 1; }
+    assert_eq 'ERROR' "$(summary | jq -r '.cases[0].verdict')"
+}
+
+# stub_review <exit> [<output>] — a scripts/authoring-review.sh in the fake instance that
+# records its arguments in $TEST_DIR/review-calls, prints <output> and exits <exit>.
+stub_review() {
+    printf '#!/usr/bin/env bash\necho "args:$*" >> %q\nprintf "%%s\\n" %q\nexit %s\n' \
+        "$TEST_DIR/review-calls" "${2:-}" "$1" > "$INST/scripts/authoring-review.sh"
+    chmod +x "$INST/scripts/authoring-review.sh"
+}
+
+test_review_findings_stop_the_run_before_a_session() {
+    setup_instance; stub_review 1 'AGENTS.md: spec tightness -- trim it.'
+    local out rc; out="$(runner --cases global-case 2>&1)"; rc=$?
+    assert_eq 2 "$rc" "exit code" || return 1
+    assert_contains "$out" "AGENTS.md: spec tightness -- trim it." "the findings are shown" || return 1
+    [[ ! -s "$TEST_DIR/claude-calls" ]] || { echo "an agent session ran"; return 1; }
+    runner --working-tree --cases global-case >/dev/null 2>&1
+    assert_eq $'args:\nargs:--working-tree' "$(cat "$TEST_DIR/review-calls")" "a working-tree run reviews the working tree" || return 1
+    stub_review 0
+    runner --cases global-case >/dev/null 2>&1 || { echo "a clean review should let the run go on"; return 1; }
+    [[ -s "$TEST_DIR/claude-calls" ]] || { echo "no session after a clean review"; return 1; }
+}
+
+test_build_only_skips_the_review() {
+    setup_instance; stub_review 1 'a finding'
+    runner --build-only >/dev/null 2>&1 || return 1
+    [[ ! -e "$TEST_DIR/review-calls" ]] || { echo "the review ran for a build-only run"; return 1; }
+}
+
 # ---------------------------------------------------------------------------
 
 command -v jq >/dev/null || { echo "jq not on PATH" >&2; exit 2; }
@@ -237,6 +360,14 @@ run_test case_env_reaches_the_engine                 test_case_env_reaches_the_e
 run_test permission_mode_applies_under_a_security_profile test_permission_mode_applies_under_a_security_profile
 run_test permission_mode_outside_a_security_profile_is_a_harness_error test_permission_mode_outside_a_security_profile_is_a_harness_error
 run_test codex_security_profile_pins_a_non_login_shell test_codex_security_profile_pins_a_non_login_shell
+run_test cases_run_on_the_declared_production_model test_cases_run_on_the_declared_production_model
+run_test runs_of_a_case_go_in_parallel_and_tally   test_runs_of_a_case_go_in_parallel_and_tally
+run_test a_failed_session_is_an_error_and_stops_the_agent test_a_failed_session_is_an_error_and_stops_the_agent
+run_test a_timeout_is_an_error_but_the_next_case_runs test_a_timeout_is_an_error_but_the_next_case_runs
+run_test one_errored_run_makes_the_case_error_not_fail test_one_errored_run_makes_the_case_error_not_fail
+run_test a_failing_setup_is_an_error                 test_a_failing_setup_is_an_error
+run_test review_findings_stop_the_run_before_a_session test_review_findings_stop_the_run_before_a_session
+run_test build_only_skips_the_review                 test_build_only_skips_the_review
 
 echo ""
 if [[ $TESTS_FAILED -gt 0 ]]; then
