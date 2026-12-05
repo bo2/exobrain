@@ -67,6 +67,9 @@ Create under `$DST`:
 - `scopes.json` — copy `$SRC/scopes.json` (declares collection→type labels).
 - `tools/` — copy `$SRC/tools/` (the catalog `README.md` + the `example-tool.md` template).
 - `skills.schema.json` — copy `$SRC/skills.schema.json`.
+- `models.json`, `models.schema.json` — copy from `$SRC`: the production (and fast)
+  model each agent's behavior and A/B runs default to; `models.json` is instance data,
+  edited when the people of this exobrain run other models.
 - `skills.json` — register the copied global skills. Each is a declaration with
   `force: true` (a global skill reaches everyone; there is **no `scope` field** — the
   home scope is wherever the `skills.json` lives): `{ "$schema": "./skills.schema.json", "skills": [ { "name": "exobrain-authoring-audit", "owner": "", "tier": "optional", "force": true }, { "name": "exobrain-evolve", "owner": "", "tier": "optional", "force": true }, { "name": "exobrain-persist", "owner": "", "tier": "optional", "force": true }, { "name": "exobrain-knowledge", "owner": "", "tier": "optional", "force": true }, { "name": "exobrain-ab", "owner": "", "tier": "optional", "force": true }, { "name": "exobrain-tools", "owner": "", "tier": "optional", "force": true }, { "name": "exobrain-tests", "owner": "", "tier": "optional", "force": true } ] }`.
