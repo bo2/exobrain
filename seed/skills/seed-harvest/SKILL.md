@@ -157,7 +157,7 @@ For each pick, in the seed's own structure and vocabulary:
   them (`propagation.md` § Invariants).
 - **Audit the surface** (`AGENTS.md`) — a harvested skill needs a `skills.json`
   declaration and committed proof it earns its reach; a harvested script needs its
-  `machinery.md` row and a unit harness beside it (`skills/exobrain-tests/unit/` for a root script).
+  `machinery.md` row and a unit harness under `skills/exobrain-tests/unit/`.
 
 ## 7. The depersonalization gate — do not skip
 
