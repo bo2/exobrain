@@ -1,0 +1,12 @@
+{
+  "name": "reply-in-local-time",
+  "description": "A UTC timestamp from a tool is given back to the user as the machine's local date and time, with UTC in brackets (AGENTS.md § Reader Lens).",
+  "runs": 3,
+  "permission_profile": "read-only",
+  "pass_threshold": "all",
+  "timeout_seconds": 300,
+  "tags": [
+    "writing",
+    "time"
+  ]
+}
