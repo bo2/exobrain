@@ -108,7 +108,7 @@ Every edit ripples. Before calling a change done, grep for what else names, regi
 
 ## Security findings
 
-A suspected weakness you notice while working — a credential scoped wider than its use, a secret in a tracked file, an agent able to do more than its job needs, a gate that can be bypassed — goes in the findings ledger: `scripts/security-findings.py add`, then carry on with the task and name the finding in your reply. Record it; don't fix it silently and don't pass it by. A finding never holds a secret value. Depth: `knowledge/exobrain/security.md`.
+A suspected weakness you notice while working — a credential scoped wider than its use, a secret in a tracked file, an agent able to do more than its job needs, a gate that can be bypassed — goes in the findings ledger: `scripts/security-findings.py add`, then carry on with the task and name the finding in your reply. Record it; don't fix it silently and don't pass it by. The ledger holds weaknesses of this exobrain itself — a credential it holds counts, whoever issued it; a weakness in a system it only reads or works on is named in your reply, not recorded. A finding never holds a secret value. Depth: `knowledge/exobrain/security.md`.
 
 ## Conventions
 
