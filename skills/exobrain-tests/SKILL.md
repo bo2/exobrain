@@ -92,6 +92,11 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   co-author and prose about the rule stay, a clean message is left untouched; its
   pattern matches the validator's, and the validator rejects a commit that bypassed
   the hook.
+- **`test-index-rows.sh`** — `validate-exobrain.sh`'s index-row check: an optional
+  skill's, tool doc's, domain's, or mount hold's row a branch writes past the word cap
+  is refused (a skill's `summary:` counted whole, an override to optional included),
+  while a row at the cap, detail in a second sentence, the tool template, an
+  always-tier skill, and an overflowing row the branch did not change pass.
 - **`test-raw-data.sh`** — `validate-exobrain.sh`'s raw-format gate: a photo, PDF, or
   bank export newly added under `knowledge/` or `workspaces/` is caught (any extension
   case), while an already-tracked file, text/SQL/chart formats, and paths outside those

@@ -102,7 +102,7 @@ The connector writes three auto-loaded indexes — optional skills, tools, knowl
 | Knowledge domain | The first sentence of its README's `summary:` |
 | Mounted domain | The first sentence of the charter's description of it ([`mounts.md`](mounts.md)) |
 
-A row holds at most `INDEX_ROW_WORDS` words (set in [`/scripts/skills-registry.sh`](../../scripts/skills-registry.sh)); a longer one is cut and ends in ` …`. A skill whose description's first sentence runs long, or does not say when to use it, gets a `summary:` that does.
+A row holds at most `INDEX_ROW_WORDS` words (set in [`/scripts/skills-registry.sh`](../../scripts/skills-registry.sh)); a longer one is cut and ends in ` …`. A cut drops whatever stood past it, so `validate-exobrain.sh` refuses a row a branch writes that would be cut — a skill's `summary:` counted whole, every other row by its first sentence; a row that already overflowed is refused only once rewritten. The fix: give the skill a `summary:` that says what it does and when to reach for it, or shorten the first sentence and carry the detail in the next one.
 
 Rows render as `- <name>: <row>` lines, grouped under the path they share, written once with `<name>` where each row's name goes:
 
