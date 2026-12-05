@@ -12,6 +12,9 @@
 # real repo or ~/. Function-level checks source skills-registry.sh directly.
 
 set -uo pipefail
+# persist.sh runs this suite with its land marker exported; a hand push in these
+# tests must not inherit it.
+unset EXOBRAIN_LAND
 
 TESTS_RUN=0; TESTS_PASSED=0; TESTS_FAILED=0; FAILURES=()
 FILTER="${1:-}"
