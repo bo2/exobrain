@@ -957,6 +957,30 @@ test_commit_msg_hook_strips_agent_attribution() {
     assert_not_contains "$msg" "Co-Authored-By" "trailer stripped"
 }
 
+# The relink hooks run only in the main checkout: from a linked worktree a relink
+# would point the shared agent surfaces at a directory removed when it is.
+test_relink_hooks_skip_a_linked_worktree() {
+    local r wt h; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    write_config "$r" people/alice/hosts/h1
+    fresh_clone_claude_dir "$r"
+    connect_flags "$r" claude >/dev/null 2>&1 || return 1
+    git -C "$r" add -A
+    git -C "$r" -c user.email=t@t -c user.name=t -c core.hooksPath=/dev/null commit -q -m fixture || return 1
+    wt="$TEST_DIR/wt"; git -C "$r" worktree add -q -b feature "$wt" 2>/dev/null || { echo "no worktree"; return 1; }
+    assert_file "$wt/scripts/connect-agent.sh" "the worktree carries the connector" || return 1
+    for d in "$r" "$wt"; do
+        printf '#!/usr/bin/env bash\necho ran >> "%s/relinked"\n' "$d" > "$d/scripts/connect-agent.sh"
+        chmod +x "$d/scripts/connect-agent.sh"
+    done
+    for h in post-merge post-rewrite; do
+        (cd "$wt" && "$r/.git/hooks/$h" rebase) || { echo "$h failed in the worktree"; return 1; }
+        assert_no_file "$wt/relinked" "$h relinked from a linked worktree" || return 1
+        (cd "$r" && "$r/.git/hooks/$h" rebase) || { echo "$h failed in the main checkout"; return 1; }
+        assert_file "$r/relinked" "$h relinks the main checkout" || return 1
+        rm -f "$r/relinked"
+    done
+}
+
 # ---------------------------------------------------------------------------
 # Tests — validator
 # ---------------------------------------------------------------------------
@@ -1665,6 +1689,7 @@ run_test "relink, no agent: none connected"     test_relink_all_nothing_connecte
 run_test "relink, no agent: refuses flags"      test_relink_all_refuses_other_flags
 run_test "hooks install into repo, other cwd"  test_hooks_install_into_repo_from_other_cwd
 run_test "commit-msg hook strips attribution"  test_commit_msg_hook_strips_agent_attribution
+run_test "relink hooks skip a linked worktree"   test_relink_hooks_skip_a_linked_worktree
 run_test "validate flags bash 4 constructs"    test_validate_flags_bash4_constructs
 run_test "validate honors bash 4 opt-out"      test_validate_bash4_optout_honored
 run_test "validate flags unguarded arrays"     test_validate_flags_unguarded_array_expansion

@@ -107,7 +107,8 @@ EOF
 # setup_fake_gh — a `gh` on PATH: `pr list --head <b>` reports every PR of that head
 # branch from a state file (number, state, and the head commit it was opened at), `pr create` records one, `pr review` appends a review body to
 # pr-review-<n> and `pr view` prints them back, `pr merge --squash` squash-merges
-# the branch into the bare origin's main (refusing on conflict, as the forge would).
+# the branch into the bare origin's main (refusing on conflict, as the forge would,
+# and refusing the next N merges when refuse-merges holds N).
 setup_fake_gh() {
     FAKE_BIN="$TEST_DIR/bin"; mkdir -p "$FAKE_BIN"
     local state="$TEST_DIR/prs"; : > "$state"
@@ -138,6 +139,11 @@ case "\$sub" in
   "pr merge")
     n="\$1"; line="\$(awk -v n="\$n" '\$1==n' "\$STATE")"
     [[ -n "\$line" ]] || { echo "gh: no PR \$n" >&2; exit 1; }
+    refuse="$TEST_DIR/refuse-merges"
+    if [[ -s "\$refuse" ]] && (( \$(cat "\$refuse") > 0 )); then
+        echo \$(( \$(cat "\$refuse") - 1 )) > "\$refuse"
+        echo "X Pull request #\$n is not mergeable: the base branch policy prohibits the merge." >&2; exit 1
+    fi
     head="\$(echo "\$line" | awk '{print \$2}')"; title="\$(echo "\$line" | cut -d' ' -f5-)"
     rm -rf "\$SCRATCH"; git clone -q "\$ORIGIN" "\$SCRATCH"
     git -C "\$SCRATCH" config user.email gh@t.test; git -C "\$SCRATCH" config user.name gh
@@ -146,7 +152,9 @@ case "\$sub" in
         echo "X Pull request #\$n is not mergeable: the merge commit cannot be cleanly created." >&2; exit 1
     fi
     git -C "\$SCRATCH" commit -q -m "\$title (#\$n)" && git -C "\$SCRATCH" push -q origin main
-    sed -i.bak "s/^\$n \$head OPEN/\$n \$head MERGED/" "\$STATE" ;;
+    # The PR's head is the branch's head as merged, as on the forge.
+    oid="\$(git -C "\$ORIGIN" rev-parse "refs/heads/\$head")"
+    sed -i.bak "s/^\$n \$head OPEN [0-9a-f]*/\$n \$head MERGED \$oid/" "\$STATE" ;;
   *) echo "fake gh: unsupported: \$sub \$*" >&2; exit 1 ;;
 esac
 EOF
@@ -533,6 +541,23 @@ test_non_conflicting_divergence_lands() {
     assert_file "$MAIN/knowledge/plain/y.md"
 }
 
+# A refused merge is retried after merging the default branch into the branch.
+# That merge runs in the worktree with hooks off: the post-merge hook relinks the
+# agents, which belongs to a pull into the main checkout.
+test_retry_merge_runs_no_hooks() {
+    setup_repo
+    local wt; wt="$(add_worktree feat-r)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    commit_in "$MAIN" knowledge/plain/y.md "y" "Change y"; git -C "$MAIN" push -q origin main
+    printf '#!/usr/bin/env bash\necho post-merge-hook >> "%s"\n' "$REC" > "$MAIN/.git/hooks/post-merge"
+    chmod +x "$MAIN/.git/hooks/post-merge"
+    echo 1 > "$TEST_DIR/refuse-merges"
+    local out; out="$(persist "$wt" 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "merge refused; merging" "the retry path ran" || return 1
+    assert_eq "Change x (#1)" "$(origin_log | head -1)" || return 1
+    assert_eq 1 "$(grep -c post-merge-hook "$REC")" "only the main checkout's pull ran the hook"
+}
+
 test_conflict_fails_cleanly_and_keeps_the_branch() {
     setup_repo
     local wt; wt="$(add_worktree feat-n)"
@@ -801,6 +826,7 @@ run_test resumes_after_pr_merged_but_main_not_updated test_resumes_after_pr_merg
 run_test pr_title_is_the_first_commit_unless_given  test_pr_title_is_the_first_commit_unless_given
 run_test resumes_after_push_without_pr               test_resumes_after_push_without_pr
 run_test non_conflicting_divergence_lands            test_non_conflicting_divergence_lands
+run_test retry_merge_runs_no_hooks                  test_retry_merge_runs_no_hooks
 run_test conflict_fails_cleanly_and_keeps_the_branch test_conflict_fails_cleanly_and_keeps_the_branch
 run_test no_remote_fast_forwards_locally             test_no_remote_fast_forwards_locally
 run_test dry_run_changes_nothing                     test_dry_run_changes_nothing

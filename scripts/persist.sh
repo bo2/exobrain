@@ -570,9 +570,11 @@ land() {
             if ! (cd "$wt" && gh pr merge "$number" --squash 2>&1 | sed 's/^/    /'; exit "${PIPESTATUS[0]}"); then
                 # Usually a conflict with what landed on the default branch since
                 # this branch forked: bring the branch up to date and try once more.
+                # Hooks off: the post-merge hook relinks the agents after a pull into
+                # the main checkout, never after a branch sync in a worktree.
                 log "merge refused; merging $base into $branch and retrying"
                 git -C "$wt" fetch --quiet origin "$default" || true
-                if ! git -C "$wt" merge --quiet --no-edit "$base"; then
+                if ! git -C "$wt" -c core.hooksPath=/dev/null merge --quiet --no-edit "$base"; then
                     git -C "$wt" merge --abort 2>/dev/null || true
                     die "conflict with $default — resolve it in $wt, then re-run"
                 fi
