@@ -1,5 +1,6 @@
 ---
 name: exobrain-mounts
+summary: "Decide which repository a workspace or fact belongs in; declare, enable, or check a mount; land work across roots through the isolation gate."
 description: "Work with this exobrain's mounts — the shared knowledge repositories it reads and writes beside its own content, each with a charter (audience, purpose, the domains it holds, what never goes there). status: every mount's charter, checkout state, and drift. declare: write a new mount's charter through a short grill and refuse a fuzzy boundary. enable/disable: relay the per-machine command. route: decide which root an effort's workspace and facts belong in, and open the worktrees. land: persist every open worktree through its own root, with the isolation gate. audit: run the gate on a worktree or a whole checkout. audience: compare a charter's audience with the repository's collaborators. Use when a task touches a mounted project, when asked to declare, mount, enable, or check a shared repository, when unsure which repository a workspace or fact goes in, or before landing anything that crosses an audience boundary."
 ---
 

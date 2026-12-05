@@ -803,7 +803,7 @@ test_knowledge_index_claude() {
     # name, so a human's same-named file survives — change the heading, change them.
     assert_contains "$d" "# Knowledge domains" "heading matches the dead-copy prunes" || return 1
     assert_contains "$d" "health" "domain row present" || return 1
-    assert_contains "$d" "knowledge/health/README.md" "README path present" || return 1
+    assert_contains "$d" $'`knowledge/<name>/README.md`\n- health: ' "README path once for the group, the row under it" || return 1
     assert_contains "$d" "Conditions, meds, providers, and insurance." "summary extracted from frontmatter" || return 1
     local c; c="$(cat "$r/.claude/CLAUDE.md")"
     assert_contains "$c" "@knowledge-index.md" "CLAUDE.md imports the knowledge index"
@@ -1507,7 +1507,99 @@ test_description_block_in_index() {
     declare_skill "$r" global optional-skill optional force
     printf -- '---\nname: optional-skill\ndescription: >\n  Discover this skill\n  from both lines.\n---\n' > "$r/skills/optional-skill/SKILL.md"
     wire_sandbox "$r" codex >/dev/null 2>&1 || return 1
-    assert_contains "$(cat "$r/AGENTS.override.md")" '| Discover this skill from both lines. |' "complete summary in generated index"
+    assert_contains "$(cat "$r/AGENTS.override.md")" '- optional-skill: Discover this skill from both lines.' "complete summary in generated index"
+}
+
+# ---------------------------------------------------------------------------
+# Tests — index rows (capped one-liners, rendered under a shared path)
+# ---------------------------------------------------------------------------
+
+# long_sentence <n> — one sentence of n words.
+long_sentence() { local i out="Starts"; for ((i = 2; i <= $1; i++)); do out+=" word"; done; printf '%s.' "$out"; }
+
+test_index_one_liner_cap() {
+    assert_eq "First sentence." "$(index_one_liner "First sentence. Second sentence.")" "cut after the first sentence" || return 1
+    assert_eq "Folded across lines." "$(index_one_liner "$(printf 'Folded\n  across   lines.')")" "whitespace joined" || return 1
+    assert_eq "Uses e.g. lowercase after a period." "$(index_one_liner "Uses e.g. lowercase after a period.")" "a period before lowercase is no sentence end" || return 1
+    assert_eq "$(long_sentence $INDEX_ROW_WORDS)" "$(index_one_liner "$(long_sentence $INDEX_ROW_WORDS)")" "a row at the cap is whole" || return 1
+    local cut; cut="$(index_one_liner "$(long_sentence $((INDEX_ROW_WORDS + 5)))")"
+    assert_eq "$((INDEX_ROW_WORDS + 1))" "$(wc -w <<< "$cut" | tr -d ' ')" "cap words plus the ellipsis" || return 1
+    assert_contains "$cut" " …" "a cut is marked" || return 1
+    assert_eq "a b …" "$(INDEX_ROW_WORDS=2 index_cap "a b, c")" "a dangling comma is dropped at the cut" || return 1
+    assert_eq "" "$(index_row_overflow "$(long_sentence $INDEX_ROW_WORDS)")" "no overflow at the cap" || return 1
+    assert_eq "$((INDEX_ROW_WORDS + 1))" "$(index_row_overflow "$(long_sentence $((INDEX_ROW_WORDS + 1)))")" "overflow names the count"
+}
+
+# A skill's `summary:` is its row as written; without one the row is the first
+# sentence of its description. A tool's row is its opening paragraph's first
+# sentence, a domain's the first sentence of its `summary:`, each capped.
+test_index_rows_are_capped_one_liners() {
+    local r; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    declare_skill "$r" global longdesc optional force
+    declare_skill "$r" global summarized optional force
+    write_desc "$r/skills/longdesc/SKILL.md" 'description: "Review a pull request and post the review. Triggers on review this PR."'
+    printf -- '---\nname: summarized\nsummary: "The short row: chosen by the author."\ndescription: "%s"\n---\n' "$(long_sentence 40)" > "$r/skills/summarized/SKILL.md"
+    add_tool "$r" global longtool "$(long_sentence 30) More detail."
+    add_domain "$r" verbose "Money and accounts. Where savings live, and more."
+    write_config "$r" people/alice/hosts/h1
+    wire_sandbox "$r" claude >/dev/null 2>&1 || return 1
+    local s t d; s="$(claude_index "$r")"; t="$(claude_tools "$r")"; d="$(claude_knowledge "$r")"
+    assert_contains "$s" $'\n- longdesc: Review a pull request and post the review.\n' "first sentence only" || return 1
+    assert_not_contains "$s" "Triggers on" "the trigger prose stays in SKILL.md" || return 1
+    assert_contains "$s" "- summarized: The short row: chosen by the author." "summary frontmatter wins" || return 1
+    assert_contains "$t" "- longtool: $(index_cap "$(long_sentence 30)")" "capped with an ellipsis" || return 1
+    assert_contains "$t" " …" "the cut is marked" || return 1
+    assert_not_contains "$t" "More detail" "the second sentence stays in the doc" || return 1
+    assert_contains "$d" "- verbose: Money and accounts." "domain summary cut at the first sentence" || return 1
+    assert_not_contains "$d" "savings" "the rest of the summary stays in the README"
+}
+
+# index_render groups rows under the path they share, written once with <name> in
+# the row name's place: a whole component, or its stem before an extension or an
+# owner suffix. A row whose path does not hold its name keeps the path and comes
+# first; groups keep the order of their first row.
+test_index_render_groups_by_shared_path() {
+    local out want
+    out="$(printf '%s\t%s\t%s\n' \
+        alpha groups/acme/skills/alpha/SKILL.md "First." \
+        beta  skills/beta/SKILL.md "Second, with a | pipe." \
+        gamma groups/acme/skills/gamma/SKILL.md "" \
+        delta tools/delta.md "A tool." \
+        ext   .claude/skills-optional/ext.acme/SKILL.md "Fetched." \
+        renamed knowledge/other-dir/README.md "Named apart from its folder." | index_render)"
+    want='- renamed (`knowledge/other-dir/README.md`): Named apart from its folder.
+
+`groups/acme/skills/<name>/SKILL.md`
+- alpha: First.
+- gamma
+
+`skills/<name>/SKILL.md`
+- beta: Second, with a | pipe.
+
+`tools/<name>.md`
+- delta: A tool.
+
+`.claude/skills-optional/<name>.acme/SKILL.md`
+- ext: Fetched.'
+    assert_eq "$want" "$out" "grouped, loose row first" || return 1
+    assert_eq "" "$(printf '' | index_render)" "no rows, no output"
+}
+
+# End to end: rows from two scopes land in two groups, each path written once.
+test_index_groups_rows_by_scope() {
+    local r; r="$(setup_fake_exobrain)"; add_group "$r" acme; add_person "$r" groups/acme/people/alice
+    declare_skill "$r" global gskill optional force
+    declare_skill "$r" groups/acme askill optional force
+    add_tool "$r" global gtool "Global tool."
+    add_tool "$r" groups/acme atool "Group tool."
+    write_config "$r" groups/acme/people/alice/hosts/h1
+    wire_sandbox "$r" claude >/dev/null 2>&1 || return 1
+    local s t; s="$(claude_index "$r")"; t="$(claude_tools "$r")"
+    assert_contains "$s" $'`groups/acme/skills/<name>/SKILL.md`\n- askill: desc for askill' "group skill under its path" || return 1
+    assert_contains "$s" $'`skills/<name>/SKILL.md`\n- gskill: desc for gskill' "global skill under its path" || return 1
+    assert_not_contains "$s" "skills/gskill/SKILL.md" "no path per row" || return 1
+    assert_contains "$t" $'`groups/acme/tools/<name>.md`\n- atool: Group tool.' "group tool under its path" || return 1
+    assert_contains "$t" $'`tools/<name>.md`\n- gtool: Global tool.' "global tool under its path"
 }
 
 run_test "scope chain shallow->deep"          test_scope_chain_shallow_to_deep
@@ -1552,6 +1644,10 @@ run_test "codex health checks active worktree"  test_codex_health_checks_worktre
 run_test "codex health ignores personal home"  test_codex_health_ignores_personal_home
 run_test "description block scalars"           test_description_block_scalars
 run_test "description block reaches index"     test_description_block_in_index
+run_test "index one-liner cap and overflow"     test_index_one_liner_cap
+run_test "index rows are capped one-liners"     test_index_rows_are_capped_one_liners
+run_test "index rows grouped by shared path"    test_index_render_groups_by_shared_path
+run_test "index groups rows by scope"           test_index_groups_rows_by_scope
 run_test "codex inlines specs"                 test_codex_inlines_specs
 run_test "codex indexes inlined, not in home"  test_codex_indexes_inlined_not_in_home
 run_test "openclaw indexes inlined, not home"  test_openclaw_indexes_inlined_not_in_home

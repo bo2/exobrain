@@ -1,5 +1,6 @@
 ---
 name: exobrain-ab
+summary: "A/B-test whether a spec, skill, or tool-doc change moves agent behavior, by running headless agents on trunk versus trunk plus the change."
 description: "A/B-test whether a change to this exobrain's auto-loaded context (an AGENTS.md/CLAUDE.md edit, a skill, or a tool doc) actually moves agent behavior — before shipping on intuition. Runs real headless agents (claude or codex) on control (trunk) vs treatment (trunk + the change) in hermetic sandboxes — each wired by the connector's own --wire-sandbox, so it loads context like a real session — and measures which tool/command the agent reaches for. Use to eval / validate / A-B-test a spec/skill/tool-doc change, or to check whether a context change improves or harms agent behavior."
 ---
 

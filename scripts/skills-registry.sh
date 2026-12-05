@@ -79,6 +79,9 @@
 #   skills_extract_description <skill_md>    — YAML frontmatter `description`
 #   tools_resolve <repo_dir> <leaf...>       — TSV <name>\t<doc-path> of visible tools
 #   tools_extract_summary <tool_md>          — the tool doc's one-line purpose
+#   index_row <kind> <file>                  — a skill's, tool's, or domain's capped index row
+#   index_row_text / index_one_liner / index_row_overflow — its uncut text, free text's row, an overflow
+#   index_render                             — TSV rows → `- name: summary` lines grouped by path
 #   knowledge_resolve <repo_dir>             — TSV <name>\t<readme-path> of local domains
 #   main_checkout_root <repo_dir>            — the main checkout a worktree was made from
 #   mounts_list <repo_dir>                   — declared mounts, \x1f-separated fields
@@ -501,6 +504,107 @@ frontmatter_field() {
     ' "$file"
 }
 
+# ---------------------------------------------------------------------------
+# Index rows — the optional-skills, tools, and knowledge indexes give each entry
+# one capped line, so the auto-loaded surface stays small; the full text stays in
+# the file the row points at.
+# ---------------------------------------------------------------------------
+
+# The words an index row holds; a longer row is cut and the cut marked with " …".
+INDEX_ROW_WORDS=25
+
+# index_first_sentence <text> — <text> on one line, cut after its first sentence
+# (a `.`, `!`, or `?` followed by a space and a capital, backtick, `*`, `(`, or `[`).
+index_first_sentence() {
+    printf '%s\n' "$1" | awk '
+        { s = s (NR > 1 ? " " : "") $0 }
+        END {
+            gsub(/[[:space:]]+/, " ", s); sub(/^ /, "", s); sub(/ $/, "", s)
+            if (match(s, /[.!?] [A-Z`*(\[]/)) s = substr(s, 1, RSTART)
+            print s
+        }'
+}
+
+# index_cap <text> — <text> cut to INDEX_ROW_WORDS words, a cut marked with " …".
+index_cap() {
+    printf '%s\n' "$1" | awk -v max="$INDEX_ROW_WORDS" '
+        { s = s (NR > 1 ? " " : "") $0 }
+        END {
+            n = split(s, w, /[[:space:]]+/); out = ""; k = 0
+            for (i = 1; i <= n && k < max; i++) if (w[i] != "") { out = out (k ? " " : "") w[i]; k++ }
+            for (; i <= n; i++) if (w[i] != "") { sub(/[,;:]$/, "", out); out = out " …"; break }
+            print out
+        }'
+}
+
+# index_one_liner <text> — the index row made from free text: its first sentence, capped.
+index_one_liner() { index_cap "$(index_first_sentence "$1")"; }
+
+# index_row_text <kind> <file> — the text a file's index row is made from, before
+# the cap: for a skill (SKILL.md) its `summary:` frontmatter as written, else the
+# first sentence of its description; for a tool doc the first sentence of its
+# opening paragraph; for a domain README the first sentence of its `summary:`.
+index_row_text() {
+    local kind="$1" file="$2" s=""
+    case "$kind" in
+        skill)
+            s="$(frontmatter_field "$file" summary)"
+            if [[ -n "$s" ]]; then printf '%s\n' "$s" | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//'; return 0; fi
+            index_first_sentence "$(skills_extract_description "$file")" ;;
+        tool)   index_first_sentence "$(tools_extract_summary "$file")" ;;
+        domain) index_first_sentence "$(frontmatter_field "$file" summary)" ;;
+    esac
+}
+
+# index_row <kind> <file> — the row the index carries for the file: index_row_text, capped.
+index_row() { index_cap "$(index_row_text "$1" "$2")"; }
+
+# index_row_overflow <text> — the word count of a row's text when the cap would cut
+# it; nothing when it fits whole. A cut drops whatever stood past it, which is as
+# often the words that route a task as the opening ones, so the validator refuses
+# a row that overflows instead of letting the index cut it.
+index_row_overflow() {
+    local n
+    n="$(printf '%s\n' "$1" | wc -w | tr -d ' ')"
+    (( n > INDEX_ROW_WORDS )) && printf '%s\n' "$n"
+    return 0
+}
+
+# index_render — stdin: TSV rows <name>\t<path>\t<summary>; stdout: the rows as
+# groups. A group opens with the path its rows share, written once in backticks
+# with `<name>` where each row's name goes (`skills/<name>/SKILL.md`), then one
+# `- <name>: <summary>` line per row. The name is matched as a whole path component
+# or as its stem (`<name>.md`, `<name>.<owner>`), the last such component winning.
+# A row whose path does not hold its name keeps its path on its own line,
+# `- <name> (`<path>`): <summary>`, ahead of every group. Groups keep the order of
+# their first row.
+index_render() {
+    awk -F'\t' '
+        NF < 2 || $1 == "" { next }
+        {
+            name = $1; path = $2; sum = $3; pat = ""
+            n = split(path, c, "/")
+            for (i = n; i >= 1; i--) {
+                if (c[i] == name || index(c[i], name ".") == 1) {
+                    c[i] = "<name>" substr(c[i], length(name) + 1)
+                    pat = c[1]; for (j = 2; j <= n; j++) pat = pat "/" c[j]
+                    break
+                }
+            }
+            if (pat == "") { loose = loose "- " name " (`" path "`)" (sum != "" ? ": " sum : "") "\n"; next }
+            if (!(pat in rows)) order[++groups] = pat
+            rows[pat] = rows[pat] "- " name (sum != "" ? ": " sum : "") "\n"
+        }
+        END {
+            if (loose != "") printf "%s", loose
+            for (g = 1; g <= groups; g++) {
+                if (g > 1 || loose != "") print ""
+                print "`" order[g] "`"
+                printf "%s", rows[order[g]]
+            }
+        }'
+}
+
 # knowledge_resolve <repo_dir>
 # Resolve the domain catalog. Domains are root-only, unscoped content — unlike
 # skills/tools they don't overlay per scope — so this is a flat glob of
@@ -576,7 +680,7 @@ mount_hold_description() {
 }
 
 # mount_name_ok <name> — a mount name is a kebab-case segment; it becomes a path
-# (src/<name>/) and a row prefix, so nothing else is accepted.
+# (src/<name>/) and an index heading, so nothing else is accepted.
 mount_name_ok() { [[ "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]]; }
 
 # mount_dir <repo_dir> <name> — absolute path of the mount's checkout: the

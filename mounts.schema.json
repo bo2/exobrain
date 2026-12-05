@@ -71,7 +71,7 @@
             "minProperties": 1,
             "propertyNames": { "pattern": "^[a-z0-9][a-z0-9._-]*$" },
             "additionalProperties": { "type": "string", "minLength": 1 },
-            "description": "The knowledge domains the repository carries, by directory name, each with a one-line description written here. Only these are indexed, and the description is the index row's summary — no text the mount's audience writes reaches an auto-loaded surface. A domain in the checkout outside this list is reported as charter drift; a land touching one is refused."
+            "description": "The knowledge domains the repository carries, by directory name, each with a one-line description written here. Only these are indexed, and the description's first sentence is the index row, held to the index's word cap — no text the mount's audience writes reaches an auto-loaded surface. A domain in the checkout outside this list is reported as charter drift; a land touching one is refused."
           },
           "never": { "$ref": "#/$defs/never" }
         }

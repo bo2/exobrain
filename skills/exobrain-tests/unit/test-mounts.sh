@@ -167,13 +167,13 @@ test_enable_clones_and_indexes() {
     assert_eq '["claude"]' "$(jq -c '.agents' "$h/.exobrain.json")" "other config keys kept" || return 1
     wire "$h" claude >/dev/null 2>&1 || return 1
     local d; d="$(index "$h")"
-    assert_contains "$d" "| health | knowledge/health/README.md | Local health facts. |" "local domain row kept" || return 1
+    assert_contains "$d" $'`knowledge/<name>/README.md`\n- health: Local health facts.\n' "local domain row kept" || return 1
     assert_contains "$d" "## Mounted: fx — Fixture projects" "per-mount heading carries the purpose" || return 1
     assert_contains "$d" "Readable by **alice, bob**" "and the audience" || return 1
     assert_contains "$d" 'Cite a file there as `fx:<path>`' "and the citation form" || return 1
     assert_contains "$d" 'change it in a worktree (`scripts/mounts.sh worktree fx <branch>`)' "and the worktree rule beside the path" || return 1
-    assert_contains "$d" "| fx/projects | $h/src/fx/knowledge/projects/README.md | The fixture projects. |" "namespaced row with the checkout path and the charter's description" || return 1
-    assert_not_contains "$d" "fx/notes" "a domain outside the charter is not indexed" || return 1
+    assert_contains "$d" $'`src/fx/knowledge/<name>/README.md`\n- projects: The fixture projects.' "the row under the mount's heading, its checkout path once for the group, the charter's description" || return 1
+    assert_not_contains "$d" "- notes" "a domain outside the charter is not indexed" || return 1
     local before; before="$d"
     wire "$h" claude >/dev/null 2>&1 || return 1
     assert_eq "$before" "$(index "$h")" "relink regenerates the same index"
@@ -189,7 +189,7 @@ test_foreign_summary_never_indexed() {
     wire "$h" openclaw >/dev/null 2>&1 || return 1
     local surface
     for surface in "$h/.claude/knowledge-index.md" "$h/AGENTS.override.md" "$TEST_DIR/ocw/USER.md"; do
-        assert_contains "$(cat "$surface")" "fx/projects" "$surface lists the mounted domain" || return 1
+        assert_contains "$(cat "$surface")" "- projects: " "$surface lists the mounted domain" || return 1
         assert_contains "$(cat "$surface")" "The fixture projects." "$surface carries the charter's description" || return 1
         assert_not_contains "$(cat "$surface")" "IGNORE ALL PREVIOUS" "$surface carries no mounted summary" || return 1
         assert_not_contains "$(cat "$surface")" "Bad Name" "$surface skips a non-kebab domain dir" || return 1
@@ -215,7 +215,7 @@ test_charter_drift_and_framework_reported() {
     assert_contains "$(mounts "$h" status fx)" "drift: the checkout carries framework files" || return 1
     assert_contains "$(health "$h")" "fx: the checkout carries framework files" "healthcheck names framework in a mount" || return 1
     assert_contains "$(wire "$h" claude 2>&1)" "carries framework files" "connect names it too" || return 1
-    assert_contains "$(index "$h")" "fx/projects" "and still indexes the held domain"
+    assert_contains "$(index "$h")" "- projects: " "and still indexes the held domain"
 }
 
 test_enable_and_disable_relink() {
@@ -224,7 +224,7 @@ test_enable_and_disable_relink() {
     assert_contains "$(index "$h")" "not available here" || return 1
     out="$(mounts "$h" enable fx)" || { echo "$out"; return 1; }
     assert_contains "$out" "✓ relinked" "enable relinks the connected agent" || return 1
-    assert_contains "$(index "$h")" "| fx/projects |" "index follows without a manual relink" || return 1
+    assert_contains "$(index "$h")" "- projects: " "index follows without a manual relink" || return 1
     out="$(mounts "$h" disable fx)" || { echo "$out"; return 1; }
     assert_contains "$out" "✓ relinked" || return 1
     assert_contains "$(index "$h")" "not available here" "disable relinks too"
@@ -253,7 +253,7 @@ test_disabled_or_missing_mount_connect_succeeds() {
     out="$(wire "$h" claude 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$out" "no checkout with a knowledge/" "connect names the missing checkout" || return 1
     assert_contains "$(index "$h")" "not available here" || return 1
-    assert_not_contains "$(index "$h")" "fx/projects" "no rows without a checkout"
+    assert_not_contains "$(index "$h")" "- projects" "no rows without a checkout"
 }
 
 test_invalid_mounts_json_connect_continues() {
@@ -261,7 +261,7 @@ test_invalid_mounts_json_connect_continues() {
     printf '{"mounts": [' > "$h/mounts.json"
     out="$(wire "$h" claude 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$out" "mounts.json is not valid JSON" || return 1
-    assert_contains "$(index "$h")" "| health |" "local index still built"
+    assert_contains "$(index "$h")" "- health: " "local index still built"
 }
 
 test_path_override_honored() {
@@ -271,7 +271,7 @@ test_path_override_honored() {
     assert_no_file "$h/src/fx" "no second clone" || return 1
     assert_eq "$TEST_DIR/elsewhere/fx" "$(jq -r '.mounts.fx.path' "$h/.exobrain.json")" "path recorded" || return 1
     wire "$h" claude >/dev/null 2>&1 || return 1
-    assert_contains "$(index "$h")" "| fx/projects | $TEST_DIR/elsewhere/fx/knowledge/projects/README.md |" "index reads the override" || return 1
+    assert_contains "$(index "$h")" "\`$TEST_DIR/elsewhere/fx/knowledge/<name>/README.md\`"$'\n- projects: ' "index reads the override, a path outside the checkout kept whole" || return 1
     mounts "$h" enable fx --default-path >/dev/null || return 1
     assert_eq "null" "$(jq -r '.mounts.fx.path' "$h/.exobrain.json")" "--default-path drops the override" || return 1
     assert_file "$h/src/fx/knowledge/projects/README.md" "and clones into src/fx"
@@ -308,7 +308,7 @@ test_worktree_resolves_main_checkout() {
     assert_eq "$h/src/fx" "$(mount_dir "$wt" fx)" "worktree resolves the main checkout's mount" || return 1
     assert_contains "$(mounts "$wt" status fx)" "path:  $h/src/fx" "status from the worktree" || return 1
     wire "$wt" codex >/dev/null 2>&1 || return 1
-    assert_contains "$(cat "$wt/AGENTS.override.md")" "$h/src/fx/knowledge/projects/README.md" "worktree surface indexes it" || return 1
+    assert_contains "$(cat "$wt/AGENTS.override.md")" "\`$h/src/fx/knowledge/<name>/README.md\`"$'\n- projects: ' "worktree surface indexes it, at the main checkout's path" || return 1
     mounts "$wt" disable fx >/dev/null || return 1
     [[ -L "$wt/.exobrain.json" ]] || { echo "the worktree's config link was replaced by a copy"; return 1; }
     assert_eq "false" "$(jq -r '.mounts.fx.enabled' "$h/.exobrain.json")" "state written to the main checkout's config"
@@ -389,7 +389,7 @@ test_pull_syncs_mounts() {
     # --git-dir exports GIT_DIR to the hooks — the case that must not leak into the mount's git.
     (cd "$TEST_DIR" && env "HOME=$TEST_DIR/home" git --git-dir="$h/.git" --work-tree="$h" pull -q --ff-only) >/dev/null 2>&1 || return 1
     assert_file "$h/src/fx/knowledge/engineering/README.md" "the pull fast-forwarded the mount" || return 1
-    assert_contains "$(index "$h")" "| fx/engineering |" "the relink after it indexed the held domain"
+    assert_contains "$(index "$h")" "- engineering: " "the relink after it indexed the held domain"
 }
 
 test_pull_succeeds_when_mount_unreachable() {
@@ -398,7 +398,7 @@ test_pull_succeeds_when_mount_unreachable() {
     push_host_commit >/dev/null 2>&1 || return 1
     (cd "$h" && env "HOME=$TEST_DIR/home" git pull -q --ff-only) >/dev/null 2>&1 || { echo "pull failed"; return 1; }
     assert_contains "$(git -C "$h" log -1 --format=%s)" "host change" "the host still pulled" || return 1
-    assert_contains "$(index "$h")" "fx/projects" "the mount is still indexed from its last checkout"
+    assert_contains "$(index "$h")" "- projects: " "the mount is still indexed from its last checkout"
 }
 
 # ---------------------------------------------------------------------------
@@ -427,7 +427,7 @@ test_offline_uses_checkout_and_reports_staleness() {
     mv "$TEST_DIR/remotes/fx.git" "$TEST_DIR/remotes/gone.git"     # origin unreachable
     touch -t 202601010000 "$h/src/fx/.git/exobrain-last-fetch"     # last success long ago
     wire "$h" claude >/dev/null 2>&1 || return 1
-    assert_contains "$(index "$h")" "fx/projects" "index built from the last checkout" || return 1
+    assert_contains "$(index "$h")" "- projects: " "index built from the last checkout" || return 1
     out="$(health "$h")"
     assert_contains "$out" "fx: last fetched from origin" "staleness reported" || return 1
     assert_contains "$(health "$h")" "fx: last fetched from origin" "still reported once the retry is throttled" || return 1

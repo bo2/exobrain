@@ -35,6 +35,7 @@ scratch-retention|test-scratch-retention.sh|the scratch report in exobrain-healt
 security-findings|test-security-findings.sh|scripts/security-findings.py (the security findings ledger: recording and settling a finding, what the summary flags, every registry error) and the validator and healthcheck gates that read it
 envfile|test-envfile.sh|scripts/envfile.py (the atomic, locked .env reader/writer tool clients share)
 agent-attribution|test-agent-attribution.sh|scripts/strip-agent-attribution.sh (the commit-msg hook) and the agent-attribution check in validate-exobrain.sh
+index-rows|test-index-rows.sh|the index-row check in validate-exobrain.sh (a row for an optional skill, tool doc, domain, or mount hold that a branch writes past the word cap)
 raw-data|test-raw-data.sh|the raw-format gate in validate-exobrain.sh (raw data added under knowledge/ or workspaces/)
 script-syntax|test-script-syntax.sh|the syntax gates in validate-exobrain.sh (bash -n and python compile over changed scripts)
 validator-scan|test-validator-scan.sh|find_repo pruning in validate-exobrain.sh (gitignored bulk directories are never walked)

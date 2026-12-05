@@ -21,6 +21,10 @@
 #   - Relative markdown links escaping the repository in changed files — they
 #     break in every other clone, and from a mounted checkout they reach into the
 #     instance that mounts it. Diff-scoped like the path check below.
+#   - An index row a branch writes that the index would cut: an optional skill's
+#     `summary:` or first description sentence, a tool doc's first sentence, a
+#     domain README's or a mount hold's first summary sentence, past the word cap
+#     (INDEX_ROW_WORDS in skills-registry.sh). Diff-scoped to rows that changed.
 #   - Raw-format files (photos, PDFs, office documents, email and bank exports,
 #     archives, audio, video) newly added under knowledge/ or workspaces/ — raw
 #     data stays in its own system or the person's file store. Diff-scoped, added
@@ -184,8 +188,8 @@ fi
 
 # ---------------------------------------------------------------------------
 # mounts.json shape (optional file) — see knowledge/exobrain/mounts.md. Each mount
-# carries its charter. The name becomes a path (src/<name>/) and the prefix of its
-# index rows, so it is a unique kebab-case segment that no local domain already
+# carries its charter. The name becomes a path (src/<name>/) and the heading of its
+# index section, so it is a unique kebab-case segment that no local domain already
 # uses. The audience (person ids), the purpose, and the held domains are required:
 # the gate decides by them which repository may hold a fact, and the index shows
 # them. A held domain's description is the one line that reaches an auto-loaded
@@ -636,6 +640,71 @@ if [[ -n "$default_ref" && -f "$REPO_DIR/mounts.json" && -f "$INSTANCE_DIR/scrip
     if (( _cite_unchecked > 0 )) && ! $QUIET; then
         echo "note: $_cite_unchecked mount citation(s) not checked — the mount is not enabled on this machine"
     fi
+fi
+
+# ---------------------------------------------------------------------------
+# Index rows — each optional skill, tool doc, and domain gets one row in the
+# auto-loaded indexes, cut at INDEX_ROW_WORDS (skills-registry.sh § Index rows),
+# and a cut drops whatever stood past it. So a row a branch writes fits whole: a
+# skill's `summary:` (counted whole) or else the first sentence of its
+# description, for a skill any skills.json lists as optional; the first sentence
+# of a tool doc's opening paragraph; the first sentence of a domain README's
+# `summary:` or of a held domain's description in mounts.json. Scoped to rows the
+# branch changes, so a row that already overflowed is refused only once
+# rewritten. Skipped under --repo: a mount's own READMEs reach no index.
+# ---------------------------------------------------------------------------
+
+if [[ -n "$default_ref" && "$REPO_DIR" == "$INSTANCE_DIR" && -f "$INSTANCE_DIR/scripts/skills-registry.sh" ]]; then
+    # shellcheck source=skills-registry.sh
+    source "$INSTANCE_DIR/scripts/skills-registry.sh"
+    _row_base="$(git -C "$REPO_DIR" merge-base "$default_ref" HEAD 2>/dev/null || true)"
+    _row_tmp="$(mktemp)"
+    # Every "<home-scope>\t<name>" some skills.json makes optional: a declaration by
+    # the scope it sits in, an override by its `from`.
+    _row_optional="$(cd "$REPO_DIR" && git ls-files -- 'skills.json' '*/skills.json' 2>/dev/null | while IFS= read -r _sj; do
+        _sc="$(dirname "$_sj")"; [[ "$_sc" == "." ]] && _sc=global
+        jq -r --arg sc "$_sc" '.skills[]? | select(.tier == "optional")
+            | [(if has("from") and .from != null then .from else $sc end), .name] | @tsv' "$_sj" 2>/dev/null
+    done)"
+    while IFS= read -r f; do
+        [[ -n "$f" && -f "$REPO_DIR/$f" ]] || continue
+        case "$f" in workspaces/*|tmp/*|*/_raw/*) continue ;; esac
+        _row_kind=""
+        if [[ "$f" =~ ^knowledge/[^/]+/README\.md$ ]]; then
+            _row_kind=domain; _row_fix="shorten the first sentence of the README's \`summary:\`"
+        elif [[ "$f" =~ ^(.*/)?tools/([^/]+)\.md$ ]]; then
+            [[ "${BASH_REMATCH[2]}" == README || "${BASH_REMATCH[2]}" == example-tool ]] && continue
+            _row_kind=tool; _row_fix="shorten the doc's first sentence and carry the detail in the next one"
+        elif [[ "$f" =~ ^(.*/)?skills/([^/]+)/SKILL\.md$ ]]; then
+            _sc="${BASH_REMATCH[1]%/}"; [[ -n "$_sc" ]] || _sc=global
+            grep -qxF "$_sc"$'\t'"${BASH_REMATCH[2]}" <<< "$_row_optional" || continue
+            _row_kind=skill; _row_fix="give the skill a \`summary:\` frontmatter line that fits"
+        else
+            continue
+        fi
+        _row_now="$(index_row_text "$_row_kind" "$REPO_DIR/$f")"
+        _row_old=""
+        if [[ -n "$_row_base" ]] && git -C "$REPO_DIR" show "$_row_base:$f" > "$_row_tmp" 2>/dev/null; then
+            _row_old="$(index_row_text "$_row_kind" "$_row_tmp")"
+        fi
+        [[ "$_row_now" == "$_row_old" ]] && continue
+        _row_over="$(index_row_overflow "$_row_now")"
+        [[ -z "$_row_over" ]] || record "index row would be cut: $f — it runs $_row_over words and the index holds $INDEX_ROW_WORDS; $_row_fix (knowledge/exobrain/skills.md § Index rows)"
+    done < <(changed_files)
+    if [[ -f "$REPO_DIR/mounts.json" ]] && changed_files | grep -qx 'mounts.json'; then
+        _holds_jq='(.mounts // [])[]? | .name as $m | (.holds // {}) | objects | to_entries[] | [$m, .key, (.value | tostring)] | @tsv'
+        _holds_old=""
+        if [[ -n "$_row_base" ]] && git -C "$REPO_DIR" show "$_row_base:mounts.json" > "$_row_tmp" 2>/dev/null; then
+            _holds_old="$(jq -r "$_holds_jq" "$_row_tmp" 2>/dev/null || true)"
+        fi
+        while IFS=$'\t' read -r _m _d _desc; do
+            [[ -n "$_m" ]] || continue
+            grep -qxF "$_m"$'\t'"$_d"$'\t'"$_desc" <<< "$_holds_old" && continue
+            _row_over="$(index_row_overflow "$(index_first_sentence "$_desc")")"
+            [[ -z "$_row_over" ]] || record "index row would be cut: mounts.json — mount '$_m' holds '$_d' with a description that runs $_row_over words and the index holds $INDEX_ROW_WORDS; shorten its first sentence (knowledge/exobrain/skills.md § Index rows)"
+        done < <(jq -r "$_holds_jq" "$REPO_DIR/mounts.json" 2>/dev/null || true)
+    fi
+    rm -f "$_row_tmp"
 fi
 
 # ---------------------------------------------------------------------------
