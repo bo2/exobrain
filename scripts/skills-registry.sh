@@ -81,6 +81,7 @@
 #   tools_extract_summary <tool_md>          — the tool doc's one-line purpose
 #   knowledge_resolve <repo_dir>             — TSV <name>\t<readme-path> of local domains
 #   main_checkout_root <repo_dir>            — the main checkout a worktree was made from
+#   mounts_files / mounts_declared / mounts_merged_json — the charter files (tracked + local/) and their merge
 #   mounts_list <repo_dir>                   — declared mounts, \x1f-separated fields
 #   mount_name_ok / mount_dir / mount_enabled — one mount's name check, checkout, state
 #   mount_domains <mount_dir> <holds-csv>    — TSV <domain>\t<abs-readme> a mount exposes
@@ -526,8 +527,10 @@ knowledge_resolve() {
 # Mounts — shared knowledge repositories this instance reads from a local
 # checkout. mounts.json (tracked) declares each with its charter: name, repo,
 # audience (person ids), purpose, holds (the domains it carries, each with a
-# one-line description written here), and never (topics and terms that do not
-# belong there). .exobrain.json (per machine) holds `mounts.<name>.enabled` and
+# one-line description written here), and never (topics, terms, patterns, and a
+# policy file that do not belong there). The main checkout's gitignored
+# local/mounts.json, read with it, declares a mount the tracked tree must not
+# name and overlays a tracked mount's never list. .exobrain.json (per machine) holds `mounts.<name>.enabled` and
 # an optional `mounts.<name>.path`; without a path the checkout is src/<name>/ in
 # the MAIN checkout, so every worktree resolves the same one. See
 # knowledge/exobrain/mounts.md.
@@ -553,26 +556,86 @@ mounts_config_file() {
     fi
 }
 
-# mounts_list <repo_dir> — one line per declared mount: name, repo, audience
-# (ids joined by ", "), purpose, and the held domains joined by commas, separated
-# by \x1f. A non-whitespace separator, because `IFS=$'\t' read` collapses an empty
-# field. Empty when there's no (valid) mounts.json.
+# mounts_files <repo_dir> — the charter files, one per line: the tracked mounts.json
+# when it exists, then the main checkout's gitignored local/mounts.json when it
+# exists. A worktree carries no local/, so that file is read from the main checkout.
+mounts_files() {
+    local l
+    [[ -f "$1/mounts.json" ]] && printf '%s\n' "$1/mounts.json"
+    l="$(main_checkout_root "$1")/local/mounts.json"
+    [[ -f "$l" ]] && printf '%s\n' "$l"
+    return 0
+}
+
+# mounts_merged_json <repo_dir> — the charters as one JSON document. The tracked
+# entries come first, each with the never list of a local entry of the same name
+# merged in (list fields concatenate; the local policy, when it states one, wins).
+# Then each local entry whose name no tracked entry has and which names a repo: a
+# local mount, declared in full only there (one without a repo overlays nothing and
+# declares nothing; the validator names it). The instance block is the tracked one, with the local block's
+# never list merged the same way; the local block alone when nothing is tracked.
+# Prints `{}` when no file exists, and fails when one does not parse.
+mounts_merged_json() {
+    local files t=/dev/null l=/dev/null f
+    files="$(mounts_files "$1")"
+    [[ -n "$files" ]] || { printf '{}'; return 0; }
+    while IFS= read -r f; do
+        jq -e . "$f" >/dev/null 2>&1 || return 1
+        case "$f" in */local/mounts.json) l="$f" ;; *) t="$f" ;; esac
+    done <<< "$files"
+    jq -n --slurpfile a "$t" --slurpfile b "$l" '
+        def lst(k): (.[k] // []) | if type == "array" then . else [] end;
+        def nmerge($o): (. // {}) as $n | ($o // {}) as $o
+            | ($n + {topics: (($n | lst("topics")) + ($o | lst("topics"))),
+                     terms: (($n | lst("terms")) + ($o | lst("terms"))),
+                     patterns: (($n | lst("patterns")) + ($o | lst("patterns")))})
+            | if ($o.policy // "") != "" then .policy = $o.policy else . end;
+        ($a[0] // {}) as $a | ($b[0] // {}) as $b
+        | ([($a.mounts // [])[] | objects | .name // empty]) as $taken
+        | ([($b.mounts // [])[] | objects | select(.name != null)] | map({key: .name, value: .}) | from_entries) as $over
+        | { mounts: ([($a.mounts // [])[] | objects | . as $m
+                      | if $over[$m.name // ""] then .never = (.never | nmerge($over[$m.name].never)) else . end]
+                     + [($b.mounts // [])[] | objects | select((.name // "") as $n | $n != "" and ($taken | index($n) | not))
+                        | select((.repo // "") != "") | .local = true]) }
+        + (if $a.instance then {instance: ($a.instance | .never = (.never | nmerge($b.instance.never)))}
+           elif $b.instance then {instance: $b.instance} else {} end)'
+}
+
+# mounts_declared <repo_dir> — true when the charters declare at least one mount.
+mounts_declared() {
+    local n
+    n="$(mounts_merged_json "$1" 2>/dev/null | jq '(.mounts // []) | length' 2>/dev/null)" || return 1
+    [[ "${n:-0}" -gt 0 ]]
+}
+
+# mounts_list <repo_dir> — one line per declared mount (tracked, then local): name,
+# repo, audience (ids joined by ", "), purpose, and the held domains joined by
+# commas, separated by \x1f. A non-whitespace separator, because `IFS=$'\t' read`
+# collapses an empty field. Empty when there's no (valid) charter file.
 mounts_list() {
-    local f="$1/mounts.json"
-    [[ -f "$f" ]] || return 0
-    jq -r '(.mounts // [])[] | [(.name // "" | tostring), (.repo // "" | tostring),
+    mounts_merged_json "$1" 2>/dev/null | jq -r '(.mounts // [])[] | [(.name // "" | tostring), (.repo // "" | tostring),
             ((.audience // []) | if type == "array" then map(tostring) | join(", ") else tostring end),
             (.purpose // "" | tostring),
-            ((.holds // {}) | if type == "object" then keys_unsorted | join(",") else "" end)] | join("\u001f")' "$f" 2>/dev/null || true
+            ((.holds // {}) | if type == "object" then keys_unsorted | join(",") else "" end)] | join("\u001f")' 2>/dev/null || true
 }
 
 # mount_hold_description <repo_dir> <name> <domain> — the one-line description the
 # charter gives a held domain; written by this instance's people, so it is the text
 # that may reach an auto-loaded surface. Empty when the domain is not held.
 mount_hold_description() {
-    local f="$1/mounts.json"
-    [[ -f "$f" ]] || return 0
-    jq -r --arg n "$2" --arg d "$3" '(.mounts // [])[] | select(.name == $n) | (.holds // {})[$d] // "" | tostring' "$f" 2>/dev/null || true
+    mounts_merged_json "$1" 2>/dev/null | jq -r --arg n "$2" --arg d "$3" '(.mounts // [])[] | select(.name == $n) | (.holds // {})[$d] // "" | tostring' 2>/dev/null || true
+}
+
+# mount_is_local <repo_dir> <name> — true when the mount is declared only in
+# local/mounts.json.
+mount_is_local() {
+    mounts_merged_json "$1" 2>/dev/null | jq -e --arg n "$2" 'any((.mounts // [])[]; .name == $n and .local == true)' >/dev/null 2>&1
+}
+
+# mount_never_policy <repo_dir> <name> — the path of the mount's confidentiality
+# definition (never.policy), relative to its checkout; empty when it names none.
+mount_never_policy() {
+    mounts_merged_json "$1" 2>/dev/null | jq -r --arg n "$2" '(.mounts // [])[] | select(.name == $n) | .never.policy // "" | tostring' 2>/dev/null || true
 }
 
 # mount_name_ok <name> — a mount name is a kebab-case segment; it becomes a path

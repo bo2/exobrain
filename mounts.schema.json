@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://exobrain.local/schemas/mounts.json",
   "title": "Mounts registry",
-  "description": "Shared knowledge repositories this instance reads from a local checkout, each with its charter, plus this instance's own charter. Lives at the repo root. A mount is a content-only repository (knowledge domains, workspaces, a README — never specs, scripts, skills, tools, or scopes). Each machine enables a mount, and may point it at an existing checkout, in its gitignored .exobrain.json under mounts.<name> ({enabled, path}); by default the checkout is src/<name>/ in the main checkout. Only the domains a charter holds are indexed, each with the description the charter gives it. See knowledge/exobrain/mounts.md.",
+  "description": "Shared knowledge repositories this instance reads from a local checkout, each with its charter, plus this instance's own charter. Lives at the repo root. The main checkout's gitignored local/mounts.json has the same shape and is read with it: an entry naming a tracked mount carries only a never list, merged into that charter; an entry naming no tracked mount is a local mount, declared in full there so the tracked tree never names it. A mount is a content-only repository (knowledge domains, workspaces, a README — never specs, scripts, skills, tools, or scopes). Each machine enables a mount, and may point it at an existing checkout, in its gitignored .exobrain.json under mounts.<name> ({enabled, path}); by default the checkout is src/<name>/ in the main checkout. Only the domains a charter holds are indexed, each with the description the charter gives it. See knowledge/exobrain/mounts.md.",
   "type": "object",
   "additionalProperties": false,
   "$defs": {
@@ -15,11 +15,17 @@
     "never": {
       "type": "object",
       "additionalProperties": false,
-      "description": "What does not belong in the repository. topics are judged by the authoring review; terms are matched literally and patterns as regular expressions by the isolation gate.",
+      "description": "What does not belong in the repository. topics are judged by the authoring review; terms are matched literally and patterns as regular expressions by the isolation gate; policy names the root's plain-language definition of that material, which the review reads in full.",
       "properties": {
         "topics":   { "type": "array", "items": { "type": "string" } },
         "terms":    { "type": "array", "items": { "type": "string" } },
-        "patterns": { "type": "array", "items": { "type": "string" } }
+        "patterns": { "type": "array", "items": { "type": "string" } },
+        "policy":   {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!(.*/)?\\.\\.(/|$)).+$",
+          "description": "Path of a markdown file defining what must never leave this root — what it is, what it is not, with examples — relative to the root's checkout: the mount's checkout for a mount, the main checkout for the instance block. The audience lens carries its full text to the authoring review whenever this root gates a land, and the review judges every changed text file against it, paraphrase included."
+        }
       }
     }
   },

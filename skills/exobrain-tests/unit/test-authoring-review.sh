@@ -212,6 +212,27 @@ test_lens_reviews_non_markdown() {
     [[ "$prompt" != *"a row about Secretword"* ]] || { echo "without a lens, only markdown is reviewed"; return 1; }
 }
 
+# A gated lens — its "Gated against:" line names roots that gate the land — fails
+# closed whatever the target, and brings every changed text file into scope, _raw/
+# and files outside the content trees included.
+test_gated_lens_fails_closed_and_reads_every_file() {
+    local r o rc prompt; r="$(setup_repo)"
+    mkdir -p "$r/workspaces/2026/01/01-w/_raw" "$r/notes"
+    printf 'raw dump line\n' > "$r/workspaces/2026/01/01-w/_raw/dump.txt"
+    printf 'a note outside the content trees\n' > "$r/notes/plan.txt"
+    git -C "$r" add -A; git -C "$r" commit -q -m files --no-gpg-sign
+    printf 'Audience lens: this diff lands in this instance, readable by alice, bob.\nGated against: priv.\n' > "$TEST_DIR/lens.txt"
+    make_fake_engine
+    o="$(cd "$r" && PATH="$FAKE_BIN:$PATH" FAKE_OUT="" bash scripts/authoring-review.sh base --lens "$TEST_DIR/lens.txt" 2>&1)" && rc=0 || rc=$?
+    assert_eq 3 "$rc" "an empty answer under a gated lens exits 3" || return 1
+    assert_contains "$o" "the land goes into this instance, gated against priv" || return 1
+    make_prompt_engine
+    (cd "$r" && PATH="$FAKE_BIN:$PATH" bash scripts/authoring-review.sh base --lens "$TEST_DIR/lens.txt") >/dev/null 2>&1 || return 1
+    prompt="$(cat "$FAKE_REC")"
+    assert_contains "$prompt" "raw dump line" "_raw/ is reviewed under a gated lens" || return 1
+    assert_contains "$prompt" "a note outside the content trees" "so is any changed text file" || return 1
+}
+
 # make_fake_engine — install a fake `claude` on PATH that records any proxy env
 # it sees, drains the prompt, and prints $FAKE_OUT (the canned model verdict).
 make_fake_engine() {
@@ -344,6 +365,7 @@ run_test "--repo and --lens: another checkout, the lens ahead of the diff, works
 run_test "a mount lens fails closed; the instance and no lens stay open" test_mount_lens_fails_closed
 run_test "AUTHORING-OK counts only as a whole line" test_ok_token_is_a_whole_line
 run_test "a lens reviews non-markdown text files too" test_lens_reviews_non_markdown
+run_test "a gated lens fails closed and reads every file" test_gated_lens_fails_closed_and_reads_every_file
 run_test "opt-out skips only the model review"      test_opt_out_skips_only_the_model
 
 echo ""; echo "─────────────────────────────────────────────"

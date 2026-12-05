@@ -84,7 +84,10 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   the branch name, the PR title), a land that removes framework files passing the gate
   and the proof gate, a relative `--context` handover, `audience` through a fake `gh`,
   and the review lens blocking an unattended land into a mount — as does a review that
-  did not answer.
+  did not answer; a review gated by a private mount failing closed and reading
+  every changed text file; the `never.policy` definition carried in the lens; and a
+  local mount declared in `local/mounts.json`, read by status, enable, the index, the
+  healthcheck, the validator, and the gate, and gated against whatever the audiences.
 - **`test-agent-attribution.sh`** — `strip-agent-attribution.sh`, which the
   `commit-msg` hook runs: agent trailers and footers go in any case, a human
   co-author and prose about the rule stay, a clean message is left untouched; its
@@ -122,7 +125,8 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   new-shared-skill proof gate and its rename grandfathering, the opt-out skipping only
   the model review, `--repo` and `--lens` (workspaces and every text file in scope under
   a lens), and a mount lens failing closed when no engine answers while the instance
-  lens and no lens stay open.
+  lens and no lens stay open, and a gated lens failing closed and reviewing every
+  changed text file.
 - **`test-secret-scan.sh`** — `validate-exobrain.sh`'s secret scan: a key planted in an
   outgoing commit is caught with its value redacted, a key already on the default branch
   is grandfathered, an inline `gitleaks:allow` passes, and without gitleaks the check is

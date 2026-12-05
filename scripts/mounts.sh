@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # mounts.sh — manage this checkout's mounts: shared knowledge repositories it
-# reads from a local checkout. mounts.json declares each with its charter;
-# .exobrain.json holds each machine's state. See knowledge/exobrain/mounts.md.
+# reads from a local checkout. mounts.json declares each with its charter, and the
+# main checkout's gitignored local/mounts.json a mount the tracked tree must not
+# name; .exobrain.json holds each machine's state. See knowledge/exobrain/mounts.md.
 #
 #   mounts.sh status [<name>]                 # each declared mount: charter, checkout, drift; no network
 #   mounts.sh enable <name> [--path <dir>]    # clone into src/<name>/ (or verify <dir>), enable, relink
@@ -39,7 +40,7 @@ die_usage() { echo "mounts.sh: $1" >&2; echo "Run: scripts/mounts.sh --help" >&2
 
 command -v jq >/dev/null 2>&1 || { echo "mounts.sh: jq is required" >&2; exit 2; }
 
-# declared_field <name> <field#> — a field of the mount's mounts.json entry
+# declared_field <name> <field#> — a field of the mount's charter
 # (1 name, 2 repo, 3 audience, 4 purpose, 5 held domains, comma-joined); empty
 # when undeclared.
 declared_field() {
@@ -52,7 +53,7 @@ declared_field() {
 require_declared() {
     local name="$1"
     mount_name_ok "$name" || die_usage "'$name' is not a mount name (kebab-case)"
-    [[ -n "$(declared_field "$name" 1)" ]] || die_usage "'$name' is not declared in mounts.json"
+    [[ -n "$(declared_field "$name" 1)" ]] || die_usage "'$name' is not declared in mounts.json or local/mounts.json"
 }
 
 # url_key <url> — a repository URL reduced to host/path, so the https, ssh, and
@@ -149,8 +150,8 @@ cmd_status() {
     local only="${1:-}" rows name repo audience skip dir
     [[ -z "$only" ]] || require_declared "$only"
     rows="$(mounts_list "$REPO_DIR")"
-    if [[ -z "$rows" ]]; then echo "No mounts declared (mounts.json)."; return 0; fi
-    local purpose holds rc=0 kind dname
+    if [[ -z "$rows" ]]; then echo "No mounts declared (mounts.json, local/mounts.json)."; return 0; fi
+    local purpose holds policy rc=0 kind dname
     while IFS=$'\x1f' read -r name repo audience purpose holds; do
         [[ -n "$name" ]] && mount_name_ok "$name" || continue
         [[ -z "$only" || "$name" == "$only" ]] || continue
@@ -159,6 +160,9 @@ cmd_status() {
         echo "  readable by: ${audience:-(no audience declared)}"
         echo "  holds: ${holds//,/, }"
         echo "  repo:  $repo"
+        if mount_is_local "$REPO_DIR" "$name"; then echo "  charter: local/mounts.json (gitignored) — gates every land into another root"; fi
+        policy="$(mount_never_policy "$REPO_DIR" "$name")"
+        [[ -z "$policy" ]] || echo "  never policy: $policy"
         if ! mount_enabled "$REPO_DIR" "$name"; then
             echo "  state: not enabled on this machine — scripts/mounts.sh enable $name"
         elif ! is_checkout "$dir"; then
@@ -176,6 +180,10 @@ cmd_status() {
             done < <(mount_charter_drift "$dir" "$holds")
             if mount_has_framework "$dir"; then
                 echo "  drift: the checkout carries framework files (AGENTS.md, scripts/, skills/, people/, tools/) — a mount is content only"
+                rc=1
+            fi
+            if [[ -n "$policy" && ! -s "$dir/$policy" ]]; then
+                echo "  drift: the never policy $policy is not in the checkout — the review judges by the never-topics alone"
                 rc=1
             fi
         fi
