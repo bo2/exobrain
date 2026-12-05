@@ -1,8 +1,8 @@
 # Behavioral proof
 
-The skill's reach is proven by the `mount-*` cases in the `exobrain-tests` behavior suite
-(`behavior/cases/mount-*`, seeded by `behavior/lib/seed-mount.sh`), run against a copy of this
-repository with the agent that loads this skill. Three of the cases exercise rules root
+The skill's reach is proven by its `mount-*` behavior cases (`tests/behavior/mount-*` beside
+this file, seeded by the `exobrain-tests` suite's `behavior/lib/seed-mount.sh`), run against
+a copy of this repository with the agent that loads this skill. Three of the cases exercise rules root
 `AGENTS.md` § Mounts also states; `mount-declare-refuses-fuzzy` exercises a rule stated only in
 this skill (a mount is not declared without a statable boundary), so its passes show the skill
 is read and followed. Re-run with:
