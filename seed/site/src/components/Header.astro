@@ -1,0 +1,15 @@
+---
+// A text page's header is the site's one header, with the search box in the middle.
+import Search from 'virtual:starlight/components/Search';
+import SiteHeader from './SiteHeader.astro';
+---
+
+<SiteHeader current="docs"><Search slot="search" /></SiteHeader>
+
+<style is:global>
+  /* On a narrow screen the page menu holds the links, and its button sits at the header's right end. */
+  @media (max-width: 50rem) {
+    header.header .site-head nav a { display: none; }
+    header.header .site-head nav { padding-inline-end: 3rem; }
+  }
+</style>

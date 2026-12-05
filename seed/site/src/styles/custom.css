@@ -4,8 +4,108 @@
   opacity: 1;
 }
 
-/* The landing prompt is two long lines that have to read whole in the
+/* The "ask your agent" prompt is a few long lines that have to read whole in the
    content column, with the always-visible copy button clear of the text. */
 .sl-markdown-content .prompt .expressive-code {
   --ec-codeFontSize: 0.8rem;
+}
+
+/* The text pages wear the picture story's colours: cream paper and black ink by day, black paper and
+   cream ink by night, with the story's yellow and red for emphasis. A light touch: the layout, the body
+   type and the code blocks are Starlight's own. */
+:root {
+  --sl-color-accent-low: #3a3210;
+  --sl-color-accent: #d6b523;
+  --sl-color-accent-high: #ecd06a;
+  --sl-color-white: #f3ecd9;
+  --sl-color-gray-1: #e6dfcc;
+  --sl-color-gray-2: #cfc8b6;
+  --sl-color-gray-3: #a59e8e;
+  --sl-color-gray-4: #6b6577;
+  --sl-color-gray-5: #34323d;
+  --sl-color-gray-6: #1b1a22;
+  --sl-color-black: #121117;
+  --story-ink: #141414;
+  --story-line: #e6dfcc;
+  --story-plate: #d6b523;
+  --story-dots: #201f29;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #ffe9a8;
+  --sl-color-accent: #d6301f;
+  --sl-color-accent-high: #a8200f;
+  --sl-color-white: #141414;
+  --sl-color-gray-1: #1e1d1b;
+  --sl-color-gray-2: #2b2925;
+  --sl-color-gray-3: #57514a;
+  --sl-color-gray-4: #857d6e;
+  --sl-color-gray-5: #d3cab6;
+  --sl-color-gray-6: #fff4d9;
+  --sl-color-gray-7: #fff8e6;
+  --sl-color-black: #fffaee;
+  --story-line: #141414;
+  --story-plate: #ffd60a;
+  --story-dots: #ffe2a0;
+}
+
+/* The page's name is a title plate, as each scene's is. */
+h1#_top {
+  display: inline-block;
+  padding: 0.05em 0.5em 0;
+  font-family: 'Bangers', Impact, sans-serif;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--story-ink);
+  background: var(--story-plate);
+  border: 4px solid var(--story-ink);
+  box-shadow: 6px 6px 0 var(--story-ink);
+  transform: rotate(-1.5deg);
+}
+:root:not([data-theme='light']) h1#_top {
+  box-shadow: 0 0 0 2px var(--story-line), 6px 6px 0 0 #000, 6px 6px 0 2px var(--story-line);
+}
+.sl-markdown-content h2 {
+  font-family: 'Bangers', Impact, sans-serif;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
+.sl-markdown-content h2 { font-size: 2rem; }
+
+/* The sidebar and the header are the dotted page; the reading column stays plain. */
+.sidebar-pane, header.header {
+  background-image: radial-gradient(var(--story-dots) 3px, transparent 3.5px), radial-gradient(var(--story-dots) 3px, transparent 3.5px);
+  background-size: 34px 34px;
+  background-position: 0 0, 17px 17px;
+}
+header.header { border-bottom: 3px solid var(--story-line); }
+:root:not([data-theme='light']) header.header { background-color: var(--sl-color-black); }   /* the story's own black */
+
+/* Where you are in the sidebar is a small yellow plate. */
+.sidebar-content a[aria-current='page'], .sidebar-content a[aria-current='page']:hover, .sidebar-content a[aria-current='page']:focus {
+  color: var(--story-ink);
+  background: var(--story-plate);
+  border: 2px solid var(--story-ink);
+  box-shadow: 3px 3px 0 var(--story-ink);
+  font-weight: 700;
+}
+:root:not([data-theme='light']) .sidebar-content a[aria-current='page'] { box-shadow: 0 0 0 1.5px var(--story-line), 3px 3px 0 0 #000; }
+
+/* Tables are drawn in ink, with a yellow head. */
+.sl-markdown-content table { border: 3px solid var(--story-line); border-collapse: collapse; }
+.sl-markdown-content th { color: var(--story-ink); background: var(--story-plate); border-bottom: 3px solid var(--story-line); }
+.sl-markdown-content :is(th, td), .sl-markdown-content :is(th, td):first-child { padding-inline: 0.8rem; border-inline: 1px solid var(--sl-color-gray-5); }
+
+/* A name in the text is a small white chip, as in the story's sentences. */
+.sl-markdown-content :not(pre) > code {
+  background: var(--sl-color-gray-7, var(--sl-color-gray-6));
+  border: 1.5px solid var(--story-line);
+  border-radius: 5px;
+  padding: 0.05em 0.3em;
+}
+
+/* The way back to the pictures, by night. */
+:root:not([data-theme='light']) .to-pictures {
+  background: var(--story-plate);
+  box-shadow: 0 0 0 2px var(--story-line), 4px 4px 0 0 #000, 4px 4px 0 2px var(--story-line);
 }
