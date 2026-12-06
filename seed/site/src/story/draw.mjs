@@ -132,7 +132,7 @@ export const at = (x, y, inner, { k = 1, turn = 0 } = {}) =>
  */
 export function person(x, y, o = {}) {
   const { k = 1.2, agent = false, twin = false, colour = agent ? 'ink' : 'water', letter = agent ? 'AI' : '', left = 'down', right = 'down',
-    look = [0, 0], mouth = 'smile', glasses = false, ground = true } = o;
+    look = [0, 0], mouth = 'smile', glasses = false, ground = true, aerials = 'top' } = o;
   const ink = C.ink, hy = y - 106 * k;
   const hand = (side, sign, pose) => {
     const [dx, dy] = Array.isArray(pose) ? pose : HANDS[pose];
@@ -151,7 +151,10 @@ export function person(x, y, o = {}) {
   }
   if (agent) {
     out.push(`<path d="${rounded(x, hy, 40 * k, 38 * k, n(8 * k))}" fill="${C.white}" stroke="${ink}" stroke-width="${n(5.5 * k)}"/>`);
-    for (const ax of twin ? [x - 10 * k, x + 10 * k] : [x]) {   // a second make of agent wears two aerials
+    if (aerials === 'tee') {   // a third make wears one aerial with a crossbar, a ball at each end
+      out.push(`<path d="M${n(x)} ${n(hy - 19 * k)} V${n(hy - 36 * k)} M${n(x - 17 * k)} ${n(hy - 36 * k)} H${n(x + 17 * k)}" stroke="${ink}" stroke-width="${n(4 * k)}"/>`);
+      for (const sx of [-1, 1]) out.push(`<circle cx="${n(x + sx * 20 * k)}" cy="${n(hy - 36 * k)}" r="${n(5.5 * k)}" fill="${C.green}" stroke="${ink}" stroke-width="${n(3 * k)}"/>`);
+    } else for (const ax of twin ? [x - 10 * k, x + 10 * k] : [x]) {   // a second make of agent wears two aerials
       out.push(`<path d="M${n(ax)} ${n(hy - 19 * k)} V${n(hy - 33 * k)}" stroke="${ink}" stroke-width="${n(4 * k)}"/>`
         + `<circle cx="${n(ax)}" cy="${n(hy - 38 * k)}" r="${n(5.5 * k)}" fill="${twin ? C.hi : C.accent}" stroke="${ink}" stroke-width="${n(3 * k)}"/>`);
     }
@@ -278,6 +281,24 @@ export function shelf(x, y, { k = 1, w = 300, h = 340, full = 1, gap = true } = 
 
 /** A footpath: dots on the ground. */
 export const trail = (d, tone = 'muted', w = 7) => `<path d="${d}" stroke="${col(tone)}" stroke-width="${w}" stroke-dasharray="1 20"/>`;
+
+/**
+ * The ground every scene stands on: floor from a far edge just behind the feet, inset from the sides, with a hard top edge, fading out downwards,
+ * and a scatter of grain that thins as it fades. Hidden at night, where the lamp's pool is the floor.
+ */
+export function floor(ground = 700) {
+  const y = ground - 14, l = 80, r = W - 80, d = 134;   // the far edge sits behind the feet, so the cast stands on the floor, not on its edge
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  const grain = Array.from({ length: 70 }, () => {
+    const depth = rnd() ** 1.6, gx = l + 20 + rnd() * (r - l - 40), gy = y + 8 + depth * (d - 24), w = 8 + rnd() * 26;
+    return `<path d="M${n(gx)} ${n(gy)} h${n(w)}" stroke="#d9b876" stroke-width="3.5" opacity="${n(0.75 * (1 - depth))}"/>`;
+  }).join('');
+  // the fade, as bands of floor colour thinning downwards: no gradient id, so every inline picture draws it the same
+  const bands = Array.from({ length: 12 }, (_, i) => `<rect x="${l}" y="${n(y + i * d / 12)}" width="${r - l}" height="${n(d / 12 + 0.6)}" fill="#f1d395" opacity="${n(0.9 * (1 - i / 12) ** 1.7)}"/>`).join('');
+  return `<g class="floor">${bands}` + grain
+    + `<path d="M${l} ${y} H${r}" stroke="${C.ink}" stroke-width="5"/></g>`;
+}
 
 /** One whole picture, drawn straight on the page with no border: its name top left, the drawing set `shift` lower, and `over` on top of the name. */
 export function frame(id, inner, { title, alt, shift = 30, over = '' } = {}) {

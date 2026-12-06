@@ -1,48 +1,57 @@
-// Skills and tools: procedures in the repo, one tool doc per external system, and visibility levels. The long version is the page skills-and-tools.
-import { C, anim, arrow, bubble, burst, file, label, plate, text, trail, word } from './draw.mjs';
-import { agent, card, gear, key, lockbox, machine, pothole, sheet, warning, you } from './props.mjs';
+// Skills and tools: skills with visibility levels that keep a shared space uncluttered, and tools that script the routine. The long version is the page skills-and-tools.
+import { C, anim, arrow, bubble, file, label, plate, text, word } from './draw.mjs';
+import { agent, card, cross, gear, key, lockbox, machine, sheet, you } from './props.mjs';
 
 const G = 700;
 
-function again() {
-  const a = agent(800, G + 104, { left: 'wide', right: 'wide', mouth: 'o', ground: false });
-  const y = you(1260, G, { left: 'ear', mouth: 'flat', look: [-4, 0] });
+function clutter() {
+  const a = agent(1180, G, { left: 'wide', right: 'wide', mouth: 'o', look: [-4, -1] });
+  const heap = [[640, 640, -14], [760, 650, 8], [880, 645, -6], [700, 560, 12], [820, 565, -10], [940, 590, 16], [760, 480, -4], [880, 500, 9], [820, 410, -12]];
   return [
-    label(900, 250, 'THE SAME HOLE, AGAIN', 50),
-    trail(`M300 ${G - 4} H650`, 'muted', 7), trail(`M950 ${G - 4} H1120`, 'muted', 7),
-    pothole(800, G, { k: 1.35 }),
-    // the agent, up to its shoulders in it
-    `<clipPath id="sunk"><rect x="0" y="0" width="1600" height="${G + 4}"/></clipPath><g clip-path="url(#sunk)">${a.svg}</g>`,
-    anim('pop', `<path d="${burst(510, 470, 120, 76)}" fill="${C.hi}" stroke="${C.ink}" stroke-width="6"/>`
-      + text(510, 488, 'AGAIN!', 50, { anchor: 'middle', fill: 'accent', halo: 'ink', haloWidth: 7, spacing: 2 }), 0.4),
-    y.svg, anim('pop', bubble(1320, 390, 'THAT ONE COST ME AN HOUR.', { size: 32, tx: 1290, ty: 480 }), 0.9),
-    word(800, G + 52, 'an error you met last year'), word(1260, G + 52, 'you'),
+    label(880, 250, 'EVERY SKILL, FOR EVERYONE', 50),
+    ...heap.map(([x, y, t], i) => anim('pop', `<g transform="rotate(${t} ${x} ${y})">${card(x, y, 'SKILL', { k: 0.42, fill: i % 3 ? 'white' : 'pale' })}</g>`, 0.1 + i * 0.08)),
+    a.svg, anim('pop', bubble(1310, 380, 'WHICH ONE?', { size: 40, tx: 1220, ty: 470 }), 1),
+    you(300, G, { right: 'out', look: [4, 0] }).svg,
+    word(300, G + 52, 'everyone adds one'), word(780, G + 52, 'a shared folder'), word(1200, G + 52, 'loads all of it'),
   ];
 }
 
-function recipe() {
-  const y = you(340, G, { right: 'up', look: [4, -1] });
-  const a = agent(1250, G, { left: 'out', look: [-4, 0] });
+function levels() {
+  const kinds = [['ALWAYS', 'hi', 'every session'], ['OPTIONAL', 'white', 'when relevant'], ['OFF', 'faint', 'not loaded']];
   return [
-    label(900, 250, 'WRITTEN ONCE', 52), y.svg,
-    anim('pop', bubble(470, 360, 'SHIP IT!', { size: 44, tx: 390, ty: 470 }), 0.3),
-    anim('pop', card(820, 510, 'SKILL', { k: 1.25, done: 3 }), 0.5),
-    a.svg,
-    word(340, G + 52, 'you'), file(820, G + 52, 'skills/ship/SKILL.md'), word(1250, G + 52, 'the agent'),
+    label(880, 250, 'EVERY SKILL HAS A LEVEL', 50),
+    agent(280, G, { right: 'out', look: [4, 0] }).svg,
+    ...kinds.map(([name, fill, how], i) => anim('pop', card(620 + i * 300, 500, name, { k: 0.9, fill, done: i === 2 ? 0 : 4 - i * 2 }) + (i === 2 ? cross(1220, 520, 3.4) : ''), 0.3 + i * 0.25) + word(620 + i * 300, G + 52, how)),
+    word(280, G + 52, 'the agent'),
   ];
 }
 
-function hole() {
-  const a = agent(330, G, { right: 'out', look: [4, 0] });
+function reach() {
+  const people = [[330, 'water', 'you'], [800, 'pink', 'a teammate'], [1270, 'green', 'a teammate']];
   return [
-    label(820, 250, 'THE HOUR IS SPENT ONCE', 50), a.svg,
-    trail(`M430 ${G - 4} H700`, 'muted', 7), trail(`M940 ${G - 4} H1180`, 'muted', 7),
-    pothole(820, G), anim('pop', warning(620, G, { pole: 150 }), 0.3),
-    anim('pop', plate(620, 400, 'A KNOWN ERROR', 30, { fill: 'white', turn: -3 }), 0.6),
-    arrow(690, 640, 960, 640, { bend: -110, w: 10, size: 24 }),
-    machine(1340, G, 'THE DEPLOY API', { k: 1.05 }),
-    anim('pop', sheet(1080, 400, 150, 180, { rows: 4, fill: 'hi' }), 0.9),
-    word(330, G + 52, 'the agent'), file(1080, 530, 'tools/deploy-api.md', 20),
+    label(880, 250, 'FORCED FOR THE TEAM, OR JUST YOURS', 46),
+    anim('pop', card(800, 390, 'DEPLOY', { k: 0.62, fill: 'hi', done: 2 }), 0.2),
+    anim('pop', plate(920, 300, 'FORCED', 28, { fill: 'accent', tone: 'white', turn: 4 }), 0.4),
+    arrow(700, 400, 420, 500, { bend: 40, w: 8, size: 18 }), arrow(900, 400, 1180, 500, { bend: -40, w: 8, size: 18 }),
+    ...people.map(([x, colour, w], i) => {
+      const p = you(x, G, { colour, right: 'out', look: [i ? -3 : 3, -2] });
+      return p.svg + anim('bob', card(p.right[0] + 34, p.right[1] - 20, i === 2 ? 'OFF' : 'MINE', { k: 0.3, rows: 2, fill: i === 2 ? 'faint' : 'white' })) + word(x, G + 52, w);
+    }),
+    anim('pop', plate(470, 420, 'JUST YOURS', 24, { fill: 'white', turn: -3 }), 0.8),
+  ];
+}
+
+function tool() {
+  const a = agent(220, G, { right: 'out', look: [4, 0] });
+  return [
+    label(880, 250, 'A TOOL: A SPEC AND A SCRIPT', 50), a.svg,
+    anim('pop', sheet(500, 520, 170, 210, { rows: 5, fill: 'white' }), 0.2),
+    arrow(605, 540, 690, 540, { size: 18 }),
+    anim('pop', gear(780, 540, { k: 1.2 }), 0.4),
+    anim('pop', plate(780, 410, 'SAME STEPS EVERY TIME', 26, { fill: 'white', turn: -3 }), 0.6),
+    arrow(870, 520, 1080, 470, { size: 18, bend: -20 }), arrow(870, 560, 1300, 600, { size: 18, bend: 20 }),
+    machine(1190, 560, 'WAREHOUSE', { k: 0.62 }), machine(1420, G, 'BLOG', { k: 0.72, fill: 'green' }),
+    word(220, G + 52, 'the agent'), file(500, G + 52, 'tools/<name>.md'), word(780, G + 52, 'a script'), word(1300, G + 52, 'pull data, publish a post'),
   ];
 }
 
@@ -62,30 +71,18 @@ function keys() {
   ];
 }
 
-function levels() {
-  const kinds = [['ALWAYS', 'hi', 'every session'], ['OPTIONAL', 'white', 'when relevant'], ['UNLISTED', 'faint', 'by name only']];
-  return [
-    label(880, 250, 'EVERY SKILL HAS A VISIBILITY LEVEL', 48),
-    agent(300, G, { right: 'out', look: [4, 0] }).svg,
-    ...kinds.map(([name, fill, how], i) => anim('pop', card(610 + i * 280, 500, name, { k: 0.9, fill }), 0.3 + i * 0.25) + word(610 + i * 280, G + 52, how)),
-    you(1420, G, { left: 'ear', look: [-4, 0] }).svg,
-    anim('pop', plate(1420, 400, 'YOURS UNTIL SHARED', 28, { fill: 'white', turn: 3 }), 1.1),
-    word(300, G + 52, 'the agent'),
-  ];
-}
-
 export const SKILLS = {
   id: 'skills', title: 'Skills and Tools', name: 'Skills and tools',
   more: { href: '/skills-and-tools/', text: 'Skills and tools' },
   versus: {
-    bare: "It has skills, but the API's quirks live in your head. It hits the obscure error that cost you an hour last year, and your key ends up pasted into the chat.",
-    with: "It reads the system's tool doc first, known failures included. It follows the written steps, and the key never enters its context.",
+    bare: "A skill committed to a shared repo loads for everyone, so the list only grows. Routine jobs like pulling data or publishing a post are improvised by the model each time.",
+    with: "Each skill has a level and reaches only the people who need it. Routine jobs are tools: a spec and a script that do them the same way every time, with the key kept out of the context.",
   },
   panels: [
-    { draw: again, caption: "Out of the box, the agent falls into the same hole twice. The quirk that cost you an hour is written nowhere it looks." },
-    { draw: recipe, caption: 'With an exobrain, procedures are skills in the repo: versioned, and the same on every machine and for every agent.' },
-    { draw: hole, caption: "Each external system gets a tool doc: how to authenticate, the exact commands, and every failure you have already hit." },
-    { draw: keys, caption: "Secrets stay in an untracked `.env`. A script reads the key at runtime, so it never enters the agent's context." },
-    { draw: levels, caption: "Each skill has a visibility level: loaded every session, read when relevant, or run only by name. It stays yours until you share it." },
+    { draw: clutter, caption: "Out of the box, a skill committed to a shared repo loads for everyone who works there. The list only grows, and every agent carries all of it." },
+    { draw: levels, caption: "With an exobrain, each skill has a level: always loaded, optional and read only when relevant, or off. An unlisted skill runs only when someone names it." },
+    { draw: reach, caption: "A skill reaches only its owner until it is forced for the whole team. Anyone can opt in to a colleague's skill or switch a forced one off, so the shared space stays uncluttered." },
+    { draw: tool, caption: "A tool is a lighter kind of skill: a spec and, usually, a script for a routine job such as pulling data or publishing a post. The script does it the same way every time; the agent only decides when to run it." },
+    { draw: keys, caption: "Secrets stay outside the repo. The script reads the key at runtime, so it never enters the agent's context." },
   ],
 };

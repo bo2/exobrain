@@ -1,6 +1,6 @@
 ---
 title: Skills and tools
-description: Procedures the agent runs, external systems it reaches, and who each one is visible to.
+description: Skills with visibility levels that keep a shared space uncluttered, and tools that script the routine.
 ---
 
 Knowledge tells the agent what is true. Skills and tools are how it does things.
@@ -11,7 +11,7 @@ A skill is a directory with a `SKILL.md`: the steps for landing a change, cuttin
 
 ### Visibility levels
 
-Context is not free, so each skill has a level.
+Context is not free, so each skill has a level. The registry calls it the skill's `tier`.
 
 | Level | Behavior |
 |---|---|
@@ -22,11 +22,13 @@ Context is not free, so each skill has a level.
 
 ### Who it reaches
 
-A skill reaches only its owner until someone shares it with a scope. Anyone else can still opt in. Sharing is deliberate, because a shared skill loads for everyone connected there, and **a newly shared skill must carry committed proof that it earns that reach**: a test, an eval, or an A/B result kept in the skill's own directory. See [Behavioral tests](/behavioral-tests/).
+A skill reaches only its owner until it is **forced** for a scope, such as the whole team (`force: true` in the registry). Anyone else can opt in to a colleague's skill, and anyone can switch a forced one off for themselves. That is what keeps a shared space from filling up with everyone's skills. Forcing is deliberate, because a shared skill loads for everyone connected there, and **a newly shared skill must carry committed proof that it earns that reach**: a test, an eval, or an A/B result kept in the skill's own directory. See [Behavioral tests](/behavioral-tests/).
 
-## Tools: one doc per external system
+## Tools: specs and scripts for routine jobs
 
-An issue tracker, a cloud API, a deploy pipeline. Each gets one self-contained document: what it is for, how far it reaches (read-only, private write, or able to publish), how to authenticate, the exact commands, and the failures you have already met. The document's presence is its registration. An index of tool docs loads each session, and the agent reads the full doc before reaching for the tool.
+A tool is a lighter kind of skill: a spec, usually with a script, for a routine operation on an external system, such as pulling data from a warehouse or publishing a post. The script does the job the same way every time; the agent only decides when to run it.
+
+The spec is one self-contained document: what the system is for, how far it reaches (read-only, private write, or able to publish), how to authenticate, the scripts it ships, the exact commands, and the failures you have already met. The document's presence is its registration. An index of tool docs loads each session, and the agent reads the full doc before reaching for the tool.
 
 The failure section pays back fastest. The obscure error that cost you an hour is written down, and it does not cost the hour again.
 
@@ -42,7 +44,7 @@ Which tools are connected is per-machine state.
 
 - **Knowledge:** a fact. *The deploy runs from the release branch.*
 - **Skill:** a procedure. *How to cut a release.*
-- **Tool:** an external system. *The deploy API, and how to call it.*
+- **Tool:** a routine job on an external system, scripted. *Pull last week's numbers from the warehouse.*
 
 ## Go deeper
 

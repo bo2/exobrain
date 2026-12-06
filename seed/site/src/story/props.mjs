@@ -122,12 +122,6 @@ export function card(x, y, title, { k = 1, rows = 4, fill = 'white', done = 0 } 
   return at(x, y, out.join(''), { k });
 }
 
-export function backpack(x, y, { k = 1, fill = 'green' } = {}) {
-  const body = 'M-58 -32 Q-58 -2 -24 -2 H24 Q58 -2 58 -32 V-108 Q58 -142 24 -142 H-24 Q-58 -142 -58 -108 Z';
-  return at(x, y, shade(64) + P('M-22 -138 Q0 -172 22 -138', 7) + `<path d="${body}" fill="${col(fill)}" stroke="${C.ink}" stroke-width="5.5"/>`
-    + P('M-58 -96 Q0 -66 58 -96', 5) + R(-36, -65, 72, 50, 'white', 10, 5) + P('M-14 -40 H14', 5) + R(-8, -104, 16, 22, 'hi', 3, 4), { k });
-}
-
 export function toolbox(x, y, { k = 1 } = {}) {
   return at(x, y, shade(84) + P('M-28 -88 V-112 H28 V-88', 7) + P('M40 -92 L86 -146', 12) + P('M40 -92 L86 -146', 5, 'faint')
     + `<circle cx="90" cy="-150" r="15" fill="${C.faint}" stroke="${C.ink}" stroke-width="5"/>`
@@ -207,4 +201,48 @@ export function machine(x, y, name, { k = 1, fill = 'violet' } = {}) {
 export function door(x, y, name, { k = 1, fill = 'navy' } = {}) {
   return at(x, y, shade(80) + `<rect x="-62" y="-232" width="140" height="240" rx="6" fill="${C.ink}"/>` + R(-70, -240, 140, 240, fill, 6, 6)
     + `<circle cx="42" cy="-116" r="8" fill="${C.hi}" stroke="${C.ink}" stroke-width="4"/>` + plate(0, -270, name, 34, { fill: 'white', turn: -2 }), { k });
+}
+
+/**
+ * An exobrain as a cabinet standing on x, y: books on the top shelf (knowledge), tools in the middle (skills and tool docs),
+ * labelled boxes at the bottom. `seed` draws the seed's own cabinet: another colour, other tools, numbered change notes for boxes.
+ */
+export function cabinet(x, y, { k = 1, seed = false } = {}) {
+  const w = 320, h = 400, pad = 18, rowH = (h - pad * 4) / 3, out = [shade(w / 2 + 10)];
+  out.push(`<rect x="${-w / 2 + 9}" y="${-h + 9}" width="${w}" height="${h}" rx="8" fill="${C.ink}"/>`, R(-w / 2, -h, w, h, seed ? 'violet' : 'clay', 8, 6));
+  const top = (r) => -h + pad + r * (rowH + pad);
+  for (let r = 0; r < 3; r++) out.push(R(-w / 2 + pad, top(r), w - pad * 2, rowH, seed ? 'white' : 'pale', 0, 4.5));
+  // books
+  const tones = seed ? ['navy', 'water', 'green', 'white', 'water', 'navy', 'green', 'white'] : ['water', 'pink', 'hi', 'green', 'violet', 'white', 'accent', 'navy'];
+  const widths = seed ? [26, 22, 30, 20, 26, 24, 22, 28, 20] : [22, 28, 20, 26, 24, 30, 20, 26, 22];
+  const drops = seed ? [0, 10, 4, 14, 2, 8, 0, 12, 6] : [6, 0, 14, 4, 10, 2, 16, 0, 8];
+  for (let i = 0, bx = -w / 2 + pad + 8; i < 9; i++) {
+    const bh = rowH - 8 - drops[i];
+    out.push(R(bx, top(0) + rowH - bh, widths[i], bh, tones[i % tones.length], 2, 4));
+    bx += widths[i] + 3;
+  }
+  const base = top(1) + rowH;
+  if (seed) {
+    // a saw, a ruler, a paintbrush
+    out.push(`<g transform="translate(-100 ${base - 12}) rotate(-50)">` + R(0, -10, 26, 20, 'accent', 6, 4)
+      + `<path d="M26 -10 L92 -4 L92 6 ${[84, 76, 68, 60, 52, 44, 36].map((tx) => `L${tx} 12 L${tx - 4} 6`).join(' ')} L26 10 Z" fill="${C.faint}" stroke="${C.ink}" stroke-width="4"/></g>`);
+    out.push(`<g transform="translate(-6 ${base - 8}) rotate(-75)">` + R(0, -9, 84, 18, 'hi', 2, 4) + [12, 24, 36, 48, 60, 72].map((tx) => P(`M${tx} -9 V${tx % 24 ? -2 : 1}`, 3)).join('') + '</g>');
+    out.push(`<g transform="translate(78 ${base - 10}) rotate(-65)">` + R(0, -6, 52, 12, 'green', 4, 4) + R(52, -9, 10, 18, 'faint', 2, 4)
+      + `<path d="M62 -10 Q84 -8 86 0 Q84 8 62 10 Z" fill="${C.navy}" stroke="${C.ink}" stroke-width="4"/></g>`);
+  } else {
+    // a hammer, a wrench, a screwdriver
+    out.push(`<g transform="translate(-92 ${base - 10}) rotate(-62)">` + R(0, -6, 70, 12, 'clay', 3, 4) + R(62, -20, 22, 40, 'faint', 3, 4) + '</g>');
+    out.push(`<g transform="translate(-10 ${base - 12}) rotate(-58)">` + P('M0 0 H64', 14) + P('M0 0 H64', 7, 'faint')
+      + `<circle cx="72" cy="0" r="14" fill="${C.faint}" stroke="${C.ink}" stroke-width="4.5"/><circle cx="76" cy="0" r="6" fill="${C.pale}"/></g>`);
+    out.push(`<g transform="translate(80 ${base - 10}) rotate(-70)">` + R(0, -8, 32, 16, 'accent', 5, 4) + P('M32 0 H74', 6) + '</g>');
+  }
+  // boxes: the seed's numbered change notes, or an instance's dated workspaces
+  const t2 = top(2);
+  (seed ? ['0062', '0063', '0064'] : ['12/01', '12/04', '12/05']).forEach((d, i) => {
+    const bx = (i - 1) * 84;
+    out.push(R(bx - 36, t2 + 14, 72, rowH - 14, 'white', 4, 4.5), R(bx - 26, t2 + 30, 52, 24, seed ? 'water' : 'hi', 2, 3.5));
+    out.push(text(bx, t2 + 48, d, 17, { font: 'plain', anchor: 'middle' }));
+  });
+  out.push(washLight(0, -h, w, h));
+  return at(x, y, out.join(''), { k });
 }

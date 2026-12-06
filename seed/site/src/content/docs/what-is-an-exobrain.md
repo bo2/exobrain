@@ -1,6 +1,6 @@
 ---
-title: Compounding knowledge
-description: What an exobrain is for. Everything a team learns lands in one repo its agents read, and it adds up.
+title: What an exobrain is
+description: A git repository of markdown your agents load every session. Everything a team learns lands in it, and it adds up.
 ---
 
 An exobrain is a git repository of markdown that your agents load at the start of every session. Its main effect is simple: what you and your team learn stops evaporating. It lands in one place, every agent reads it, and it adds up.
@@ -22,7 +22,7 @@ The trigger is easy to spot: **you have explained it twice.** Write it down the 
 
 ## How it gets written
 
-Nothing reaches a knowledge area as a raw note. The knowledge skill checks each fact against its source and against what the area already says, fixes what is wrong, and files it on the page that owns it. A second model reviews the change before it lands. [Distilled knowledge](/distilled-knowledge/) and [Quality gates](/quality-gates/) have the long versions.
+Nothing reaches a knowledge area as a raw note. The knowledge skill checks each fact against its source and against what the area already says, fixes what is wrong, and files it on the page that owns it. A second model reviews the change before it lands. [Quality gates](/quality-gates/) has the long version.
 
 ## What it is made of
 

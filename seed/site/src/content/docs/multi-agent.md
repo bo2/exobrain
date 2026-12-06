@@ -1,9 +1,9 @@
 ---
-title: Portability
-description: Plain files you own, for any agent, with no fork to keep in sync. Why adopting an exobrain creates no dependency.
+title: Multi-agent
+description: One repo every agent reads, in plain files you own, with no fork to keep in sync. Why adopting an exobrain creates no dependency.
 ---
 
-What a bare agent learns stays in that agent's own folder on one machine. Try another agent and you start over. An exobrain is plain markdown in a git repository you own, so it moves with you.
+What a bare agent learns stays in that agent's own folder on one machine. Try another agent and you start over. An exobrain is plain markdown in a git repository you own, so every agent you use reads the same thing.
 
 ## Any agent
 

@@ -1,34 +1,18 @@
-// The map: the agent at a crossroads, what the team knows piling up behind it, and eight paths to eight landmarks.
-import { C, anim, arrow, at, burst, frame, label, note, person, plate, sack, text, trail, width, word } from './draw.mjs';
-import { backpack, toolbox } from './props.mjs';
+// The map: the agent at a crossroads, what the team knows piling up behind it, and seven paths to seven landmarks.
+import { C, anim, arrow, at, burst, frame, rounded, label, note, person, plate, sack, text, trail, width, word } from './draw.mjs';
+import { toolbox } from './props.mjs';
 
-// Where the agent stands on the map (every path starts beside it), and where the main landmark sits below.
+// Where the agent stands on the map: every path starts beside it.
 const HERO = [738, 560];
-const HUB = [800, 822];
 
 // Each landmark is drawn standing on 0, 0 and fits roughly 160 wide by 150 high.
 const ICONS = {
-  // what the team knows, growing
-  compounding() {
-    const stacks = [[-62, 1], [0, 3], [62, 5]].map(([x, count]) =>
-      Array.from({ length: count }, (_, i) => note(x, -22 - i * 24, { k: 0.66, turn: (i % 2 ? 5 : -5), fill: i % 2 ? 'pale' : 'white', lines: 2 })).join('')).join('');
-    return stacks + arrow(-96, -70, 96, -168, { w: 8, size: 18 });
-  },
   gates() {
     const posts = [-58, 58].map((x) => `<rect x="${x - 9}" y="-128" width="18" height="128" fill="${C.white}" stroke="${C.ink}" stroke-width="5"/>`).join('');
     return posts
       + `<rect x="-78" y="-150" width="156" height="30" rx="4" fill="${C.hi}" stroke="${C.ink}" stroke-width="5"/>`
       + `<rect x="-52" y="-72" width="110" height="16" rx="3" fill="${C.accent}" stroke="${C.ink}" stroke-width="4.5"/>`
       + [-30, 0, 30].map((x) => `<path d="M${x} -70 l9 12" stroke="${C.white}" stroke-width="6" stroke-linecap="butt"/>`).join('');
-  },
-  distilled() {
-    return note(-34, -138, { k: 0.62, turn: -16 }) + note(4, -150, { k: 0.62, turn: 8, fill: 'pale' }) + note(40, -134, { k: 0.62, turn: 24 })
-      + `<path d="M-66 -84 Q0 -6 66 -84 Z" fill="${C.pale}" stroke="${C.ink}" stroke-width="5"/>`
-      + `<ellipse cx="0" cy="-84" rx="66" ry="20" fill="${C.white}" stroke="${C.ink}" stroke-width="5"/>`
-      + [-40, -14, 12, 38].map((x) => `<path d="M${x} -100 V-68" stroke="${C.faint}" stroke-width="3.5"/>`).join('')
-      + `<path d="M-60 -84 H60" stroke="${C.faint}" stroke-width="3.5"/>`
-      + `<path d="M64 -86 L112 -104" stroke="${C.ink}" stroke-width="9"/>`
-      + note(0, -12, { k: 0.5, fill: 'hi', lines: 2 });
   },
   knowledge() {
     const spines = [['water', -70, 16, 34], ['pink', -52, 14, 40], ['hi', -36, 18, 30], ['green', -70, 20, 36], ['violet', -48, 14, 42], ['accent', -32, 14, 32]];
@@ -53,7 +37,20 @@ const ICONS = {
       + `<path d="M-40 -24 H38" stroke="${C.faint}" stroke-width="5"/>`
       + `<circle cx="58" cy="-142" r="27" fill="${C.hi}" stroke="${C.ink}" stroke-width="5"/>` + text(58, -130, 'A+', 32, { anchor: 'middle' });
   },
-  portability: () => backpack(0, 0),
+  'multi-agent'() {
+    // three makes of agent, head and shoulders: two aerials on top (Codex), a T-shaped aerial (OpenClaw), one aerial (Claude Code) in front
+    const bust = (x, y, k, colour, kind) => {
+      const hy = y - 46 * k, ink = C.ink, sw = (v) => +(v * k).toFixed(1);
+      let out = `<path d="${rounded(x, y - 14 * k, 50 * k, 30 * k, sw(12))}" fill="${C[colour]}" stroke="${ink}" stroke-width="${sw(5)}"/>`
+        + `<path d="${rounded(x, hy, 40 * k, 38 * k, sw(8))}" fill="${C.white}" stroke="${ink}" stroke-width="${sw(5)}"/>`;
+      const ball = (cx, cy, fill) => `<circle cx="${cx}" cy="${cy}" r="${sw(5.5)}" fill="${C[fill]}" stroke="${ink}" stroke-width="${sw(3)}"/>`;
+      if (kind === 'tee') out += `<path d="M${x} ${hy - 19 * k} V${hy - 36 * k} M${x - 17 * k} ${hy - 36 * k} H${x + 17 * k}" stroke="${ink}" stroke-width="${sw(4)}"/>` + ball(x - 20 * k, hy - 36 * k, 'green') + ball(x + 20 * k, hy - 36 * k, 'green');
+      else for (const ax of kind === 'twin' ? [x - 10 * k, x + 10 * k] : [x]) out += `<path d="M${ax} ${hy - 19 * k} V${hy - 33 * k}" stroke="${ink}" stroke-width="${sw(4)}"/>` + ball(ax, hy - 38 * k, kind === 'twin' ? 'hi' : 'accent');
+      for (const dx of [-7, 7]) out += `<circle cx="${x + dx * k}" cy="${hy - 3 * k}" r="${sw(2.9)}" fill="${ink}"/>`;
+      return out + `<path d="M${x - 6 * k} ${hy + 8 * k} q${6 * k} ${5.5 * k} ${12 * k} 0" stroke="${ink}" stroke-width="${sw(2.6)}"/>`;
+    };
+    return bust(-58, -34, 1.35, 'navy', 'twin') + bust(58, -34, 1.35, 'violet', 'tee') + bust(0, 0, 1.6, 'ink', 'one');
+  },
   collaboration() {
     return `<path d="M-30 -30 V0 M70 -30 V0" stroke="${C.ink}" stroke-width="7"/>`
       + `<rect x="-52" y="-146" width="144" height="110" rx="6" fill="${C.clay}" stroke="${C.ink}" stroke-width="5"/>`
@@ -64,21 +61,18 @@ const ICONS = {
 
 // Clockwise from the left. No order is implied: any path can be walked first.
 export const SPOTS = [
-  { id: 'compounding', name: 'COMPOUNDING KNOWLEDGE', x: HUB[0], y: HUB[1], centre: true, line: 'Everything the team learns, in one repo, adding up.' },
-  { id: 'gates', name: 'QUALITY GATES', x: 270, y: 440, line: 'Every change passes a validator, a review and a pull request.' },
-  { id: 'distilled', name: 'DISTILLED KNOWLEDGE', x: 570, y: 350, line: 'Knowledge is built and kept current by a skill.' },
-  { id: 'knowledge', name: 'KNOWLEDGE AND WORKSPACES', x: 1050, y: 360, line: 'What is true now, apart from what you are doing.' },
-  { id: 'scopes', name: 'SCOPES', x: 1360, y: 430, line: 'The right context for this person on this machine.' },
-  { id: 'skills', name: 'SKILLS AND TOOLS', x: 1380, y: 720, line: 'Procedures and tool docs, each with a visibility level.' },
-  { id: 'tests', name: 'BEHAVIORAL TESTS', x: 1150, y: 770, line: 'Rules are tested on real agents.' },
-  { id: 'portability', name: 'PORTABILITY', x: 450, y: 780, line: 'Plain files you own, for any agent.' },
-  { id: 'collaboration', name: 'COLLABORATION', x: 220, y: 720, line: 'Several people and their agents in one workspace.' },
+  { id: 'gates', name: 'QUALITY GATES', x: 420, y: 390, line: 'Every change passes a validator, a review and a pull request.' },
+  { id: 'knowledge', name: 'KNOWLEDGE AND WORKSPACES', x: 1080, y: 370, line: 'What is true now, apart from what you are doing.' },
+  { id: 'scopes', name: 'SCOPES', x: 1380, y: 480, line: 'The right context for this person on this machine.' },
+  { id: 'skills', name: 'SKILLS AND TOOLS', x: 1370, y: 770, line: 'Skills with visibility levels, and tools that script the routine.' },
+  { id: 'tests', name: 'BEHAVIORAL TESTS', x: 1000, y: 820, line: 'Rules are tested on real agents.' },
+  { id: 'multi-agent', name: 'MULTI-AGENT', x: 590, y: 820, line: 'One repo every agent reads, with no fork to sync.' },
+  { id: 'collaboration', name: 'COLLABORATION', x: 230, y: 660, line: 'Several people and their agents in one workspace.' },
 ];
 
 export function mapScene() {
   const [hx, hy] = HERO;
   const paths = SPOTS.map((s) => {
-    if (s.centre) return '';
     const from = [800, hy - 60], to = [s.x, s.y - 70];
     const len = Math.hypot(to[0] - from[0], to[1] - from[1]), ux = (to[0] - from[0]) / len, uy = (to[1] - from[1]) / len;
     const a = [from[0] + ux * 130, from[1] + uy * 120], b = [to[0] - ux * 125, to[1] - uy * 125];
@@ -87,7 +81,7 @@ export function mapScene() {
   });
   const spots = SPOTS.map((s, i) => {
     const inner = `<rect x="-100" y="-170" width="200" height="240" fill="${C.bg}" opacity="0"/>`
-      + anim('icon', s.centre ? at(0, 0, ICONS[s.id](), { k: 1.05 }) : ICONS[s.id]())
+      + anim('icon', ICONS[s.id]())
       + plate(0, 40, s.name, s.name.length > 16 ? 25 : 32, { turn: i % 2 ? 2 : -2.5 })
       + `<g class="stamp" transform="translate(84 -150) rotate(-14)"><rect x="-44" y="-19" width="88" height="38" rx="6" fill="${C.bg}" stroke="${C.accent}" stroke-width="5"/>${text(0, 11, 'SEEN', 28, { anchor: 'middle', fill: 'accent', spacing: 3 })}</g>`;
     const body = at(s.x, s.y, inner);
@@ -109,7 +103,7 @@ export function mapScene() {
     word(hx, hy + 38, 'the agent', 19), word(866, hy + 38, 'you', 19),
   ];
   return frame('map', inner.join(''), { title: 'Exobrain', shift: 0, over: diy,
-    alt: 'A map: the agent and a person at a crossroads, with a growing pile of notes behind them and eight paths leading to eight landmarks.' });
+    alt: 'A map: the agent and a person at a crossroads, with a growing pile of notes behind them and seven paths leading to seven landmarks.' });
 }
 
 export const MAP = {
