@@ -283,6 +283,18 @@ export function shelf(x, y, { k = 1, w = 300, h = 340, full = 1, gap = true } = 
 export const trail = (d, tone = 'muted', w = 7) => `<path d="${d}" stroke="${col(tone)}" stroke-width="${w}" stroke-dasharray="1 20"/>`;
 
 /**
+ * The stage lamp hung over every scene at night: a cord from the top edge and a wide shade whose mouth is where the
+ * cone of light (drawn by the page, behind the picture) starts. `top` is the picture's top edge in the coordinates it is drawn in.
+ * It hangs there in both versions; only the dark one lights it.
+ */
+export function stageLamp(top = 0) {
+  const x = 880, mouth = top + 72;   // right of centre, clear of the longest section name
+  return `<g class="lamp stage-lamp"><path d="M${x} ${top} V${top + 30}" stroke="${C.muted}" stroke-width="4"/>`
+    + `<path d="M${x - 26} ${top + 30} H${x + 26} L${x + 60} ${mouth} H${x - 60} Z" fill="${C.ink}" stroke="${C.muted}" stroke-width="4"/>`
+    + `<ellipse class="bulb" cx="${x}" cy="${mouth}" rx="34" ry="7" fill="${LAMP}"/></g>`;
+}
+
+/**
  * The ground every scene stands on: floor from a far edge just behind the feet, inset from the sides, with a hard top edge, fading out downwards,
  * and a scatter of grain that thins as it fades. Hidden at night, where the lamp's pool is the floor.
  */

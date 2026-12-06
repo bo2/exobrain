@@ -106,15 +106,6 @@ const description = 'Everything your team learns, in one repo your agents read. 
       }
     </main>
 
-    <!-- For a reader who came for a verdict, human or agent: the honest answer is sometimes no. -->
-    <footer class="foot">
-      <p>
-        One machine, one agent, and a context file that fits on a screen? You may not need this.
-        <a href="/what-is-an-exobrain/#when-you-do-not-need-one">When you do not need one</a>
-      </p>
-      <p>The same ground in words: <a href="/what-is-an-exobrain/">the docs</a>.</p>
-    </footer>
-
     <style is:global>
       :root {
         --bg: #fff4d9;
@@ -194,10 +185,6 @@ const description = 'Everything your team learns, in one repo your agents read. 
         .js .step .panel { cursor: default; }
       }
 
-      .foot { max-width: 46rem; margin: 1rem auto 3rem; padding: 0 1rem; text-align: center; font-size: 1rem; line-height: 1.5; }
-      .foot p { margin: 0.3rem 0; }
-      .foot a { text-decoration-thickness: 2px; text-underline-offset: 3px; }
-      .sheet .foot { display: none; }
 
       /* Under the scene, set well apart from it: what the difference comes to, side by side. */
       .divider { display: flex; align-items: center; gap: 1.1rem; max-width: 62rem; margin-top: 4.5rem; padding: 0 0.4rem; font-family: 'Bangers', Impact, sans-serif; font-weight: 400; font-size: 1.7rem; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -284,6 +271,9 @@ const description = 'Everything your team learns, in one repo your agents read. 
       @keyframes bob { to { transform: translateY(-9px); } }
 
       .lamp { display: none; }   /* night lighting, drawn into the pictures and shown only below */
+      svg g.stage-lamp { display: inline; }   /* the lamp over the stage hangs there by day too, unlit */
+      svg .stage-lamp .bulb { fill: #4a4758; }
+      .dark svg .stage-lamp .bulb { fill: #ffebbe; }
 
       /* The night version: the same picture on a dark stage, lit by one lamp from above. Nothing glows:
          every thing keeps its own colours, the lamp's cone and the lit ground behind show them up, each
@@ -298,11 +288,14 @@ const description = 'Everything your team learns, in one repo your agents read. 
         filter: saturate(0.8) brightness(0.74);   /* a dark room: everything in it is dim unless a light is on it */
       }
       .dark .panel svg { position: relative; z-index: 1; }
+      /* the map is not a stage: no lit floor and no cone, just a soft light from its middle fading to the edges */
+      .dark #view-map .panel { background: radial-gradient(ellipse 48% 46% at 48% 52%, rgba(var(--lamp), 0.2), rgba(var(--lamp), 0.1) 45%, rgba(var(--lamp), 0.03) 78%, transparent 100%); }
+      .dark #view-map .panel::before { display: none; }
       /* the cone of light coming down from the lamp */
       .dark .panel::before {
         content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
         background: linear-gradient(to bottom, rgba(var(--lamp), 0.26), rgba(var(--lamp), 0.08) 62%, transparent 92%);
-        clip-path: polygon(44% 0, 56% 0, 98% 100%, 2% 100%);
+        clip-path: polygon(52% 8%, 58% 8%, 100% 100%, 6% 100%);   /* from the mouth of the stage lamp (stageLamp) */
         filter: blur(14px);
       }
       .dark .panel svg > g:first-child > *:not(text):not([stroke-dasharray]):not(.lamp):not(.floor),

@@ -9,7 +9,7 @@ import SiteHeader from './SiteHeader.astro';
 <style is:global>
   /* On a narrow screen the page menu holds the links, and its button sits at the header's right end. */
   @media (max-width: 50rem) {
-    header.header .site-head nav a { display: none; }
+    header.header .site-head nav a:not(.mode) { display: none; }   /* Start and GitHub move into the page menu */
     header.header .site-head nav { padding-inline-end: 3rem; }
   }
 </style>
