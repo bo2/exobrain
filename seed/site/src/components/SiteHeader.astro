@@ -1,34 +1,86 @@
 ---
 // The one header of the site, worn by the picture story and by every text page: the name, where to go,
-// and the light switch. A text page passes its search box into the middle.
+// the switch between the two forms of the same page, and the light switch. A text page passes its search box into the middle.
+import { PATHS } from '../story/paths.mjs';
+
 interface Props {
   /** Which of the two halves of the site this page belongs to. */
   current: 'pictures' | 'docs';
 }
 const { current } = Astro.props;
 const links = [
-  { href: '/', label: 'Pictures', on: current === 'pictures' },
-  { href: '/what-is-an-exobrain/', label: 'Docs', on: current === 'docs' },
-  { href: '/start/', label: 'Start', on: false },
-  { href: 'https://github.com/bo2/exobrain', label: 'GitHub', on: false },
+  { href: '/start/', label: 'Start' },
+  { href: 'https://github.com/bo2/exobrain', label: 'GitHub' },
 ];
+// Each picture section and the text page that tells the same story; the map's counterpart is the overview page.
+const OVERVIEW = '/what-is-an-exobrain/';
+const pairs = Object.fromEntries(PATHS.map((p) => [p.id, p.more.href]));
+const here = Astro.url.pathname.replace(/\/?$/, '/');
+const section = Object.keys(pairs).find((id) => pairs[id] === here);
+const toText = current === 'pictures';
+const href = toText ? OVERVIEW : section ? `/#${section}` : '/';
+const label = toText ? 'Read this as text' : 'See this as pictures';
 ---
 
 <div class="site-head">
   <a class="brand" href="/">exobrain.diy</a>
   <div class="search"><slot name="search" /></div>
   <nav aria-label="Site">
-    {links.map((l) => <a href={l.href} aria-current={l.on ? 'page' : undefined}>{l.label}</a>)}
-    <button type="button" class="theme" aria-label="Turn the light off">
-      <svg viewBox="0 0 48 54" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path class="rays" d="M24 1.5v5M6.5 9l3.6 3.6M41.5 9l-3.6 3.6M1.5 25.5h5M46.5 25.5h-5" stroke-width="3.5"></path>
-        <path class="glass" d="M24 10a14 14 0 0 1 9 24.7c-1.6 1.5-2.5 3-2.500 5.300h-13c0-2.300-.9-3.800-2.500-5.300A14 14 0 0 1 24 10z" stroke-width="3.5"></path>
-        <path d="M20 31l4-5 4 5" stroke-width="2.6"></path>
-        <path d="M18 45h12M20 50h8" stroke-width="3.5"></path>
-      </svg>
-    </button>
+    {toText ? (
+      <>
+        <a class="ico" href="/start/" aria-label="Start" title="Start">
+          <svg viewBox="0 0 44 52" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path class="flame" d="M17 39c0 5 3 8 5 11 2-3 5-6 5-11z" stroke-width="3"></path>
+            <path class="fin" d="M13 26l-7 9v5l8-4M31 26l7 9v5l-8-4" stroke-width="3.2"></path>
+            <path class="hull" d="M22 3c7 6 10 15 9 33H13C12 18 15 9 22 3z" stroke-width="3.5"></path>
+            <circle class="port" cx="22" cy="19" r="4.5" stroke-width="3"></circle>
+          </svg>
+        </a>
+        <a class="ico" href="https://github.com/bo2/exobrain" aria-label="GitHub" title="GitHub">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6 0-3.2 0 0 1-.3 3.4 1.2a11.5 11.5 0 0 1 6 0C17.3 4.6 18.3 5 18.3 5c.7 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.1 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1.1.9 2.3v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3"></path></svg>
+        </a>
+        <a class="mode ico" href={href} aria-label={label} title={label} data-pairs={JSON.stringify(pairs)} data-overview={OVERVIEW}>
+          <svg viewBox="0 0 44 52" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path class="sheet" d="M6 3h22l10 10v35H6z" stroke-width="3.5"></path>
+            <path d="M28 3v10h10" stroke-width="3"></path>
+            <path d="M12 22h20M12 30h20M12 38h13" stroke-width="3.5"></path>
+          </svg>
+        </a>
+        <button type="button" class="theme ico" aria-label="Turn the light off">
+          <svg class="sun" viewBox="0 0 52 52" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true">
+            <circle class="disc" cx="26" cy="26" r="10" stroke-width="3.5"></circle>
+            <path d="M26 3v6M26 43v6M3 26h6M43 26h6M9.7 9.7l4.2 4.2M38.1 38.1l4.2 4.2M9.7 42.3l4.2-4.2M38.1 13.9l4.2-4.2" stroke-width="3.5"></path>
+          </svg>
+          <svg class="moon" viewBox="0 0 52 52" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path class="disc" d="M33 6a20 20 0 1 0 13 30A16 16 0 0 1 33 6z" stroke-width="3.5"></path>
+          </svg>
+        </button>
+      </>
+    ) : (
+      <>
+        {links.map((l) => <a href={l.href}>{l.label}</a>)}
+        <a class="mode" href={href} title={label}>Pictures</a>
+        <button type="button" class="theme word" aria-label="Turn the light off"><span class="say">Dark</span></button>
+      </>
+    )}
   </nav>
 </div>
+
+<script is:inline>
+  // The form switch on the picture story: it points at the text page of the section on screen, and follows the hash.
+  (() => {
+    const a = document.querySelector('.site-head .mode[data-pairs]');
+    if (!a) return;
+    const pairs = JSON.parse(a.dataset.pairs);
+    const old = { portability: 'multi-agent' };
+    const point = () => {
+      const given = location.hash.slice(1).split('/')[0];
+      a.href = pairs[old[given] ?? given] ?? a.dataset.overview;
+    };
+    addEventListener('hashchange', point);
+    point();
+  })();
+</script>
 
 <script is:inline>
   // The light switch. Light or dark is one choice for the whole site, kept where the text pages keep it
@@ -43,6 +95,8 @@ const links = [
       const text = theme === 'dark' ? 'Turn the light on' : 'Turn the light off';
       btn.setAttribute('aria-label', text);
       btn.title = text;
+      const say = btn.querySelector('.say');
+      if (say) say.textContent = theme === 'dark' ? 'Light' : 'Dark';
     };
     const settled = () => {
       let stored = null;
@@ -94,18 +148,33 @@ const links = [
     text-decoration: none;
     white-space: nowrap;
   }
-  nav a:hover, nav a[aria-current='page'] {
+  nav a:not(.ico):hover, .theme.word:hover {
     text-decoration: underline;
     text-decoration-thickness: 3px;
     text-underline-offset: 4px;
     text-decoration-color: #ff3d2e;
   }
+  .ico { display: grid; place-items: center; width: 2.1rem; height: 2.1rem; }
+  a.ico svg { width: 1.6rem; height: auto; overflow: visible; transition: transform 0.15s cubic-bezier(0.3, 1.6, 0.5, 1); }
+  a.ico:hover svg { transform: rotate(-8deg) scale(1.12); }
+  .ico .hull { fill: #fff; }
+  .ico .fin, .ico .flame { fill: #ff3d2e; }
+  .ico .port { fill: #2ec4ff; }
+  :global([data-theme='dark']) .ico .hull { fill: #4a4758; }
+  :global([data-theme='dark']) .ico .fin, :global([data-theme='dark']) .ico .flame { fill: #d64b3f; }
+  :global([data-theme='dark']) .ico .port { fill: #2a8fb8; }
+  .theme.word { width: auto; height: auto; font: inherit; font-size: 0.85rem; letter-spacing: 0.04em; text-transform: uppercase; }
+  .mode .sheet { fill: #fff; }
+  :global([data-theme='dark']) .mode .sheet { fill: #4a4758; }
   .theme { display: grid; place-items: center; width: 2.1rem; height: 2.1rem; padding: 0; color: inherit; background: none; border: 0; cursor: pointer; }
   .theme svg { width: 1.75rem; height: auto; overflow: visible; transition: transform 0.15s cubic-bezier(0.3, 1.6, 0.5, 1); }
   .theme:hover svg { transform: rotate(-10deg) scale(1.12); }
-  .theme .glass { fill: #ffd60a; }
-  :global([data-theme='dark']) .theme .glass { fill: #4a4758; }
-  :global([data-theme='dark']) .theme .rays { display: none; }
+  .theme .sun .disc { fill: #ffd60a; }
+  .theme .moon .disc { fill: #d6b523; }
+  /* the switch shows where it takes you: the moon by day, the sun at night */
+  .theme .sun { display: none; }
+  :global([data-theme='dark']) .theme .moon { display: none; }
+  :global([data-theme='dark']) .theme .sun { display: block; }
   @media (max-width: 40rem) {
     nav { gap: 0.7rem; }
     nav a { font-size: 0.7rem; }

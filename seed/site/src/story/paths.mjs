@@ -1,5 +1,5 @@
 // Every path on the map, in the order the map lays them out. A path is a short run of pictures, each with one line of words.
-import { floor, frame } from './draw.mjs';
+import { floor, frame, stageLamp } from './draw.mjs';
 import { GATES } from './gates.mjs';
 import { KNOWLEDGE } from './knowledge.mjs';
 import { SCOPES } from './scopes.mjs';
@@ -18,7 +18,8 @@ const build = (p) => ({
   versus: { bare: rich(p.versus.bare), with: rich(p.versus.with) },
   panels: p.panels.map((s, i) => ({
     html: rich(s.caption),
-    svg: frame(`${p.id}${i}`, floor() + s.draw().join(''), { title: p.title, alt: plain(s.caption) }),
+    // the lamp goes in first, so the section's name hangs in front of it; the scene is drawn 30 lower than the frame
+    svg: frame(`${p.id}${i}`, stageLamp(-30) + floor() + s.draw().join(''), { title: p.title, alt: plain(s.caption) }),
   })),
 });
 
