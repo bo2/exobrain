@@ -13,7 +13,7 @@ const map = mapScene();
 // On a narrow screen the map is a list: one row per section, in the map's order.
 const menu = PATHS.map((p) => ({ id: p.id, name: p.name, line: SPOTS.find((s) => s.id === p.id).line, icon: spotIcon(p.id) }));
 const title = "Exobrain: your agent's workplace, toolkit and playbook";
-const description = 'Everything your team learns, in one repo your agents read. Eight short picture stories show what an exobrain adds to a bare agent: quality gates, distilled knowledge, scopes, skills, tests, portability and collaboration.';
+const description = 'Everything your team learns, in one repo your agents read. Seven short picture stories show what an exobrain adds to a bare agent: quality gates, knowledge and workspaces, scopes, skills, tests, multi-agent and collaboration.';
 ---
 
 <!doctype html>
@@ -23,6 +23,7 @@ const description = 'Everything your team learns, in one repo your agents read. 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <script is:inline>
       document.documentElement.classList.add(new URLSearchParams(location.search).has('sheet') ? 'sheet' : 'js');
       // Light or dark is one choice for the whole site: the text pages keep it under 'starlight-theme',
@@ -109,9 +110,9 @@ const description = 'Everything your team learns, in one repo your agents read. 
     <footer class="foot">
       <p>
         One machine, one agent, and a context file that fits on a screen? You may not need this.
-        <a href="/compounding-knowledge/#when-you-do-not-need-one">When you do not need one</a>
+        <a href="/what-is-an-exobrain/#when-you-do-not-need-one">When you do not need one</a>
       </p>
-      <p>The same ground in words: <a href="/compounding-knowledge/">the docs</a>.</p>
+      <p>The same ground in words: <a href="/what-is-an-exobrain/">the docs</a>.</p>
     </footer>
 
     <style is:global>
@@ -304,7 +305,7 @@ const description = 'Everything your team learns, in one repo your agents read. 
         clip-path: polygon(44% 0, 56% 0, 98% 100%, 2% 100%);
         filter: blur(14px);
       }
-      .dark .panel svg > g:first-child > *:not(text):not([stroke-dasharray]):not(.lamp),
+      .dark .panel svg > g:first-child > *:not(text):not([stroke-dasharray]):not(.lamp):not(.floor),
       .dark .panel svg > g:not(:first-child) {
         filter: drop-shadow(0 -1.6px 0 rgba(var(--lamp), 0.7)) drop-shadow(0 7px 5px rgba(0, 0, 0, 0.45));
       }
@@ -338,14 +339,21 @@ const description = 'Everything your team learns, in one repo your agents read. 
       .dark svg [stroke='#857d6e'] { stroke: #b3aa95; }
       .dark svg [stroke='#d3cab6'] { stroke: #8d8573; }
       .dark svg [fill='#fff4d9'] { fill: var(--bg); }
+      /* the floor at night: dark boards under the lamp, a lit far edge, the grain a shade lighter than the boards */
+      .dark svg .floor rect { fill: #3a3644; }
+      .dark svg .floor path[stroke='#d9b876'] { stroke: #57516a; }
+      .dark svg .floor > path:last-child { stroke: #8a8396; }
       /* the page's own pieces: light panels with dark writing, an edge of light on top and a shadow below */
-      .dark .controls button, .dark .end a, .dark .menu a, .dark .versus article, .dark code, .dark .versus h3 { color: #141414; }
-      .dark .controls button, .dark .end a, .dark .menu a, .dark .versus article, .dark code, .dark .pips button { background: var(--paper); }
+      .dark .controls button, .dark .end a, .dark .menu a, .dark code, .dark .versus h3 { color: #141414; }
+      .dark .controls button, .dark .end a, .dark .menu a, .dark code, .dark .pips button { background: var(--paper); }
+      /* the two comparison cards sit in the dark like the rooms do: a dim wall, light writing */
+      .dark .versus article { background: #2a2833; color: var(--line); border-color: #6b6577; }
+      .dark .versus .fig { filter: saturate(0.82) drop-shadow(0 0 1.2px rgba(var(--lamp), 0.85)) drop-shadow(0 0 5px rgba(var(--lamp), 0.25)); }
       .dark .controls .loud, .dark .end .loud { background: var(--hi); }
       .dark .pips button[aria-current='true'] { background: var(--accent); }
       .dark .versus .bare h3 { background: #bdb8ad; }
-      .dark .versus .bare { --dot: #b7b2a7; }
-      .dark .versus .with { --dot: #c9ab2a; }
+      .dark .versus .bare { --dot: #45414f; }
+      .dark .versus .with { --dot: #5c4f1c; }
       .dark .controls button, .dark .end a, .dark .menu a, .dark .versus h3, .dark .phone-head h1, .dark .divider span {
         box-shadow: 0 -1.5px 0 rgba(var(--lamp), 0.75), 0 6px 10px rgba(0, 0, 0, 0.6);
       }
@@ -375,7 +383,8 @@ const description = 'Everything your team learns, in one repo your agents read. 
 
         // "#gate/3" is the third picture of the gate; no hash is the map.
         const where = () => {
-          const [id, n] = location.hash.slice(1).split('/');
+          const [given, n] = location.hash.slice(1).split('/');
+          const id = { portability: 'multi-agent' }[given] ?? given;   // a section's old name still opens it
           const path = id && document.getElementById('view-' + id);
           return path ? { path, step: Math.max(0, (parseInt(n, 10) || 1) - 1) } : { path: null, step: 0 };
         };

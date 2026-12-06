@@ -80,9 +80,9 @@ function duel() {
   return [
     label(900, 250, 'AN A/B TEST FOR YOUR RULES', 46),
     anim('pop', box(300, 540, 200, 150, 10) + tally(246, 560, 2, { k: 1.1 }), 0.8),
-    agent(560, G, { right: 'out', look: [4, 0] }).svg, plate(560, 410, 'CONTROL', 32, { fill: 'white', turn: -3 }),
+    agent(560, G, { letter: 'A', right: 'out', look: [4, 0] }).svg, plate(560, 410, 'CONTROL', 32, { fill: 'white', turn: -3 }),
     anim('pop', card(800, 560, 'TASK', { k: 0.72 }), 0.2),
-    agent(1040, G, { left: 'out', look: [-4, 0] }).svg, plate(1040, 410, 'WITH THE CHANGE', 32, { turn: 3 }),
+    agent(1040, G, { letter: 'B', left: 'out', look: [-4, 0] }).svg, plate(1040, 410, 'WITH THE CHANGE', 32, { turn: 3 }),
     anim('pop', box(1320, 540, 220, 150, 10) + tally(1262, 560, 5, { k: 1.1, tone: 'accent' }), 1),
     word(300, G + 52, 'counted'), word(800, G + 52, 'real agents, same setup'), word(1320, G + 52, 'not judged'),
   ];

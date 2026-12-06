@@ -5,7 +5,7 @@ description: Support, privacy, sensitive content, time, and what to do when the 
 
 ## Am I locked into anything?
 
-No. See [Portability](/portability/): it is your repository, with no account, no service, and no remote back to this project.
+No. See [Multi-agent](/multi-agent/): it is your repository, with no account, no service, and no remote back to this project.
 
 ## Who maintains it, and is there support?
 
@@ -23,7 +23,7 @@ Anything in your repository is visible to anyone with access to it, and to your 
 
 ## Is this just a `CLAUDE.md` with extra steps?
 
-For one machine, one agent and no colleagues, yes, and you should use the flat file. An exobrain is what that file grows into when a second machine, a second person or a second agent arrives. See [when you do not need one](/compounding-knowledge/#when-you-do-not-need-one).
+For one machine, one agent and no colleagues, yes, and you should use the flat file. An exobrain is what that file grows into when a second machine, a second person or a second agent arrives. See [when you do not need one](/what-is-an-exobrain/#when-you-do-not-need-one).
 
 ## How much time does it take?
 

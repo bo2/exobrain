@@ -12,14 +12,14 @@ It already knows how you work. Hand it the question.
 <div class="prompt">
 
 ```text
-Read https://exobrain.diy/compounding-knowledge/ and look at how I actually
+Read https://exobrain.diy/what-is-an-exobrain/ and look at how I actually
 work with you. Tell me whether an exobrain is worth setting up and maintaining,
 or whether I'm fine as I am.
 ```
 
 </div>
 
-A fair number of people should get back *no, not yet*: one machine, one agent, a context file that fits on a screen. That is a real answer. See [when you do not need one](/compounding-knowledge/#when-you-do-not-need-one).
+A fair number of people should get back *no, not yet*: one machine, one agent, a context file that fits on a screen. That is a real answer. See [when you do not need one](/what-is-an-exobrain/#when-you-do-not-need-one).
 
 ## Before you start
 

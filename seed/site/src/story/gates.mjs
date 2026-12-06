@@ -5,20 +5,23 @@ import { C, anim, arrow, box, bubble, burst, gate, label, line, note, person, pl
 const GROUND = 700;
 
 function outOfTheBox() {
-  const a = person(520, GROUND, { agent: true, k: 1.75, right: 'out', look: [3, 0] });
-  const you = person(1260, GROUND, { k: 1.6, colour: 'water', mouth: 'flat', look: [-4, 0], left: 'hip' });
+  const you = person(190, GROUND, { k: 1.5, colour: 'water', mouth: 'flat', look: [4, 0], left: 'hip' });
+  const a = person(480, GROUND, { agent: true, k: 1.65, right: 'out', look: [4, 0] });
+  // the same kind of note as it ages: fainter, more askew, then wrong
+  const aging = [[1080, 560, -4, 'white', 1, 'week 1'], [1250, 590, 12, 'pale', 0.72, 'month 3'], [1420, 625, 28, 'faint', 0.45, 'month 9']];
   const inner = [
-    label(890, 300, 'MEMORY THAT WRITES ITSELF', 50),
-    a.svg,
-    sack(890, GROUND, { k: 1.55 }),
-    // notes on their way into the sack, and a few that missed
-    anim('toss', note(680, 520, { turn: -18 }), 0),
-    anim('toss', note(760, 440, { turn: 12, fill: 'pale' }), 0.5),
-    anim('toss', note(820, 400, { turn: 30 }), 1),
-    note(1010, GROUND - 22, { k: 0.8, turn: 74 }), note(770, GROUND - 16, { k: 0.8, turn: -80, fill: 'pale' }),
+    label(820, 280, 'MEMORY THAT WRITES ITSELF', 50),
     you.svg,
-    anim('pop', bubble(1330, 380, '?', { size: 60, tx: 1290, ty: 470 }), 0.9),
-    word(520, GROUND + 52, 'the agent'), word(890, GROUND + 52, 'its own notes'), word(1260, GROUND + 52, 'you'),
+    anim('pop', bubble(250, 400, '?', { size: 60, tx: 220, ty: 480 }), 0.9),
+    a.svg,
+    sack(800, GROUND, { k: 1.4 }),
+    anim('toss', note(620, 520, { turn: -18 }), 0), anim('toss', note(690, 440, { turn: 12, fill: 'pale' }), 0.5),
+    note(905, GROUND - 18, { k: 0.8, turn: 74 }),
+    arrow(950, 500, 1030, 500, { tone: 'muted', w: 6, size: 15, bend: -18 }),
+    ...aging.map(([x, y, t, fill, o, w], i) => `<g opacity="${o}">${note(x, y, { k: 1.3, turn: t, fill, mark: i === 2 ? 'cross' : undefined })}</g>` + word(x, y + 72, w, 20)),
+    anim('pop', plate(1250, 480, 'STALE', 28, { fill: 'white', turn: -4 }), 1.1),
+    anim('pop', plate(1430, 520, 'WRONG NOW', 28, { fill: 'accent', tone: 'white', turn: 4 }), 1.4),
+    word(190, GROUND + 52, 'you'), word(480, GROUND + 52, 'the agent'), word(800, GROUND + 52, 'its own notes'), word(1250, GROUND + 52, 'nobody keeps them true'),
   ];
   return inner;
 }
@@ -130,7 +133,7 @@ export const GATES = {
     with: "A wrong note is refused before it lands, or removed afterwards with one `git revert`. `git log` shows what you believed and when you stopped.",
   },
   panels: [
-    { draw: outOfTheBox, caption: 'Out of the box, the agent writes itself notes. You meet them when it acts on them.' },
+    { draw: outOfTheBox, caption: 'Out of the box, the agent writes itself notes you never read. Nothing keeps them current: they go stale, and you meet them only when it acts on them.' },
     { draw: theRoad, caption: "With an exobrain, a fact lands the way code does: a validator, a second model's review, then a pull request." },
     { draw: theChecker, caption: "First, a validator runs as a pre-push hook. A bad file name or a laptop-only path in a shared file is refused, every time." },
     { draw: theReader, caption: "Then a second model reviews the changed files. Text that only makes sense inside the session that wrote it goes back." },
