@@ -25,6 +25,11 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'Exobrain',
+      // the SVG splash is Starlight's default favicon; these serve browsers that cannot show an SVG one
+      head: [
+        { tag: 'link', attrs: { rel: 'icon', href: '/favicon.ico', sizes: '32x32' } },
+        { tag: 'link', attrs: { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' } },
+      ],
       customCss: ['@fontsource/bangers/400.css', '@fontsource/comic-neue/700.css', './src/styles/custom.css'],
       components: {
         Header: './src/components/Header.astro',

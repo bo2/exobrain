@@ -23,7 +23,9 @@ const description = 'Everything your team learns, in one repo your agents read. 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <script is:inline>
       document.documentElement.classList.add(new URLSearchParams(location.search).has('sheet') ? 'sheet' : 'js');
       // Light or dark is one choice for the whole site: the text pages keep it under 'starlight-theme',
