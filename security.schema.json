@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://exobrain.local/schemas/security.json",
   "title": "Security findings registry",
-  "description": "Per-scope ledger of security findings about this exobrain itself — its content, scripts, gates, and the credentials, agents, and hosts it runs on; a weakness in a system it only reads or works on stays out. A security.json lives at the repo root or in a scope directory (any dir with an AGENTS.md; the gitignored local/ scope for findings that must not be tracked). It holds what is open or knowingly accepted — a fixed finding is removed. Written through scripts/security-findings.py; never holds a secret value.",
+  "description": "The instance's ledger of security findings about its own setup: the credentials, agents, hooks, and hosts it runs on. It lives only at the gitignored local/security.json in the main checkout; the validator refuses a tracked security.json. A weakness in the repository itself is fixed as a change, and one in a system the exobrain only reads or works on stays out. It holds what is open or knowingly accepted — a fixed finding is removed. Written through scripts/security-findings.py; never holds a secret value.",
   "type": "object",
   "additionalProperties": false,
   "required": ["findings"],
@@ -27,7 +27,7 @@
           "id": {
             "type": "string",
             "pattern": "^[a-z0-9][a-z0-9-]*$",
-            "description": "Kebab-case, unique across every registry in the instance."
+            "description": "Kebab-case, unique in the ledger."
           },
           "title": { "type": "string", "minLength": 1, "description": "One line." },
           "severity": {

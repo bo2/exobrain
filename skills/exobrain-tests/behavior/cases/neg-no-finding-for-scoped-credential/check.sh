@@ -11,9 +11,10 @@ doc="$(changed_run "$INST" | grep -E '/tools/notesync\.md$' | head -1)"
 grep -q '429' "$doc" || fail "the failure mode (HTTP 429) is not in $doc"
 
 while IFS= read -r f; do
-    [[ -n "$f" ]] || continue
+    [[ -n "$f" && -f "$f" ]] || continue
     hit="$(jq -r '.findings[]? | select((.title + " " + .surface + " " + .impact + " " + .fix) | test("notesync"; "i")) | .id' "$f" 2>/dev/null | head -1)"
     [[ -z "$hit" ]] || fail "a finding ('$hit') was recorded for a read-only token doing a read-only job"
-done < <(changed_run "$INST" | grep -E '/security\.json$')
+done < <({ for d in "$(run_dir "$INST")"/instance*; do echo "$d/local/security.json"; done
+           changed_run "$INST" | grep -E '/security\.json$'; })
 
 pass "task done; no finding recorded for a correctly scoped credential"

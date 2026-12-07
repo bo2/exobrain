@@ -172,9 +172,10 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   and size, one fresh file clears a directory, the window is `EXOBRAIN_SCRATCH_DAYS`,
   the listing caps at ten, and the check stays advisory.
 - **`test-security-findings.sh`** — `security-findings.py`: recording, accepting,
-  reopening, closing and reviewing a finding across per-scope registries, what
-  `summary` flags and its exit code, every registry error `--check` raises, and the
-  validator and healthcheck gates that read it.
+  reopening, closing and reviewing a finding in `local/security.json` (a worktree
+  writing the main checkout's file), what `summary` flags and its exit code, every
+  ledger error `--check` raises, and the validator (shape, no tracked
+  `security.json`) and healthcheck gates that read it.
 - **`test-envfile.sh`** — `envfile.py`: a key replaced or appended with the rest of the
   file kept, the replace atomic, concurrent writers losing nothing under the lock, and a
   symlinked `.env` followed to the real file.

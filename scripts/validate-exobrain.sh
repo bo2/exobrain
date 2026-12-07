@@ -58,8 +58,9 @@
 #   - Skills registry integrity (delegated to skills-validate.sh).
 #   - Cron registry shape — every per-scope crons.json (delegated to
 #     openclaw-cron-sync.py --check; no gateway access).
-#   - Security findings registry shape — every per-scope security.json (delegated
-#     to security-findings.py --check).
+#   - Security findings — no security.json is tracked anywhere (the ledger is the
+#     gitignored local/security.json), and that file's shape (delegated to
+#     security-findings.py --check, when present).
 #   - Duplicate feed-card IDs (canonical seed only) — the NNNN filename prefix is
 #     a never-reused provenance key; concurrent PRs can collide on one.
 #   - Compatibility-shim ledger: every `COMPAT <id>` marker in the tree has a row in
@@ -1171,8 +1172,13 @@ if [[ -x "$REPO_DIR/scripts/openclaw-cron-sync.py" ]] && command -v python3 >/de
 fi
 
 # ---------------------------------------------------------------------------
-# Security findings registries — delegate to security-findings.py --check
+# Security findings — the ledger is local: no tracked security.json is allowed;
+# the local file's shape is delegated to security-findings.py --check
 # ---------------------------------------------------------------------------
+
+while IFS= read -r tracked; do
+    [[ -n "$tracked" ]] && record "tracked security findings registry: $tracked — the ledger is the gitignored local/security.json (knowledge/exobrain/security.md § The ledger); move its findings there and remove the file from git"
+done < <(git -C "$REPO_DIR" ls-files -- security.json '*/security.json' 2>/dev/null)
 
 if [[ -x "$REPO_DIR/scripts/security-findings.py" ]] && command -v python3 >/dev/null 2>&1; then
     security_output="$("$REPO_DIR/scripts/security-findings.py" --check 2>&1)"
