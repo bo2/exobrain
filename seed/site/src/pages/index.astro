@@ -287,7 +287,7 @@ const description = 'Everything your team learns, in one repo your agents read. 
         background:
           radial-gradient(ellipse 44% 11% at 50% 83%, rgba(var(--lamp), 0.24), transparent 100%),
           radial-gradient(ellipse 50% 50% at 50% 52%, rgba(var(--lamp), 0.32), rgba(var(--lamp), 0.24) 55%, rgba(var(--lamp), 0.12) 86%, transparent 100%);
-        filter: saturate(0.8) brightness(0.74);   /* a dark room: everything in it is dim unless a light is on it */
+        filter: saturate(0.82) brightness(0.9);   /* a dark room, lit about as brightly as the comparison below it */
       }
       .dark .panel svg { position: relative; z-index: 1; }
       /* the map is not a stage: no lit floor and no cone, just a soft light from its middle fading to the edges */
@@ -384,8 +384,13 @@ const description = 'Everything your team learns, in one repo your agents read. 
           return path ? { path, step: Math.max(0, (parseInt(n, 10) || 1) - 1) } : { path: null, step: 0 };
         };
 
+        // The header's reset button: shown once something is stamped, and it forgets every stamp.
+        const reset = document.querySelector('.site-head .reset');
+        if (reset) reset.addEventListener('click', () => { try { localStorage.removeItem(SEEN); } catch {} show(); });
+
         function show() {
           const { path, step } = where();
+          if (reset) reset.hidden = !seen().length;
           try { sessionStorage.setItem('exobrain-story-at', location.hash); } catch {}
           const view = path || document.getElementById('view-map');
           views.forEach((v) => v.classList.toggle('on', v === view));
