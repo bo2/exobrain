@@ -60,7 +60,7 @@ Collections (`scopes.json`): `people/<id>/`, `people/<id>/hosts/<hostname>/`, op
 
 ## Security findings
 
-A suspected weakness of this exobrain you notice while working — a credential scoped wider than its use, a secret in a tracked file, an agent or gate with more reach than its job — goes in the findings ledger (`scripts/security-findings.py add`) without any secret value; name it in your reply and carry on, never fixing it silently or passing it by. A credential the exobrain holds counts whoever issued it; a weakness in a system it only reads or works on is named in your reply, not recorded. Depth: `knowledge/exobrain/security.md`.
+A weakness in this instance's own setup you notice while working — a credential scoped wider than its use, an agent, hook, or host with more reach than its job — goes in the local findings ledger (`scripts/security-findings.py add`) without any secret value; name it in your reply and carry on, never fixing it silently or passing it by. A credential the exobrain holds counts whoever issued it. One in the repository itself — a secret or private data in a tracked file, a bypassable gate — is fixed as its own change, or named in your reply. One in a system the exobrain only reads or works on is named in your reply, not recorded. Depth: `knowledge/exobrain/security.md`.
 
 ## Conventions
 

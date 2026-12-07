@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# covers: scripts/security-findings.py (the security findings ledger: recording and settling a finding, what the summary flags, every registry error) and the validator and healthcheck gates that read it
+# covers: scripts/security-findings.py (the local security findings ledger: recording and settling a finding, what the summary flags, every ledger error) and the validator and healthcheck gates that read it
 # test-security-findings.sh — tests for scripts/security-findings.py: recording a
-# finding at the root or in a scope, accepting, reopening and closing one, the
-# review stamp, what the summary flags and its exit code, every registry error
-# --check raises, and the two gates that read it: the validator (shape) and the
-# healthcheck (what needs a person). Hermetic: every test builds a fake repo and
-# pins "today".
+# finding in local/security.json (from a worktree too), accepting, reopening and
+# closing one, the review stamp, what the summary flags and its exit code, every
+# error --check raises, and the two gates that read it: the validator (shape, and
+# no tracked security.json) and the healthcheck (what needs a person). Hermetic:
+# every test builds a fake repo and pins "today".
 #
 #   skills/exobrain-tests/unit/test-security-findings.sh            # run all
 #   skills/exobrain-tests/unit/test-security-findings.sh <pattern>  # filter by name
@@ -41,16 +41,19 @@ assert_not_contains() { [[ "$1" != *"$2"* ]] || { echo "ASSERT_NOT_CONTAINS${3:+
 
 TODAY="2026-03-10"
 
-# setup_repo — fake repo carrying the real script and one host scope.
+# setup_repo — fake repo carrying the real script and one host scope. Not a git
+# checkout, so the ledger is <repo>/local/security.json.
 setup_repo() {
     local repo; repo="$(cd "$TEST_DIR" && pwd -P)/exobrain"
-    mkdir -p "$repo/scripts" "$repo/people/alice/hosts/h1" "$repo/knowledge/sample"
+    mkdir -p "$repo/scripts" "$repo/people/alice/hosts/h1"
     cp "$REPO_DIR/scripts/security-findings.py" "$repo/scripts/"
     echo "# root" > "$repo/AGENTS.md"
     echo "# alice" > "$repo/people/alice/AGENTS.md"
     echo "# h1" > "$repo/people/alice/hosts/h1/AGENTS.md"
     echo "$repo"
 }
+
+ledger() { echo "$1/local/security.json"; }
 
 # sf REPO [args] — run the script with today pinned (override with SECURITY_TODAY).
 sf() {
@@ -69,40 +72,49 @@ field() { jq -r "$2" "$1"; }
 
 # ---------------------------------------------------------------------------
 
-test_add_records_at_the_root() {
+test_add_records_in_the_local_ledger() {
     local r; r="$(setup_repo)"
     local id; id="$(add "$r" "Forge token is too broad" high)" || return 1
     assert_eq "forge-token-is-too-broad" "$id" "the id is the title's slug" || return 1
-    local f="$r/security.json"
+    [[ ! -e "$r/security.json" ]] || { echo "nothing is written at the repo root"; return 1; }
+    local f; f="$(ledger "$r")"
     assert_eq "open" "$(field "$f" '.findings[0].status')" || return 1
     assert_eq "$TODAY" "$(field "$f" '.findings[0].found')" || return 1
     assert_eq "person" "$(field "$f" '.findings[0].fixer')" "fixer defaults to a person" || return 1
     sf "$r" --check >/dev/null || { echo "a fresh registry must validate"; return 1; }
 }
 
-test_add_into_a_scope() {
+test_scope_flag_is_gone() {
     local r; r="$(setup_repo)"
-    add "$r" "Host finding" low --scope people/alice/hosts/h1 --fixer agent >/dev/null || return 1
-    assert_eq "host-finding" "$(field "$r/people/alice/hosts/h1/security.json" '.findings[0].id')" || return 1
-    [[ ! -e "$r/security.json" ]] || { echo "the root registry must not be created"; return 1; }
-    local out; out="$(sf "$r" list)" || return 1
-    assert_contains "$out" "host-finding" "a scope registry is discovered" || return 1
-    out="$(add "$r" "Nowhere" low --scope knowledge/sample 2>&1)"; local rc=$?
-    assert_eq 2 "$rc" "a non-scope dir is refused" || return 1
-    assert_contains "$out" "not a scope"
+    add "$r" "Host finding" low --scope people/alice/hosts/h1 >/dev/null 2>&1; local rc=$?
+    assert_eq 2 "$rc" "--scope is no longer an option" || return 1
+    [[ ! -e "$r/people/alice/hosts/h1/security.json" ]] || { echo "no scope registry is written"; return 1; }
+    sf "$r" reviewed --scope people/alice >/dev/null 2>&1; assert_eq 2 "$?" "reviewed takes no --scope either"
 }
 
-test_duplicate_id_is_refused_across_registries() {
+test_a_worktree_writes_the_main_checkouts_ledger() {
+    local r wt; r="$(setup_repo)"; wt="$TEST_DIR/wt"
+    git -C "$r" init -q && git -C "$r" add -A \
+        && git -C "$r" -c user.email=t@example.com -c user.name=t commit -qm init || return 1
+    git -C "$r" worktree add -q "$wt" -b feature 2>/dev/null || return 1
+    SECURITY_TODAY="$TODAY" python3 "$wt/scripts/security-findings.py" add --title "From a worktree" \
+        --severity low --surface s --impact i --fix f >/dev/null || return 1
+    assert_eq "from-a-worktree" "$(field "$(ledger "$r")" '.findings[0].id')" "the main checkout's local/ holds it" || return 1
+    [[ ! -e "$wt/local" ]] || { echo "a worktree has no ledger of its own"; return 1; }
+    assert_contains "$(python3 "$r/scripts/security-findings.py" list)" "from-a-worktree" "the main checkout reads it"
+}
+
+test_duplicate_id_is_refused() {
     local r; r="$(setup_repo)"
     add "$r" "Same thing" low >/dev/null || return 1
-    local out; out="$(add "$r" "Same thing" low --scope people/alice 2>&1)"; local rc=$?
+    local out; out="$(add "$r" "Same thing" low 2>&1)"; local rc=$?
     assert_eq 2 "$rc" "exit code" || return 1
     assert_contains "$out" "exists" || return 1
     add "$r" "Same thing" low --id same-thing-again >/dev/null || { echo "--id sidesteps the clash"; return 1; }
 }
 
 test_accept_reopen_close() {
-    local r; r="$(setup_repo)"; local f="$r/security.json"
+    local r; r="$(setup_repo)"; local f; f="$(ledger "$r")"
     add "$r" "Known risk" medium >/dev/null || return 1
     sf "$r" accept known-risk --reason "the agent needs it" --review-by 2026-06-01 || return 1
     assert_eq "accepted" "$(field "$f" '.findings[0].status')" || return 1
@@ -122,7 +134,7 @@ test_list_orders_by_severity() {
     add "$r" "Low one" low >/dev/null; add "$r" "High one" high >/dev/null; add "$r" "Medium one" medium >/dev/null
     local ids; ids="$(sf "$r" list --json | jq -r '[.[].id] | join(" ")')"
     assert_eq "high-one medium-one low-one" "$ids" || return 1
-    assert_eq "security.json" "$(sf "$r" list --json | jq -r '.[0].registry')" "each row names its registry"
+    assert_eq "local/security.json" "$(sf "$r" list --json | jq -r '.[0].registry')" "each row names its registry"
 }
 
 test_summary_is_silent_without_a_registry() {
@@ -171,33 +183,30 @@ test_summary_flags_a_stale_or_missing_review() {
     add "$r" "Something" low >/dev/null
     local out; out="$(sf "$r" summary)"; local rc=$?
     assert_eq 2 "$rc" "a registry never reviewed needs a person" || return 1
-    assert_contains "$out" "never reviewed: security.json" || return 1
+    assert_contains "$out" "never reviewed: local/security.json" || return 1
     SECURITY_TODAY=2026-02-01 sf "$r" reviewed || return 1
-    assert_eq "2026-02-01" "$(field "$r/security.json" '.reviewed')" || return 1
-    assert_eq "1" "$(field "$r/security.json" '.findings | length')" "the stamp keeps the findings" || return 1
+    assert_eq "2026-02-01" "$(field "$(ledger "$r")" '.reviewed')" || return 1
+    assert_eq "1" "$(field "$(ledger "$r")" '.findings | length')" "the stamp keeps the findings" || return 1
     out="$(sf "$r" summary)"; rc=$?
     assert_eq 2 "$rc" "exit code" || return 1
-    assert_contains "$out" "last reviewed 37d ago: security.json" || return 1
+    assert_contains "$out" "last reviewed 37d ago: local/security.json" || return 1
     out="$(SECURITY_REVIEW_DAYS=0 sf "$r" summary)"; rc=$?
     assert_eq 0 "$rc" "0 disables the review check"
 }
 
-test_check_reports_every_registry_error() {
-    local r; r="$(setup_repo)"
-    cat > "$r/security.json" <<'JSON'
+test_check_reports_every_ledger_error() {
+    local r; r="$(setup_repo)"; mkdir -p "$r/local"
+    cat > "$(ledger "$r")" <<'JSON'
 {"reviewed": "last week", "extra": 1, "findings": [
   {"id": "Bad Id", "title": "t", "severity": "high", "status": "open", "found": "2026-01-01", "surface": "s", "impact": "i", "fix": "f", "fixer": "person"},
   {"id": "sev", "title": "t", "severity": "critical", "status": "open", "found": "2026-01-01", "surface": "s", "impact": "i", "fix": "f", "fixer": "person"},
   {"id": "acc", "title": "t", "severity": "low", "status": "accepted", "found": "2026-01-01", "surface": "s", "impact": "i", "fix": "f", "fixer": "person"},
   {"id": "stray", "title": "t", "severity": "low", "status": "open", "found": "2026-01-01", "surface": "s", "impact": "i", "fix": "f", "fixer": "person", "accepted": {"reason": "r", "review_by": "2026-02-01"}},
   {"id": "typo", "title": "t", "severity": "low", "status": "open", "found": "yesterday", "surface": "", "impact": "i", "fix": "f", "fixer": "robot", "sevrity": "x"},
+  {"id": "dup", "title": "t", "severity": "low", "status": "open", "found": "2026-01-01", "surface": "s", "impact": "i", "fix": "f", "fixer": "agent"},
   {"id": "dup", "title": "t", "severity": "low", "status": "open", "found": "2026-01-01", "surface": "s", "impact": "i", "fix": "f", "fixer": "agent"}
 ]}
 JSON
-    cat > "$r/people/alice/security.json" <<'JSON'
-{"findings": [{"id": "dup", "title": "t", "severity": "low", "status": "open", "found": "2026-01-01", "surface": "s", "impact": "i", "fix": "f", "fixer": "agent"}]}
-JSON
-    echo "not json" > "$r/people/alice/hosts/h1/security.json"
     local out; out="$(sf "$r" --check 2>&1)"; local rc=$?
     assert_eq 1 "$rc" "exit code" || return 1
     assert_contains "$out" "reviewed must be a YYYY-MM-DD date" || return 1
@@ -210,13 +219,16 @@ JSON
     assert_contains "$out" "'typo': surface must be a non-empty string" || return 1
     assert_contains "$out" "'typo': fixer must be one of" || return 1
     assert_contains "$out" "'typo': found must be a YYYY-MM-DD date" || return 1
-    assert_contains "$out" "finding 'dup' is also declared in security.json" || return 1
-    assert_contains "$out" "people/alice/hosts/h1/security.json: unreadable" || return 1
+    assert_contains "$out" "finding 'dup' is also declared in local/security.json" || return 1
+    echo "not json" > "$(ledger "$r")"
+    out="$(sf "$r" --check 2>&1)"; rc=$?
+    assert_eq 1 "$rc" "an unreadable ledger fails" || return 1
+    assert_contains "$out" "local/security.json: unreadable"
 }
 
 test_an_invalid_ledger_stops_every_command() {
-    local r; r="$(setup_repo)"
-    echo '{"findings": [{"id": "x"}]}' > "$r/security.json"
+    local r; r="$(setup_repo)"; mkdir -p "$r/local"
+    echo '{"findings": [{"id": "x"}]}' > "$(ledger "$r")"
     local out; out="$(sf "$r" summary 2>&1)"; local rc=$?
     assert_eq 1 "$rc" "summary must not read a ledger it cannot trust as clean" || return 1
     assert_contains "$out" "title must be a non-empty string" || return 1
@@ -224,12 +236,12 @@ test_an_invalid_ledger_stops_every_command() {
 }
 
 test_writes_keep_the_schema_reference_and_unicode() {
-    local r; r="$(setup_repo)"
-    echo '{"$schema": "./security.schema.json", "findings": []}' > "$r/security.json"
+    local r f; r="$(setup_repo)"; f="$(ledger "$r")"; mkdir -p "$r/local"
+    echo '{"$schema": "../security.schema.json", "findings": []}' > "$f"
     add "$r" "Имя в заголовке" low --id unicode-title >/dev/null || return 1
-    assert_eq "./security.schema.json" "$(field "$r/security.json" '.["$schema"]')" || return 1
-    grep -q "Имя в заголовке" "$r/security.json" || { echo "non-ASCII text must be written as is"; return 1; }
-    [[ ! -e "$r/security.json.tmp" ]] || { echo "the temp file must not linger"; return 1; }
+    assert_eq "../security.schema.json" "$(field "$f" '.["$schema"]')" || return 1
+    grep -q "Имя в заголовке" "$f" || { echo "non-ASCII text must be written as is"; return 1; }
+    [[ ! -e "$f.tmp" ]] || { echo "the temp file must not linger"; return 1; }
 }
 
 # with_gates REPO — add the real validator and healthcheck to the fake repo.
@@ -242,11 +254,25 @@ test_validator_runs_the_check() {
     local r; r="$(setup_repo)"; with_gates "$r"
     add "$r" "Fine" low >/dev/null || return 1
     local out; out="$("$r/scripts/validate-exobrain.sh" 2>&1)" || { echo "a valid ledger must validate: $out"; return 1; }
-    echo '{"findings": [{"id": "x"}]}' > "$r/security.json"
+    echo '{"findings": [{"id": "x"}]}' > "$(ledger "$r")"
     out="$("$r/scripts/validate-exobrain.sh" 2>&1)"; local rc=$?
     assert_eq 1 "$rc" "an invalid ledger fails validation" || return 1
     assert_contains "$out" "security-findings.py --check failed" || return 1
     assert_contains "$out" "title must be a non-empty string"
+}
+
+test_validator_refuses_a_tracked_registry() {
+    local r; r="$(setup_repo)"; with_gates "$r"
+    printf '/local\n' > "$r/.gitignore"
+    add "$r" "Local one" low >/dev/null || return 1
+    git -C "$r" init -q && git -C "$r" add -A || return 1
+    local out; out="$("$r/scripts/validate-exobrain.sh" 2>&1)"
+    assert_not_contains "$out" "tracked security findings registry" "the gitignored ledger is fine" || return 1
+    echo '{"findings": []}' > "$r/people/alice/security.json"
+    git -C "$r" add people/alice/security.json || return 1
+    out="$("$r/scripts/validate-exobrain.sh" 2>&1)"; local rc=$?
+    assert_eq 1 "$rc" "a tracked registry fails validation" || return 1
+    assert_contains "$out" "tracked security findings registry: people/alice/security.json"
 }
 
 test_healthcheck_names_what_needs_a_person() {
@@ -264,7 +290,7 @@ test_healthcheck_quiet_when_nothing_needs_a_person() {
     add "$r" "Fresh" high >/dev/null; sf "$r" reviewed
     local out; out="$(SECURITY_TODAY="$TODAY" "$r/scripts/exobrain-healthcheck.sh" 2>&1)"
     assert_not_contains "$out" "security" "no line for a ledger that needs nobody" || return 1
-    echo "not json" > "$r/security.json"
+    echo "not json" > "$(ledger "$r")"
     out="$(SECURITY_TODAY="$TODAY" "$r/scripts/exobrain-healthcheck.sh" 2>&1)"; local rc=$?
     assert_eq 0 "$rc" "a broken ledger never breaks session start" || return 1
     assert_not_contains "$out" "security" "the validator, not the healthcheck, reports a broken ledger"
@@ -272,9 +298,10 @@ test_healthcheck_quiet_when_nothing_needs_a_person() {
 
 # ---------------------------------------------------------------------------
 
-run_test "add records at the root"                      test_add_records_at_the_root
-run_test "add into a scope"                             test_add_into_a_scope
-run_test "duplicate id refused across registries"       test_duplicate_id_is_refused_across_registries
+run_test "add records in the local ledger"              test_add_records_in_the_local_ledger
+run_test "--scope is gone"                              test_scope_flag_is_gone
+run_test "a worktree writes the main checkout's ledger" test_a_worktree_writes_the_main_checkouts_ledger
+run_test "duplicate id refused"                         test_duplicate_id_is_refused
 run_test "accept, reopen, close"                        test_accept_reopen_close
 run_test "list orders by severity"                      test_list_orders_by_severity
 run_test "summary: silent without a registry"           test_summary_is_silent_without_a_registry
@@ -282,10 +309,11 @@ run_test "summary: clean when nothing needs a person"   test_summary_clean_when_
 run_test "summary: an old high finding"                 test_summary_flags_an_old_high_finding
 run_test "summary: an overdue acceptance"               test_summary_flags_an_overdue_acceptance
 run_test "summary: a stale or missing review"           test_summary_flags_a_stale_or_missing_review
-run_test "check: every registry error"                  test_check_reports_every_registry_error
+run_test "check: every ledger error"                    test_check_reports_every_ledger_error
 run_test "an invalid ledger stops every command"        test_an_invalid_ledger_stops_every_command
 run_test "writes keep the schema reference and unicode" test_writes_keep_the_schema_reference_and_unicode
 run_test "validator runs the check"                     test_validator_runs_the_check
+run_test "validator refuses a tracked registry"         test_validator_refuses_a_tracked_registry
 run_test "healthcheck names what needs a person"        test_healthcheck_names_what_needs_a_person
 run_test "healthcheck quiet when nothing needs anyone"  test_healthcheck_quiet_when_nothing_needs_a_person
 

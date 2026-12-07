@@ -457,11 +457,17 @@ def iban_ok(s):
 
 CARD_RE = re.compile(r"(?<![\w-])(?:\d[ -]?){12,18}\d(?![\w-])")
 IBAN_RE = re.compile(r"(?<![A-Za-z0-9])[A-Z]{2}\d{2}[A-Z0-9]{11,30}(?![A-Za-z0-9])")
+# One digit run in ten passes Luhn, so ids shaped unlike a written card are skipped: a
+# run id (YYYYMMDD-HHMMSS — no card is grouped that way), and a run that opens a URL
+# path segment (a post or object id; nobody writes a card number into a path).
+RUN_ID_RE = re.compile(r"\d{8}-\d{6}")
 
 
 def builtin_hits(text):
     hits = []
     for m in CARD_RE.finditer(text):
+        if RUN_ID_RE.fullmatch(m.group(0)) or text[m.start() - 1:m.start()] == "/":
+            continue
         digits = re.sub(r"[ -]", "", m.group(0))
         if 13 <= len(digits) <= 19 and luhn_ok(digits):
             hits.append(("card number", m.group(0)))

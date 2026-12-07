@@ -133,7 +133,7 @@ build_template() { # <dir> <arm:control|treatment>
   # enclosing repo (tmp/ under this checkout), `git apply` treats the diff's paths as
   # outside the current directory and skips them all, exiting 0 — an A/A run that reads
   # as a treatment run.
-  ( cd "$d" && git init -q && git config user.email e@e.co && git config user.name e )
+  ( cd "$d" && git init -q && git config user.email e@example.com && git config user.name e )
   if [ "$arm" = treatment ] && [ -n "$DIFF" ]; then
     ( cd "$d" && git apply "$DIFF" ) || { echo "ERROR: treatment diff did not apply to $BASE_REF" >&2; exit 1; }
   fi

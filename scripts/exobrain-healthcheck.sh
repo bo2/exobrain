@@ -102,9 +102,9 @@ compat_due_report() {
 }
 
 # Security findings that need a person (scripts/security-findings.py summary: a high
-# finding left open, an accepted risk past its review date, a review overdue). Reads
-# this checkout — the ledger is tracked content. Silent when nothing needs anyone, when
-# the ledger is absent, and when the summary itself cannot run.
+# finding left open, an accepted risk past its review date, a review overdue). The
+# script reads the main checkout's gitignored local/security.json. Silent when nothing
+# needs anyone, when the ledger is absent, and when the summary itself cannot run.
 security_report() {
     local script="$here/scripts/security-findings.py" out rc=0
     [[ -x "$script" ]] && command -v python3 >/dev/null || return 0

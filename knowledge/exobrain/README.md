@@ -31,7 +31,7 @@ Crucially, an exobrain is **one implementation of a shared concept, not a fork o
 | [`propagation.md`](propagation.md) | How exobrains share improvements — the read-target/feed model, the borrow workflow, invariants |
 | [`mounts.md`](mounts.md) | Mounts — shared, content-only knowledge repositories read from a local checkout, each with a charter (audience, purpose, held domains, what never goes there): the index, routing, the isolation gate, freshness |
 | [`landing.md`](landing.md) | How a change reaches the default branch — foreground lands and OpenClaw's background lands, the sweep, who repairs authoring findings, and how to check on a land |
-| [`security.md`](security.md) | The security posture and the findings ledger — per-scope `security.json` registries, recording and accepting a finding, how the ledger reaches a person, the review |
+| [`security.md`](security.md) | The security posture and the instance's local findings ledger — `local/security.json`, recording and accepting a finding, how the ledger reaches a person, the review |
 | [`compat.md`](compat.md) | The compatibility-shim ledger — how transitional code is marked, dated, and retired |
 | [`machinery.md`](machinery.md) | Index of the concrete machinery — every script, git/session hook, registry, and quality gate, with the verify-a-connector-change flow |
 

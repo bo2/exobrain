@@ -696,7 +696,7 @@ test_gate_blocks_leak_classes() {
     printf 'Fine line.\nHas secretword in it.\n' > "$wt/knowledge/projects/a.md"
     mkdir -p "$wt/workspaces/2026/02/02-w/_raw"
     printf 'row ACCT-4471 here\n' > "$wt/workspaces/2026/02/02-w/_raw/dump.txt"
-    printf 'card 4111 1111 1111 1111 and id 123-456-782 and iban GB82WEST12345698765432\nnot a card 1234 5678 9012 3456\nphone 555-555-0100\n' > "$wt/knowledge/projects/c.md"
+    printf 'card 4111 1111 1111 1111 and id 123-456-782 and iban GB82WEST12345698765432\nnot a card 1234 5678 9012 3456\nphone 555-555-0100\nrun 20261105-084739\npost example.invalid/post/700000000000000005/a-slug\n' > "$wt/knowledge/projects/c.md"
     mkdir -p "$wt/knowledge/notes"; printf 'x\n' > "$wt/knowledge/notes/d.md"
     mkdir -p "$wt/scripts"; printf 'echo\n' > "$wt/scripts/x.sh"
     printf "see fx:knowledge/projects/README.md and other:workspaces/x/ and $h/knowledge/x.md and $TEST_DIR/remotes/fx.git\n" > "$wt/knowledge/projects/r.md"
@@ -718,6 +718,8 @@ test_gate_blocks_leak_classes() {
     assert_contains "$out" "knowledge/projects/c.md:1 — card number: 4111 1111 1111 1111" || return 1
     assert_not_contains "$out" "123-456-782" "a nine-digit run that passes Luhn is not built in" || return 1
     assert_contains "$out" "knowledge/projects/c.md:1 — IBAN: GB82WEST12345698765432" || return 1
+    assert_not_contains "$out" "20261105-084739" "a run id that passes Luhn is not a card" || return 1
+    assert_not_contains "$out" "/post/700000000000000005" "an id in a URL path that passes Luhn is not a card" || return 1
     assert_not_contains "$out" "1234 5678 9012 3456" "a digit run that fails Luhn is not a card" || return 1
     assert_not_contains "$out" "555-555-0100" "a phone number is not built in" || return 1
     assert_contains "$out" "knowledge/notes/d.md — outside the charter: knowledge/notes is not among the domains fx holds (projects)" || return 1

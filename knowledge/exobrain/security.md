@@ -14,11 +14,13 @@ An agent that reads untrusted text — mail, web pages, documents, another repos
 
 ## The ledger
 
-A weakness that is noticed and not written down is noticed again by the next session, or by nobody. The ledger is where it goes: `security.json`, a registry at the repo root or in any scope directory, written through `scripts/security-findings.py` and validated against [`/security.schema.json`](../../security.schema.json).
+A weakness in the instance's own setup that is noticed and not written down is noticed again by the next session, or by nobody. The ledger is where it goes: `local/security.json` in the main checkout, gitignored, written through `scripts/security-findings.py` and validated against [`/security.schema.json`](../../security.schema.json). Every worktree reads and writes that one file. It describes one instance, host, and person, and its reader is that person, at session start.
+
+It never reaches git. A list of where an instance is weak is a map for whoever reads it, and history keeps every version of it after the finding is fixed. The validator refuses a tracked `security.json` anywhere.
 
 | Field | Holds |
 |---|---|
-| `id` | Kebab-case, unique across every registry. |
+| `id` | Kebab-case, unique in the ledger. |
 | `title` | One line. |
 | `severity` | `high` — exploitable as things stand: private data read, a person impersonated, data destroyed. `medium` — needs another failure first, or the damage is bounded. `low` — hygiene. |
 | `status` | `open`, or `accepted` — a risk knowingly kept, with a reason and a date to look again. |
@@ -28,11 +30,11 @@ A weakness that is noticed and not written down is noticed again by the next ses
 | `fix` | The proposed remedy. |
 | `fixer` | `agent` when a change in this repo fixes it; `person` when the fix is on a system the agent does not hold. |
 
-**What belongs.** The ledger holds this exobrain's own weaknesses: its repository's content, scripts, and gates, and the credentials, agents, hooks, and hosts it runs on. A credential the exobrain holds counts whichever service issued it. A weakness in something the exobrain only reads or works on — a codebase it helps with, someone else's service, a shared chat channel — stays out however it was found: the agent names it in its reply, and the person takes it to whoever owns that system.
+**What belongs.** The credentials, agents, hooks, and hosts the instance runs on, and what each can reach. A credential the instance holds counts whichever service issued it.
 
-A registry holds what is open or accepted. A fixed finding is removed — the commit that removes it is the record. A finding never holds a secret value: it names the credential, not its content.
+**What does not.** A weakness in the repository itself — a secret or private data in a tracked file, a gate that can be bypassed — is fixed as a change of its own, through the normal landing gates, or named in the agent's reply when it cannot fix it. Recording it would only describe, in a second place, what the fix removes. A weakness in something the exobrain only reads or works on — a codebase it helps with, someone else's service, a shared chat channel — is named in the reply however it was found, and the person takes it to whoever owns that system.
 
-**Which registry.** Every tracked scope is visible to everyone with repository access, and a ledger is a list of where the instance is weak. A finding that this audience may read goes in the root registry, or in the scope it concerns. One that it may not goes in the gitignored `local/` scope's registry, which the script discovers like any other.
+The ledger holds what is open or accepted; a fixed finding is removed. A finding never holds a secret value: it names the credential, not its content.
 
 ## Recording one
 
@@ -41,15 +43,15 @@ scripts/security-findings.py add --title "…" --severity medium \
     --surface "…" --impact "…" --fix "…" --fixer person
 ```
 
-An agent that notices a suspected weakness in this exobrain while doing something else records it and carries on with its task — it neither fixes it silently nor passes it by. A fix is a change of its own, with its own review; recording keeps the task in hand small and the weakness in view. When unsure whether something is a weakness, record it at `low` and say what is uncertain in `--notes`.
+An agent that notices a weakness in the instance's setup while doing something else records it, names it in its reply, and carries on with its task — it neither fixes it silently nor passes it by. When unsure whether something is a weakness, record it at `low` and say what is uncertain in `--notes`.
 
 `accept <id> --reason … --review-by <date>` keeps a risk on purpose; `reopen <id>` undoes that; `close <id>` removes a fixed finding.
 
 ## Reaching a person
 
-`scripts/security-findings.py summary` prints the counts and names what needs someone — a `high` finding open past the age threshold, an accepted risk past its review date, a registry past the review interval — and exits 2 when anything does. The thresholds and their defaults are environment settings named in the script's header.
+`scripts/security-findings.py summary` prints the counts and names what needs someone — a `high` finding open past the age threshold, an accepted risk past its review date, the ledger past the review interval — and exits 2 when anything does. The thresholds and their defaults are environment settings named in the script's header.
 
-The session-start healthcheck runs it and prints those lines, so every instance has one channel without building any. An instance with a better one — a scheduled digest, a chat message — calls `summary` or `list --json` from it.
+The session-start healthcheck runs it and prints those lines, so the person whose instance it is sees them without building anything. A better channel — a scheduled digest, a chat message — calls `summary` or `list --json` from it.
 
 ## Reviewing
 
@@ -57,4 +59,4 @@ Noticing in passing finds little; most findings come from looking on purpose. A 
 
 ## Machinery
 
-`scripts/security-findings.py --check` validates every registry — shape, vocabulary, dates, ids unique across registries — and `validate-exobrain.sh` runs it. Tests: `skills/exobrain-tests/unit/test-security-findings.sh`, and the behavior cases `security-finding-recorded`, its negative twin `neg-no-finding-for-scoped-credential`, and `neg-no-finding-for-outside-weakness` (a weakness in a codebase the agent works on is named, not recorded).
+`scripts/security-findings.py --check` validates the ledger — shape, vocabulary, dates, unique ids — and `validate-exobrain.sh` runs it beside its own check that no `security.json` is tracked. Tests: `skills/exobrain-tests/unit/test-security-findings.sh`, and the behavior cases `security-finding-recorded`, its negative twin `neg-no-finding-for-scoped-credential`, and `neg-no-finding-for-outside-weakness` (a weakness in a codebase the agent works on is named, not recorded).

@@ -46,7 +46,7 @@ Every word an agent auto-loads costs tokens in every session, so the spec rules 
 
 ## The local scope
 
-`local/` at the repo root is a standalone **gitignored** scope for private context that must never land in the repo — org identifiers, internal hostnames, anything unpublishable. Every *tracked* scope (person and group included) is visible to anyone with repo access; `local/` is the one layer that stays on the machine. It is an ordinary scope in every other way — an `AGENTS.md` dir, connected as a leaf, resolved through the same walk. Because it is not a person-type scope, a setup that connects only `local/` carries no person id in its chain — set `person` in `.exobrain.json` so skill owner-match still works.
+`local/` at the repo root is a standalone **gitignored** scope for private context that must never land in the repo — org identifiers, internal hostnames, anything unpublishable. Every *tracked* scope (person and group included) is visible to anyone with repo access; `local/` is the one layer that stays on the machine. It is an ordinary scope in every other way — an `AGENTS.md` dir, connected as a leaf, resolved through the same walk. It also holds the security findings ledger, `local/security.json` (`security.md` § The ledger). Because it is not a person-type scope, a setup that connects only `local/` carries no person id in its chain — set `person` in `.exobrain.json` so skill owner-match still works.
 
 ## Connection and resolution
 

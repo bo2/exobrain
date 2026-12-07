@@ -52,7 +52,9 @@
       "Bash(python3 scripts/mount-isolation.py:*)",
       "Bash(scripts/security-findings.py:*)",
       "Bash(./scripts/security-findings.py:*)",
-      "Bash(python3 scripts/security-findings.py:*)"
+      "Bash(python3 scripts/security-findings.py:*)",
+      "Bash(python3 -I scripts/mount-isolation.py:*)",
+      "Bash(python3 -I scripts/security-findings.py:*)"
     ],
     "deny": [
       "Bash(gh:*)",

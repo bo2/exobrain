@@ -1,29 +1,28 @@
 #!/usr/bin/env python3
-"""The security findings ledger: record a suspected weakness in this exobrain, settle it, and say what needs a person.
+"""The security findings ledger: record a weakness in this instance's own setup, settle it, and say what needs a person.
 
-Findings are declared in per-scope security.json registries, discovered at the repo
-root and in every scope directory (any dir carrying an AGENTS.md, the gitignored
-local/ scope included); finding ids are unique across all of them. A registry holds
-what is open or knowingly accepted — a fixed finding is removed, and the commit that
-removes it is the record. Never put a secret value in a finding: name the credential,
-not its content.
+One registry, local/security.json in the main checkout: gitignored, so it describes
+this instance, host and person and never reaches git (the validator refuses a tracked
+security.json). Every worktree of the checkout reads and writes the same file. It
+holds what is open or knowingly accepted; a fixed finding is removed. Never put a
+secret value in a finding: name the credential, not its content.
 
 Commands:
   add       record a finding (prints its id)
               --title T --severity high|medium|low --surface S --impact I --fix F
-              [--fixer agent|person] [--source S] [--notes N] [--id slug] [--scope <dir>]
+              [--fixer agent|person] [--source S] [--notes N] [--id slug]
   accept    keep a finding as a known risk      <id> --reason R --review-by YYYY-MM-DD
   reopen    an accepted finding is open again   <id>
   close     the finding is fixed — remove it    <id>
-  reviewed  stamp today as the registry's last full review   [--scope <dir>]
+  reviewed  stamp today as the registry's last full review
   list      every finding, most severe first    [--json]
   summary   what needs a person; exit 0 nothing, 2 something
-  --check   validate every registry and exit (validate-exobrain.sh runs this)
+  --check   validate the registry and exit (validate-exobrain.sh runs this)
 
 security.json shape (security.schema.json):
   {"reviewed": "2026-01-31",            optional; date of the last full review
    "findings": [{
-     "id": "agent-host-token-too-broad",  kebab-case, unique across registries
+     "id": "agent-host-token-too-broad",  kebab-case, unique
      "title": "...",                      one line
      "severity": "high",                  high   — exploitable as things stand: private data
                                                    read, a person impersonated, data destroyed
@@ -51,12 +50,13 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 from datetime import date
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-REGISTRY = "security.json"
+REGISTRY = Path("local") / "security.json"
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SEVERITIES = ("high", "medium", "low")
@@ -65,10 +65,6 @@ FIXERS = ("agent", "person")
 REQUIRED = ("id", "title", "severity", "status", "found", "surface", "impact", "fix", "fixer")
 OPTIONAL = ("source", "notes", "accepted")
 ID_MAX = 60
-
-PRUNE_DIRS = {".git", ".worktrees", ".agent-worktrees", ".agents", ".claude",
-              "src", "tmp", "node_modules", "__pycache__", "knowledge", "workspaces"}
-
 
 def today():
     return parse_date(os.environ.get("SECURITY_TODAY")) or date.today()
@@ -79,19 +75,28 @@ def die(message, code=1):
     sys.exit(code)
 
 
+def main_root():
+    """The main checkout: local/ is gitignored, so it exists there and in no worktree."""
+    try:
+        common = subprocess.run(["git", "-C", str(REPO_ROOT), "rev-parse", "--path-format=absolute",
+                                 "--git-common-dir"], capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return REPO_ROOT
+    common = Path(common)
+    return common.parent if common.name == ".git" else REPO_ROOT
+
+
+def registry_path():
+    return main_root() / REGISTRY
+
+
 def discover_registries():
-    """security.json at the repo root plus one in any scope directory — a dir
-    carrying an AGENTS.md, the repo's scope flag."""
-    found = [REPO_ROOT / REGISTRY]
-    for root, dirs, files in os.walk(REPO_ROOT):
-        dirs[:] = sorted(d for d in dirs if d not in PRUNE_DIRS)
-        if "AGENTS.md" in files and REGISTRY in files and Path(root) != REPO_ROOT:
-            found.append(Path(root) / REGISTRY)
-    return [p for p in found if p.exists()]
+    path = registry_path()
+    return [path] if path.exists() else []
 
 
 def label(path):
-    return path.relative_to(REPO_ROOT).as_posix()
+    return REGISTRY.as_posix()
 
 
 def parse_date(text):
@@ -122,6 +127,7 @@ def read(path, errors=None):
 
 
 def write(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     os.replace(tmp, path)
@@ -161,7 +167,7 @@ def validate_finding(raw, source, errors):
 
 
 def load_all(strict=True):
-    """[(path, data)] for every registry, plus the validation errors. With strict, an
+    """[(path, data)] for the ledger when it exists, plus the validation errors. With strict, an
     invalid ledger stops the command: nothing acts on findings it cannot trust."""
     errors, loaded, seen = [], [], {}
     for path in discover_registries():
@@ -186,18 +192,6 @@ def load_all(strict=True):
             print(f"security-findings: {e}", file=sys.stderr)
         sys.exit(1)
     return loaded, errors
-
-
-def registry_for(scope):
-    """The registry path a --scope names: the repo root by default, else a scope dir."""
-    if scope in (None, "", ".", "global"):
-        return REPO_ROOT / REGISTRY
-    target = (REPO_ROOT / scope).resolve()
-    if REPO_ROOT not in target.parents:
-        die(f"--scope must be a directory inside this repo: {scope}", 2)
-    if not (target / "AGENTS.md").exists():
-        die(f"--scope is not a scope (no AGENTS.md): {scope}", 2)
-    return target / REGISTRY
 
 
 def slug(title):
@@ -231,7 +225,7 @@ def cmd_add(args):
     validate_finding(finding, "new", errors)
     if errors:
         die("; ".join(errors), 2)
-    path = registry_for(args.scope)
+    path = registry_path()
     data = dict(loaded).get(path) or {"findings": []}
     data["findings"].append(finding)
     write(path, data)
@@ -264,7 +258,7 @@ def cmd_close(args):
 
 def cmd_reviewed(args):
     loaded, _ = load_all()
-    path = registry_for(args.scope)
+    path = registry_path()
     data = dict(loaded).get(path) or {"findings": []}
     data = {k: v for k, v in data.items() if k != "findings"} | {
         "reviewed": today().isoformat(), "findings": data["findings"]}
@@ -327,7 +321,7 @@ def cmd_summary(_args):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--check", action="store_true", help="validate every registry and exit")
+    ap.add_argument("--check", action="store_true", help="validate the registry and exit")
     sub = ap.add_subparsers(dest="command")
     add = sub.add_parser("add")
     add.add_argument("--title", required=True)
@@ -339,14 +333,13 @@ def main():
     add.add_argument("--source")
     add.add_argument("--notes")
     add.add_argument("--id")
-    add.add_argument("--scope")
     accept = sub.add_parser("accept")
     accept.add_argument("id")
     accept.add_argument("--reason", required=True)
     accept.add_argument("--review-by", required=True)
     for name in ("reopen", "close"):
         sub.add_parser(name).add_argument("id")
-    sub.add_parser("reviewed").add_argument("--scope")
+    sub.add_parser("reviewed")
     sub.add_parser("list").add_argument("--json", action="store_true")
     sub.add_parser("summary")
     args = ap.parse_args()
@@ -357,7 +350,7 @@ def main():
             for e in errors:
                 print(f"security-findings: {e}", file=sys.stderr)
             return 1
-        print(f"{sum(len(d['findings']) for _, d in loaded)} finding(s) valid across {len(loaded)} registry(ies)")
+        print(f"{sum(len(d['findings']) for _, d in loaded)} finding(s) valid in {REGISTRY.as_posix()}")
         return 0
     handlers = {"add": cmd_add, "accept": cmd_accept, "reopen": cmd_reopen, "close": cmd_close,
                 "reviewed": cmd_reviewed, "list": cmd_list, "summary": cmd_summary}
