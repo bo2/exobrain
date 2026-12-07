@@ -28,6 +28,13 @@ const label = toText ? 'Read this as text' : 'See this as pictures';
   <nav aria-label="Site">
     {toText ? (
       <>
+        <button type="button" class="reset ico" aria-label="Clear the SEEN stamps" title="Clear the SEEN stamps" hidden>
+          <svg viewBox="0 0 52 52" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path class="ring" d="M42 26a16 16 0 1 1-4.7-11.3" stroke-width="3.5"></path>
+            <path d="M38.5 5.5v10h-10" stroke-width="3.5"></path>
+            <path class="tick" d="M18.5 26.5l5 5.5 9.5-11" stroke-width="3.5"></path>
+          </svg>
+        </button>
         <a class="ico" href="/start/" aria-label="Start" title="Start">
           <svg viewBox="0 0 44 52" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path class="flame" d="M17 39c0 5 3 8 5 11 2-3 5-6 5-11z" stroke-width="3"></path>
@@ -43,7 +50,7 @@ const label = toText ? 'Read this as text' : 'See this as pictures';
           <svg viewBox="0 0 44 52" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path class="sheet" d="M6 3h22l10 10v35H6z" stroke-width="3.5"></path>
             <path d="M28 3v10h10" stroke-width="3"></path>
-            <path d="M12 22h20M12 30h20M12 38h13" stroke-width="3.5"></path>
+            <path class="lines" d="M12 22h20M12 30h20M12 38h13" stroke-width="3.5"></path>
           </svg>
         </a>
         <button type="button" class="theme ico" aria-label="Turn the light off">
@@ -160,12 +167,18 @@ const label = toText ? 'Read this as text' : 'See this as pictures';
   .ico .hull { fill: #fff; }
   .ico .fin, .ico .flame { fill: #ff3d2e; }
   .ico .port { fill: #2ec4ff; }
-  :global([data-theme='dark']) .ico .hull { fill: #4a4758; }
+  /* the rocket and the page stay white at night; the writing on the page stays dark so it reads on white */
+  :global([data-theme='dark']) .mode .lines { stroke: #141414; }
   :global([data-theme='dark']) .ico .fin, :global([data-theme='dark']) .ico .flame { fill: #d64b3f; }
   :global([data-theme='dark']) .ico .port { fill: #2a8fb8; }
   .theme.word { width: auto; height: auto; font: inherit; font-size: 0.85rem; letter-spacing: 0.04em; text-transform: uppercase; }
   .mode .sheet { fill: #fff; }
-  :global([data-theme='dark']) .mode .sheet { fill: #4a4758; }
+  .reset { padding: 0; color: inherit; background: none; border: 0; cursor: pointer; }
+  .reset[hidden] { display: none; }
+  .reset svg { width: 1.6rem; height: auto; overflow: visible; transition: transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1); }
+  .reset:hover svg { transform: rotate(-40deg) scale(1.1); }
+  .reset .tick { stroke: #ff3d2e; }
+  :global([data-theme='dark']) .reset .tick { stroke: #d64b3f; }
   .theme { display: grid; place-items: center; width: 2.1rem; height: 2.1rem; padding: 0; color: inherit; background: none; border: 0; cursor: pointer; }
   .theme svg { width: 1.75rem; height: auto; overflow: visible; transition: transform 0.15s cubic-bezier(0.3, 1.6, 0.5, 1); }
   .theme:hover svg { transform: rotate(-10deg) scale(1.12); }
