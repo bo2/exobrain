@@ -46,13 +46,19 @@
 #     lands on the authoring review alone.
 #   · The rest of the shared machinery — root scripts, root skills' code, the
 #     registries, OpenClaw sidecars — is gated on the author's word: the script runs the
-#     deterministic unit suite itself, and lands only when --machinery-verified asserts
+#     deterministic unit suite itself (--affected, last before the push), and lands only when --machinery-verified asserts
 #     the agent-judged half (the behavior suite, and exobrain-ab where the change alters
 #     behavior).
 #
 # Every push the land makes carries EXOBRAIN_LAND=persist, which the pre-push hook
 # connect-agent.sh installs reads: a push of any path either gate judges, made from
-# anywhere else, is refused there and pointed at this script.
+# anywhere else, is refused there and pointed at this script. Before any gate the land
+# checks that a connected agent made it (exobrain-healthcheck.sh --connection). A land
+# into this instance runs the authoring review --required, so a review that did not
+# answer stops it, and once everything has passed marks the PR's head commit with the
+# exobrain/persist status, which trunk's protection can require of every merge,
+# whoever pushed (knowledge/exobrain/landing.md § The land status). A land into a
+# mount keeps the mount's rules (knowledge/exobrain/mounts.md).
 #
 # --detach commits in the foreground, then hands the rest of the land to a
 # process in its own session and returns at once, printing where that process
@@ -95,8 +101,8 @@
 #
 # Lands serialize on a lock in the main checkout's .git, so two of them — a
 # background land and the sweep, say — never race on the main checkout's pull or worktree
-# table. Environment: EXOBRAIN_SKIP_AUTHORING_REVIEW=1 skips the review (its own
-# opt-out); PERSIST_QUIET_MINUTES sets the sweep's quiet period,
+# table. Environment: EXOBRAIN_SKIP_AUTHORING_REVIEW=1 makes the review exit 3 on a
+# land into this instance (it runs --required there), so it stops that land; PERSIST_QUIET_MINUTES sets the sweep's quiet period,
 # PERSIST_STALE_DAYS its stale threshold, and PERSIST_CHECKS_WAIT_SECONDS the
 # wait for required checks; EXOBRAIN_AUTHOR names the timeline
 # author (else .exobrain.json's person, else git user.name).
@@ -124,6 +130,10 @@ LOCK_STALE_MINUTES=30
 LOCK_WAIT_SECONDS=600
 CHECKS_WAIT_SECONDS="${PERSIST_CHECKS_WAIT_SECONDS:-900}"
 CHECKS_POLL_SECONDS=15
+# The commit status trunk's protection can require (knowledge/exobrain/landing.md
+# § The land status). Only this script posts it.
+LAND_STATUS_CONTEXT="exobrain/persist"
+LAND_STATUS_DESCRIPTION="Landed through scripts/persist.sh: connected agent, validator, authoring review, verification"
 
 log()  { echo "persist: $*"; }
 warn() { echo "persist: $*" >&2; }
@@ -164,6 +174,27 @@ default_branch() {
 }
 
 has_remote() { git -C "$1" remote get-url origin >/dev/null 2>&1; }
+
+# forge_slug <main root> — origin's <owner>/<repo>, from an https or ssh URL.
+forge_slug() {
+    local url; url="$(git -C "$1" remote get-url origin 2>/dev/null)" || return 1
+    url="${url%.git}"; url="${url%/}"; url="${url//://}"
+    printf '%s/%s\n' "$(basename "$(dirname "$url")")" "$(basename "$url")"
+}
+
+# post_land_status <worktree> <main root> — mark the branch's head commit with the
+# LAND_STATUS_CONTEXT status: it says the change came through this script, every gate
+# passed, from a connected agent. A commit pushed after it carries none, so the status
+# always names what the gates saw.
+post_land_status() {
+    local sha slug
+    sha="$(git -C "$1" rev-parse HEAD)" || die "cannot read the branch head"
+    slug="$(forge_slug "$2")" || die "cannot read origin's owner and repository"
+    log "marking $sha with the $LAND_STATUS_CONTEXT status"
+    (cd "$1" && gh api -X POST "repos/$slug/statuses/$sha" \
+        -f state=success -f context="$LAND_STATUS_CONTEXT" -f description="$LAND_STATUS_DESCRIPTION" >/dev/null) \
+        || die "posting the $LAND_STATUS_CONTEXT status failed — re-run to retry"
+}
 
 # base_ref <main root> <default branch> — what the change is measured against:
 # origin's default branch when there is a remote, the local one otherwise.
@@ -580,7 +611,7 @@ land() {
     fi
 
     # ---- verification gate -------------------------------------------------
-    local refusal machinery
+    local refusal
     refusal="$(gate_refusal "$wt" "$base")"
     if [[ -n "$refusal" ]]; then
         rm -f "$marker"
@@ -588,11 +619,6 @@ land() {
         exit 3
     fi
     VERIFY_NOTE="$(verification_note "$wt" "$base")"
-    machinery="$(machinery_paths "$wt" "$base")"
-    if [[ -n "$machinery" && -x "$wt/$UNIT_SUITE" ]]; then
-        log "machinery changed — running $UNIT_SUITE"
-        (( DRY_RUN )) || (cd "$wt" && "$UNIT_SUITE") || die "unit suite failed — fix, amend, then re-run"
-    fi
 
     # ---- commit ----------------------------------------------------------
     local dirty ahead
@@ -623,6 +649,14 @@ land() {
     fi
 
     # ---- gates -----------------------------------------------------------
+    # The land status says a connected agent made the change: one whose context
+    # carries the rules (AGENTS.md, the skills) the gates below cannot check.
+    [[ -x "$SCRIPT_DIR/exobrain-healthcheck.sh" ]] || die "scripts/exobrain-healthcheck.sh is missing — cannot check the agent connection"
+    log "exobrain-healthcheck.sh --connection"
+    local conn_out
+    conn_out="$("$SCRIPT_DIR/exobrain-healthcheck.sh" --connection 2>&1)" \
+        || { echo "$conn_out" >&2; die "no soundly connected agent in this checkout — fix the connection as named above, then re-run"; }
+
     local lens_file="" target_label="this instance" has_mounts=0
     if [[ -f "$SCRIPT_DIR/skills-registry.sh" ]] && command -v jq >/dev/null \
        && ( source "$SCRIPT_DIR/skills-registry.sh" && mounts_declared "$INSTANCE_ROOT" ); then
@@ -665,6 +699,9 @@ land() {
     fi
     if [[ -n "$review_script" ]] && (( ! DRY_RUN )); then
         local -a review_args=()
+        # A land into this instance carries the land status, which says the review
+        # answered; a land into a mount keeps its own rule (mounts.md).
+        [[ "$target_label" == "this instance" ]] && review_args+=(--required)
         [[ "$review_script" == "$wt/scripts/authoring-review.sh" ]] || review_args+=(--repo "$wt")
         [[ -n "$lens_file" ]] && review_args+=(--lens "$lens_file")
         log "authoring-review.sh${lens_file:+ (with the audience lens)}"
@@ -683,7 +720,7 @@ land() {
                 REVIEW_NOTE="$review_out"
             elif (( review_rc == 3 )); then
                 rm -f "$lens_file"
-                die "the authoring review did not run, and a land into $target_label needs its never-topics judged — re-run when the engine answers"
+                die "the authoring review did not run (no engine, an error, a timeout, or EXOBRAIN_SKIP_AUTHORING_REVIEW=1), and a land into $target_label needs it to have answered — re-run when the engine answers"
             else
                 rm -f "$lens_file"
                 die "authoring review flagged violations — fix, amend, then re-run"
@@ -691,6 +728,15 @@ land() {
         fi
     fi
     rm -f "$lens_file"
+
+    # ---- unit suite ------------------------------------------------------------
+    # The deterministic half of the machinery gate, last before the push: every cheaper
+    # check above has passed, so a finding there never costs a suite run. The runner
+    # picks the harnesses the change can reach, or all of them when it cannot tell.
+    if [[ -n "$(machinery_paths "$wt" "$base")" && -x "$wt/$UNIT_SUITE" ]]; then
+        log "machinery changed — running $UNIT_SUITE --affected $base"
+        (( DRY_RUN )) || (cd "$wt" && "$UNIT_SUITE" --affected "$base") || die "unit suite failed — fix, amend, then re-run"
+    fi
 
     # ---- no remote: fast-forward the local default branch -----------------
     if ! has_remote "$main"; then
@@ -729,6 +775,7 @@ land() {
         if (( ! DRY_RUN )); then
             [[ -n "$number" ]] || die "no PR found for $branch after creating one"
             [[ -z "$REVIEW_NOTE" ]] || post_findings_review "$wt" "$number"
+            [[ "$target_label" != "this instance" ]] || post_land_status "$wt" "$main"
             local checks_waited_out=0
             wait_for_checks "$wt" "$number" || checks_waited_out=1
             log "squash-merging PR $number"
@@ -747,6 +794,7 @@ land() {
                     die "conflict with $default — resolve it in $wt, then re-run"
                 fi
                 git -C "$wt" push --quiet origin "$branch" || die "push after merge failed"
+                [[ "$target_label" != "this instance" ]] || post_land_status "$wt" "$main"
                 wait_for_checks "$wt" "$number" || true
                 (cd "$wt" && gh pr merge "$number" --squash) || die "gh pr merge failed after retry"
             fi

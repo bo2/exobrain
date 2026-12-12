@@ -48,13 +48,13 @@ A domain or workspace holds what was made from data — facts, decisions, analys
 | Raw data with no native home — a photo sent in chat, a PDF from a site that won't keep it | A file store: the raw-data folder a connected scope names, in a subfolder mirroring the citing file's repo path; the citing file links it |
 | Working copies for processing | A gitignored `_cache/` or `tmp/` |
 
-A working copy dies with the work: a dump or a document copied in for a session is deleted when the session ends, and the healthcheck names scratch left untouched past its window.
+A working copy dies with the work: a dump or a document copied in for a session is deleted when the session ends, and the healthcheck deletes a `tmp/` entry left untouched past its window and names a stale `_cache/`.
 
 The scope whose people share the folder names it and the tool that reaches it in its `AGENTS.md` — a person scope for a personal folder, a shared scope for one several people use; until one does, ask the person where such a file should go rather than committing it.
 
 A list of people is raw data too: it stays in the system that holds it, and a file names a person by an ID or the record that holds their case. `validate-exobrain.sh` refuses a branch that adds more distinct email addresses to one file than `EXOBRAIN_OUTSIDE_ADDRESS_MAX` allows, counted on the lines it adds; addresses at the domains reserved for examples and tests, role mailboxes, and the exobrain's own domains (`EXOBRAIN_OWN_MAIL_DOMAINS`, empty unless set) are not counted.
 
-`validate-exobrain.sh` blocks a file in an unambiguously raw format — photos, PDFs, office documents, email and bank exports, GEDCOM, archives, audio, video — newly added under `knowledge/` or `workspaces/`. Files already tracked are left alone. CSV, JSON, and other text formats pass the gate, as do PNG, SVG, and GIF, because they are as often derived as raw (a chart, a recording of the work); for those, the table decides.
+`validate-exobrain.sh` blocks a file in an unambiguously raw format — photos, PDFs, office documents, email and bank exports, GEDCOM, archives, audio, video — newly added under `knowledge/` or `workspaces/`. Files already tracked are left alone. CSV, JSON, and other text formats pass the gate, as do PNG, SVG, and GIF, because they are as often derived as raw (a chart, a recording of the work); for those, the table decides. A large one newly added to a workspace — past the size `EXOBRAIN_WORKSPACE_DATA_MAX_KB` sets — is refused unless the workspace's `README.md` names the file: naming it is how the workspace says a page's argument rests on that file and not on the query that made it.
 
 ## Entry points
 

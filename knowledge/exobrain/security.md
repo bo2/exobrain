@@ -9,7 +9,7 @@ An agent that reads untrusted text — mail, web pages, documents, another repos
 - **Limit what a hijacked agent can do.** A credential carries the narrowest scope its job needs. An agent that reads untrusted input holds as little power to act as its work allows — sending, pushing, scheduling, and privileged commands are each a reason to ask whether that agent needs them.
 - **Make changes visible.** Everything an agent changes lands in git, and what it does outside git is reported to a person through a channel the agent does not control.
 - **Keep recovery cheap.** History and off-machine backups make a bad change something to revert, not something to survive.
-- **Hold less on disk.** A working copy in `tmp/` or a `_cache/` — a database dump, a scanned identity document, a mail export — is as exposed as the machine it sits on and is deleted with the work that needed it; the healthcheck names every scratch entry with no file touched inside the window `EXOBRAIN_SCRATCH_DAYS` sets, and deletes nothing itself.
+- **Hold less on disk.** A working copy in `tmp/` or a `_cache/` — a database dump, a scanned identity document, a mail export — is as exposed as the machine it sits on and is deleted with the work that needed it; the healthcheck deletes a `tmp/` entry with no file touched inside the window `EXOBRAIN_SCRATCH_DAYS` sets, and names a stale `_cache/`, which belongs to its domain or workspace.
 - **Gates serve quality.** The landing gates (`landing.md`) catch mistakes; they are not a security boundary, because an agent that can run commands can act without landing anything.
 
 ## The ledger

@@ -2,6 +2,12 @@
 
 Every exobrain change reaches the default branch the same way: a branch in its own worktree, one pull request, a squash-merge. `scripts/persist.sh` runs that path end to end, and the `exobrain-persist` skill tells an agent when to call it and in which form. A change to what agents read or run cannot reach the forge another way: the `pre-push` hook refuses a push of one that does not come from the script. This page is what the person on the other end sees, and how to check on a land.
 
+## The land status
+
+A land into this exobrain checks first that a connected agent made the change (`exobrain-healthcheck.sh --connection`), and needs the authoring review to have answered: no engine, an error, a timeout, or `EXOBRAIN_SKIP_AUTHORING_REVIEW=1` stops it. Once every gate has passed, `scripts/persist.sh` marks the PR's head commit with the `exobrain/persist` commit status, before it merges. Only the script posts it.
+
+Make the default branch's protection require that status, and a commit pushed after it carries none: a PR merged from the forge's web UI, pushed with `--no-verify`, or pushed from a clone without the hooks stays blocked. Anyone with write access can still post the status by hand through the forge's API; doing so goes around the gates on purpose. A land into a mount keeps the mount's own rules ([`mounts.md`](mounts.md)).
+
 ## Foreground lands
 
 Claude Code and Codex sessions, interactive or scripted, and scheduled jobs run `scripts/persist.sh` to completion. The session fixes a failed step or an authoring finding and re-runs the script; it reports the change complete once the PR has merged, naming it. On a forge that requires status checks the script first waits for them, so the merge can take several minutes. A change the verification gate stops (`exobrain-persist` step 3) stays pending on its branch, and the session says so.

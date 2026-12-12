@@ -71,6 +71,8 @@ Every non-obvious claim gets a short provenance note in parentheses — where it
 
 Don't silently drop an unanswered question or paper over a contradiction. Keep an `open-questions.md` in the area for: things newer evidence contradicts, findings that need human judgment, and references to things not yet documented.
 
+Every item opens with the date it was raised, in parentheses and ISO (`- (2026-07-21) Does …`), so an answered one that lingers shows its age. A reworded item keeps its date. An item a page of the domain already answers is closed, with that page as the citation, whatever the session was about.
+
 ## Don't duplicate drift-prone facts
 
 When a drift-prone fact would appear in several files, write it in **one** place (closest to its source of truth) and cross-link. Duplicates silently diverge when one copy gets updated and the others don't. Reframing a fact as a durable *shape* (rather than a value) also lets it appear in several files without drift risk.

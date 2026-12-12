@@ -10,6 +10,7 @@ When `AGENTS.md` or a skill names one of these, the Claude Code form is:
 
 - **Skill discovery / invocation** — the `Skill` tool. `tier: always` skills auto-load; `tier: optional` skills are listed in `optional-skills.md` and read on demand.
 - **Searching the repo** — `Grep`, `Glob`. Prefer these over `Bash find`.
+- **Scratch and generated files** — `tmp/` (`AGENTS.md` § Git workflow), not the session scratchpad the system prompt names.
 
 ## Git history hygiene
 

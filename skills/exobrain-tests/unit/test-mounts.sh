@@ -65,7 +65,7 @@ make_remote() {
     mkdir -p "$src/knowledge/projects" "$src/workspaces/2026/01/01-thing" "$TEST_DIR/remotes"
     git -C "$src" init -q -b dev
     printf -- '---\nname: projects\nsummary: %s\n---\n\n# Projects\n' "$INJECTION" > "$src/knowledge/projects/README.md"
-    printf '# Thing\n' > "$src/workspaces/2026/01/01-thing/README.md"
+    printf -- '---\nstatus: active\ncreated: 2026-09-01\nowner: t\n---\n\n# Thing\n' > "$src/workspaces/2026/01/01-thing/README.md"
     printf '{"mounts":[{"name":"grand","repo":"https://example.invalid/grand.git","audience":["nobody"],"purpose":"p","holds":{"secret":"s"}}]}\n' > "$src/mounts.json"
     printf '# fx\n' > "$src/README.md"
     git -C "$src" add -A && git -C "$src" commit -qm base
@@ -114,6 +114,8 @@ make_host() {
           mounts: [{name: "fx", repo: $r, audience: ["alice", "bob"], purpose: "Fixture projects",
                     holds: {projects: "The fixture projects."}, never: {topics: ["the fixture household"]}}]}' > "$h/mounts.json"
     printf '{"connected_scopes":[],"agents":["claude"],"person":"alice"}\n' > "$h/.exobrain.json"
+    # Claude's connect marker (gitignored), which persist.sh's connection check reads.
+    mkdir -p "$h/.claude" && printf '@connected-scopes.md\n' > "$h/.claude/CLAUDE.md"
     git -C "$h" config core.hooksPath /dev/null
     git -C "$h" add -A && git -C "$h" commit -qm base
     echo "$h"
@@ -536,7 +538,8 @@ test_validate_mount_citations() {
 
 # persist <host> <args…> — this instance's persist, with the model review skipped
 # (a real engine on PATH would otherwise be called); the lens tests install a fake one.
-persist() { local h="$1"; shift; (cd "$h" && env "HOME=$TEST_DIR/home" EXOBRAIN_SKIP_AUTHORING_REVIEW=1 bash scripts/persist.sh "$@" 2>&1); }
+# A land into the instance needs a review that answers: the fake engine answers clean.
+persist() { local h="$1"; shift; lens_engine; (cd "$h" && env "HOME=$TEST_DIR/home" "PATH=$TEST_DIR/bin:$PATH" bash scripts/persist.sh "$@" 2>&1); }
 
 # gate <host> <args…> — the isolation gate of this instance.
 gate() { local h="$1"; shift; (cd "$h" && python3 scripts/mount-isolation.py "$@" 2>&1); }
@@ -887,7 +890,7 @@ test_persist_review_lens() {
     lens_engine
     wt="$(mounts "$h" worktree fx lensed 2>/dev/null)" || return 1
     mkdir -p "$wt/workspaces/2026/03/03-w"
-    printf '# W\n\nA plan line.\n' > "$wt/workspaces/2026/03/03-w/README.md"
+    printf -- '---\nstatus: active\ncreated: 2026-09-01\nowner: t\n---\n\n# W\n\nA plan line.\n' > "$wt/workspaces/2026/03/03-w/README.md"
     printf 'A fact line.\n' > "$wt/knowledge/projects/p.md"
     out="$(cd "$h" && env "HOME=$TEST_DIR/home" "PATH=$TEST_DIR/bin:$PATH" bash scripts/persist.sh --repo "$wt" -m "Lensed" 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$out" "authoring-review.sh (with the audience lens)" || return 1
@@ -911,7 +914,7 @@ test_persist_review_lens() {
     out="$(cd "$h" && env "HOME=$TEST_DIR/home" "PATH=$TEST_DIR/bin:$PATH" FAKE_OUT="" bash scripts/persist.sh --repo "$wt" -m "Lensed 2" 2>&1)" \
         && { echo "should block: $out"; return 1; }
     assert_contains "$out" "empty result — the land goes into fx" "the review says why" || return 1
-    assert_contains "$out" "the authoring review did not run, and a land into fx needs its never-topics judged" || return 1
+    assert_contains "$out" "the authoring review did not run (no engine, an error, a timeout, or EXOBRAIN_SKIP_AUTHORING_REVIEW=1), and a land into fx needs it to have answered" || return 1
     assert_eq "Lensed" "$(git -C "$h/src/fx" log -1 --format=%s dev)" "nothing landed" || return 1
     git -C "$h/src/fx" worktree remove --force "$wt" >/dev/null 2>&1
 }
@@ -959,6 +962,7 @@ test_gated_instance_review_fails_closed_and_reads_every_file() {
     add_private_mount "$h"; git -C "$h" commit -qam "declare priv"
     wt="$(instance_worktree "$h" gated)" || return 1
     mkdir -p "$wt/workspaces/2026/04/04-w/_raw" "$wt/notes"
+    printf -- '---\nstatus: active\ncreated: 2026-04-04\nowner: t\n---\n\n# W\n' > "$wt/workspaces/2026/04/04-w/README.md"
     printf 'A raw capture line.\n' > "$wt/workspaces/2026/04/04-w/_raw/dump.txt"
     printf 'A plan line outside the content trees.\n' > "$wt/notes/plan.txt"
     # A review that did not answer blocks a land a private mount gates.
@@ -972,13 +976,17 @@ test_gated_instance_review_fails_closed_and_reads_every_file() {
     assert_contains "$prompt" "Gated against: priv." || return 1
     assert_contains "$prompt" "A raw capture line." "a _raw/ capture is reviewed under a gated lens" || return 1
     assert_contains "$prompt" "A plan line outside the content trees." "so is any other changed text file" || return 1
-    # Nothing gates a land into the instance when only the shared mount is declared:
-    # a review that did not answer degrades open there.
+    # Nothing gates a land into the instance when only the shared mount is declared, yet
+    # a land into the instance still needs a review that answered (persist runs it
+    # --required): one that did not stops the land, and one that did lets it through.
     jq '.mounts = [.mounts[0]] | .instance.audience = ["alice"]' "$h/mounts.json" > "$h/m.t" && mv "$h/m.t" "$h/mounts.json"
     git -C "$h" commit -qam "no private mount"
     wt="$(instance_worktree "$h" open)" || return 1
     printf 'An open fact.\n' > "$wt/knowledge/health/o.md"
-    out="$(land_instance "$h" "$wt" "Open" FAKE_OUT="")" || { echo "$out"; return 1; }
+    out="$(land_instance "$h" "$wt" "Open" FAKE_OUT="")" && { echo "should stop: $out"; return 1; }
+    assert_contains "$out" "a land needs this review to have answered" || return 1
+    assert_eq "no private mount" "$(git -C "$h" log -1 --format=%s main)" "nothing landed" || return 1
+    out="$(land_instance "$h" "$wt" "Open")" || { echo "$out"; return 1; }
     assert_eq "Open" "$(git -C "$h" log -1 --format=%s main)" "landed"
 }
 

@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# covers: the scratch report in exobrain-healthcheck.sh (tmp/ entries and _cache/ dirs untouched past the window)
+# covers: the scratch report in exobrain-healthcheck.sh (tmp/ entries deleted and _cache/ dirs named when untouched past the window)
 # test-scratch-retention.sh — the scratch report in exobrain-healthcheck.sh: a tmp/
-# entry or a _cache/ directory with no file touched in the window is named with its
-# age and size, one touched inside the window is not, the listing is capped, the
-# window is EXOBRAIN_SCRATCH_DAYS, the report closes with the line telling the agent
-# what to do with it, and the check stays advisory (exit 0).
+# entry with no file touched in the window is deleted and named with its age and
+# size, a _cache/ directory is only named, one touched inside the window is kept and
+# not named, EXOBRAIN_SCRATCH_PRUNE=0 or a window below one day keeps tmp/, a
+# symlink is never followed, the listing is capped, the window is
+# EXOBRAIN_SCRATCH_DAYS, the report closes with the line telling the agent what to do
+# with it, and the check exits 0.
 #
 #   skills/exobrain-tests/unit/test-scratch-retention.sh            # run all
 #   skills/exobrain-tests/unit/test-scratch-retention.sh <pattern>  # filter by name
@@ -13,6 +15,8 @@
 # so the healthcheck's MAIN resolves to the fixture) and sets file times with touch.
 
 set -uo pipefail
+# The unit runner turns pruning off for every harness; these tests prune fixtures only.
+unset EXOBRAIN_SCRATCH_PRUNE
 
 TESTS_RUN=0; TESTS_PASSED=0; TESTS_FAILED=0; FAILURES=()
 FILTER="${1:-}"
@@ -56,20 +60,53 @@ old() { mkdir -p "$(dirname "$1")"; printf 'x\n' > "$1"; touch -t "$(date -v-"${
 
 healthcheck() { (cd "$1" && bash scripts/exobrain-healthcheck.sh 2>&1); }
 
-test_stale_entries_named_with_age_and_size() {
+test_stale_tmp_deleted_and_cache_named() {
     local r o rc; r="$(setup_repo)"
     old "$r/tmp/dump/db.sql" 60
     old "$r/workspaces/2026/01/01-w/_cache/export.csv" 45
     printf 'fresh\n' > "$r/tmp/today.txt"
     o="$(healthcheck "$r")" && rc=0 || rc=$?
-    assert_eq 0 "$rc" "advisory: exit 0" || return 1
-    assert_contains "$o" "2 scratch entries untouched for 30+ days" || return 1
-    assert_contains "$o" "tmp/dump — 60d untouched," "the stale tmp entry, with its age" || return 1
-    assert_contains "$o" "workspaces/2026/01/01-w/_cache — 45d untouched," "the stale cache" || return 1
+    assert_eq 0 "$rc" "exit 0" || return 1
+    [[ ! -e "$r/tmp/dump" ]] || { echo "the stale tmp entry is still there"; return 1; }
+    [[ -e "$r/tmp/today.txt" ]] || { echo "the fresh tmp entry was deleted"; return 1; }
+    [[ -e "$r/workspaces/2026/01/01-w/_cache/export.csv" ]] || { echo "a _cache/ dir was deleted"; return 1; }
+    assert_contains "$o" "deleted 1 tmp/ entry untouched for 30+ days" || return 1
+    assert_contains "$o" "tmp/dump — 60d untouched," "the deleted entry, with its age" || return 1
+    assert_contains "$o" "1 scratch entry untouched for 30+ days" "the cache is only named" || return 1
+    assert_contains "$o" "workspaces/2026/01/01-w/_cache — 45d untouched," || return 1
     assert_not_contains "$o" "today.txt" "a fresh entry is not named" || return 1
     assert_contains "$o" "Delete what its work no longer needs" || return 1
     assert_contains "$(tail -1 <<<"$o")" "Agent: tell the person what this reports, then carry on with the task" \
         "the report closes with what the agent does with it" || return 1
+}
+
+test_prune_off_names_instead() {
+    local r o; r="$(setup_repo)"
+    old "$r/tmp/dump/db.sql" 60
+    o="$(cd "$r" && EXOBRAIN_SCRATCH_PRUNE=0 bash scripts/exobrain-healthcheck.sh 2>&1)"
+    [[ -e "$r/tmp/dump/db.sql" ]] || { echo "deleted with EXOBRAIN_SCRATCH_PRUNE=0"; return 1; }
+    assert_not_contains "$o" "deleted" || return 1
+    assert_contains "$o" "1 scratch entry untouched for 30+ days" || return 1
+    assert_contains "$o" "tmp/dump — 60d untouched," || return 1
+}
+
+test_window_below_one_day_never_deletes() {
+    local r o w; r="$(setup_repo)"
+    printf 'new\n' > "$r/tmp/now.txt"
+    for w in 0 abc; do
+        o="$(cd "$r" && EXOBRAIN_SCRATCH_DAYS=$w bash scripts/exobrain-healthcheck.sh 2>&1)"
+        [[ -e "$r/tmp/now.txt" ]] || { echo "EXOBRAIN_SCRATCH_DAYS=$w deleted a fresh file"; return 1; }
+        assert_not_contains "$o" "deleted" "EXOBRAIN_SCRATCH_DAYS=$w" || return 1
+    done
+}
+
+test_symlink_never_followed() {
+    local r o; r="$(setup_repo)"
+    old "$TEST_DIR/outside/keep.txt" 60
+    ln -s "$TEST_DIR/outside" "$r/tmp/link"
+    o="$(healthcheck "$r")"
+    [[ -e "$TEST_DIR/outside/keep.txt" ]] || { echo "a file behind a symlink was deleted"; return 1; }
+    [[ -L "$r/tmp/link" ]] || { echo "the symlink was deleted"; return 1; }
 }
 
 test_one_fresh_file_clears_a_directory() {
@@ -77,17 +114,20 @@ test_one_fresh_file_clears_a_directory() {
     old "$r/tmp/mixed/old.bin" 90
     printf 'new\n' > "$r/tmp/mixed/new.bin"
     o="$(healthcheck "$r")"
+    [[ -e "$r/tmp/mixed/old.bin" ]] || { echo "an old file in a directory in use was deleted"; return 1; }
     assert_not_contains "$o" "scratch" "a directory with one file inside the window is in use" || return 1
+    assert_not_contains "$o" "deleted" || return 1
 }
 
 test_window_is_configurable_and_listing_capped() {
     local r o i; r="$(setup_repo)"
     for i in $(seq 1 12); do old "$r/tmp/e$i/f" 20; done
     o="$(healthcheck "$r")"
-    assert_not_contains "$o" "scratch" "20 days is inside the default window" || return 1
+    assert_not_contains "$o" "deleted" "20 days is inside the default window" || return 1
     o="$(cd "$r" && EXOBRAIN_SCRATCH_DAYS=10 bash scripts/exobrain-healthcheck.sh 2>&1)"
-    assert_contains "$o" "12 scratch entries untouched for 10+ days" || return 1
+    assert_contains "$o" "deleted 12 tmp/ entries untouched for 10+ days" || return 1
     assert_contains "$o" "… and 2 more" "the listing shows ten" || return 1
+    [[ -z "$(ls -A "$r/tmp")" ]] || { echo "entries left in tmp/: $(ls -A "$r/tmp")"; return 1; }
 }
 
 test_quiet_when_nothing_is_stale() {
@@ -95,10 +135,14 @@ test_quiet_when_nothing_is_stale() {
     printf 'new\n' > "$r/tmp/now.txt"
     o="$(healthcheck "$r")"
     assert_not_contains "$o" "scratch" || return 1
+    assert_not_contains "$o" "deleted" || return 1
 }
 
 echo -e "\n${BOLD}scratch retention — exobrain-healthcheck.sh${RESET}\n"
-run_test "stale entries named with age and size"         test_stale_entries_named_with_age_and_size
+run_test "stale tmp/ deleted; _cache/ only named"         test_stale_tmp_deleted_and_cache_named
+run_test "EXOBRAIN_SCRATCH_PRUNE=0 names instead"        test_prune_off_names_instead
+run_test "a window below one day never deletes"          test_window_below_one_day_never_deletes
+run_test "a symlink is never followed"                   test_symlink_never_followed
 run_test "one fresh file clears a directory"             test_one_fresh_file_clears_a_directory
 run_test "window configurable; listing capped at ten"    test_window_is_configurable_and_listing_capped
 run_test "quiet when nothing is stale"                   test_quiet_when_nothing_is_stale

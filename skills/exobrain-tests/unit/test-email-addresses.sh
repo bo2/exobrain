@@ -53,6 +53,7 @@ make_repo() {
     printf '# Exobrain\n' > AGENTS.md
     printf '{"scopes":[]}\n' > scopes.json
     printf '{"skills":[]}\n' > skills.json
+    printf -- '---\nstatus: active\ncreated: 2026-09-01\nowner: t\n---\n\n# X\n' > workspaces/2026/09/01-x/README.md
     git add -A && git commit -qm base
     git update-ref refs/remotes/origin/main HEAD
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# covers: scripts/authoring-review.sh (the proof gate, the model review, --repo, --lens, --working-tree, and --diff)
+# covers: scripts/authoring-review.sh (the proof gate, the model review, --repo, --lens, --working-tree, --diff, --before-run, and --required)
 # test-authoring-review.sh — tests for authoring-review.sh, focused on the LLM
 # engine call. Exercises the framework script in <repo>/scripts/ of whichever
 # instance this suite is installed in.
@@ -334,7 +334,10 @@ test_new_shared_skill_still_blocked() {
     local o rc
     o="$(run_review "$r" "AUTHORING-OK" 2>&1)" && rc=0 || rc=$?
     assert_eq 2 "$rc" "an unproven new shared skill still blocks the land" || return 1
-    assert_contains "$o" "demo-gamma" "the blocking skill is named"
+    assert_contains "$o" "demo-gamma" "the blocking skill is named" || return 1
+    # Ahead of a behavior run the gate stays open: the run is what makes the proof.
+    o="$(cd "$r" && PATH="$FAKE_BIN:$PATH" FAKE_OUT="AUTHORING-OK" bash scripts/authoring-review.sh base --before-run 2>&1)" && rc=0 || rc=$?
+    assert_eq 0 "$rc" "--before-run leaves the proof gate open" || { echo "$o"; return 1; }
 }
 
 test_opt_out_skips_only_the_model() {
@@ -373,6 +376,24 @@ test_working_tree_reviews_uncommitted_changes() {
     prompt="$(cat "$FAKE_REC")"
     [[ "$prompt" != *"An uncommitted line."* && "$prompt" != *"An untracked doc."* ]] \
         || { echo "without --working-tree, uncommitted changes are out of scope"; return 1; }
+}
+
+# --required (persist.sh's call on a land into this instance): a review that did not
+# answer, or was skipped, blocks (exit 3) with no lens at all; one that answered decides
+# as usual.
+test_required_fails_closed() {
+    local r; r="$(setup_repo)"; make_fake_engine
+    local o rc
+    o="$( ( cd "$r" && PATH="$FAKE_BIN:$PATH" FAKE_OUT=" " bash scripts/authoring-review.sh base --required ) 2>&1 )" && rc=0 || rc=$?
+    assert_eq 3 "$rc" "an empty answer under --required" || return 1
+    assert_contains "$o" "empty result — a land needs this review to have answered" || return 1
+    o="$( ( cd "$r" && PATH="$FAKE_BIN:$PATH" EXOBRAIN_SKIP_AUTHORING_REVIEW=1 bash scripts/authoring-review.sh base --required ) 2>&1 )" && rc=0 || rc=$?
+    assert_eq 3 "$rc" "the opt-out under --required" || return 1
+    assert_contains "$o" "EXOBRAIN_SKIP_AUTHORING_REVIEW=1 is set" || return 1
+    o="$( ( cd "$r" && PATH="$FAKE_BIN:$PATH" FAKE_OUT=AUTHORING-OK bash scripts/authoring-review.sh base --required ) 2>&1 )" && rc=0 || rc=$?
+    assert_eq 0 "$rc" "a clean answer under --required" || { echo "$o"; return 1; }
+    o="$( ( cd "$r" && PATH="$FAKE_BIN:$PATH" FAKE_OUT=" " bash scripts/authoring-review.sh base ) 2>&1 )" && rc=0 || rc=$?
+    assert_eq 0 "$rc" "without --required an empty answer still degrades open"
 }
 
 # --diff reviews a diff file as given, in-scope files only, as prose: the proof gate
@@ -417,6 +438,7 @@ run_test "a gated lens fails closed and reads every file" test_gated_lens_fails_
 run_test "opt-out skips only the model review"      test_opt_out_skips_only_the_model
 run_test "--working-tree reviews uncommitted changes" test_working_tree_reviews_uncommitted_changes
 run_test "--diff reviews a diff file as prose"       test_diff_file_is_reviewed_as_prose
+run_test "--required fails closed (exit 3)"         test_required_fails_closed
 
 echo ""; echo "─────────────────────────────────────────────"
 if [[ $TESTS_FAILED -eq 0 ]]; then

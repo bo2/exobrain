@@ -4,6 +4,8 @@
 #   run.sh --list                          # list harnesses + what each covers
 #   run.sh                                 # every harness
 #   run.sh --harnesses connect-agent       # selected harnesses (comma-separated)
+#   run.sh --affected main                 # the harnesses a change against <base> can reach
+#   run.sh --list --affected main          # which those are, without running them
 #   run.sh --filter seed_scope             # pass a name filter through to each harness
 #   run.sh -h|--help
 #
@@ -16,12 +18,24 @@
 # scripts under test directly. No agent CLI, no network, no credentials,
 # no usage — so unlike the behavior/ and onboarding/ suites this one is safe to run
 # on every change to the machinery it covers.
+#
+# --affected <base> runs the harnesses a change can reach: of what the branch changes
+# (its commits since <base> and the working tree, scripts/changed-paths.sh), each
+# harness it edits and each harness naming a changed file (or importing a changed
+# Python module). A harness copies or calls what it tests by name; a script reached
+# only through another is not followed, since every script mentions others in text.
+# Markdown and workspaces/ name no harness's code. It runs every harness when it
+# cannot tell: a change to a non-harness file in a harness directory (this runner
+# included), nothing changed outside Markdown and workspaces/, or no harness reached.
 # Exit: 0 all passed | 1 some failed | 2 harness error.
 set -uo pipefail
 
 # A caller's opt-out (persist.sh run with the review skipped) must not reach the
 # harnesses that test the review gate itself.
 unset EXOBRAIN_SKIP_AUTHORING_REVIEW
+# A harness that runs the real exobrain-healthcheck.sh resolves the main checkout from a
+# worktree, and the healthcheck deletes its stale tmp/ scratch: no harness deletes it.
+export EXOBRAIN_SCRATCH_PRUNE=0
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 INSTANCE_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"   # repo root: unit→exobrain-tests→skills→root
@@ -60,7 +74,7 @@ while IFS= read -r d; do
     done
 done < <(harness_dirs)
 
-SEL=""; FILTER=""; LIST=0
+SEL=""; FILTER=""; LIST=0; AFFECTED=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --harnesses)   SEL="$2"; shift 2 ;;
@@ -68,15 +82,65 @@ while [[ $# -gt 0 ]]; do
         --filter)      FILTER="$2"; shift 2 ;;
         --filter=*)    FILTER="${1#*=}"; shift ;;
         --list)        LIST=1; shift ;;
+        --affected)    AFFECTED="${2:-}"; [[ -n "$AFFECTED" ]] || { echo "--affected needs a base ref" >&2; exit 2; }; shift 2 ;;
+        --affected=*)  AFFECTED="${1#*=}"; shift ;;
         -h|--help)     grep '^#' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)             echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
 
+# affected_harnesses <base> — the comma-separated harness names the change against
+# <base> can reach, or nothing (and the reason on stderr) when every harness should run.
+affected_harnesses() {
+    local base="$1" p harness_paths harness_dirs_rel stem d
+    harness_paths="$(cut -d'|' -f2 <<< "$HARNESSES" | sed "s#^$INSTANCE_DIR/##")"
+    harness_dirs_rel="$(harness_dirs | sed "s#^$INSTANCE_DIR/##")"
+    local names_f mods_f; names_f="$(mktemp)"; mods_f="$(mktemp)"
+    local -a changed=()
+    while IFS= read -r -d '' p; do changed+=("$p"); done \
+        < <(bash "$INSTANCE_DIR/scripts/changed-paths.sh" "$INSTANCE_DIR" "$base" 2>/dev/null)
+    for p in ${changed[@]+"${changed[@]}"}; do
+        d="${p%/*}"; [[ "$d" == "$p" ]] && d="."
+        if grep -qxF "$d" <<< "$harness_dirs_rel" && ! grep -qxF "$p" <<< "$harness_paths"; then
+            echo "$p is shared by the harnesses" >&2; rm -f "$names_f" "$mods_f"; return 0
+        fi
+        [[ "$p" == *.md || "$p" == workspaces/* ]] && continue
+        printf '%s\n' "${p##*/}" >> "$names_f"
+        if [[ "$p" == *.py ]]; then stem="${p##*/}"; printf '(import|from)[[:space:]]+%s([^[:alnum:]_]|$)\n' "${stem%.py}" >> "$mods_f"; fi
+    done
+    [[ -s "$names_f" ]] || { echo "no changed path but Markdown or a workspace" >&2; rm -f "$names_f" "$mods_f"; return 0; }
+    # A harness the change edits, or one that names a changed file (or imports a changed module).
+    local names="" name path covers rel
+    while IFS='|' read -r name path covers; do
+        [[ -n "$name" ]] || continue
+        rel="${path#"$INSTANCE_DIR"/}"
+        if printf '%s\n' ${changed[@]+"${changed[@]}"} | grep -qxF "$rel" \
+            || grep -qF -f "$names_f" "$path" 2>/dev/null \
+            || { [[ -s "$mods_f" ]] && grep -qE -f "$mods_f" "$path" 2>/dev/null; }; then
+            names+="${names:+,}$name"
+        fi
+    done <<< "$HARNESSES"
+    rm -f "$names_f" "$mods_f"
+    [[ -n "$names" ]] || { echo "no harness names a changed file" >&2; return 0; }
+    printf '%s\n' "$names"
+}
+
+if [[ -n "$AFFECTED" && -z "$SEL" ]]; then
+    total="$(grep -c '|' <<< "$HARNESSES")"
+    why="$(mktemp)"; SEL="$(affected_harnesses "$AFFECTED" 2>"$why")"
+    if [[ -n "$SEL" ]]; then
+        printf "${DIM}--affected %s: %d of %d harnesses${RESET}\n" "$AFFECTED" "$(tr ',' '\n' <<< "$SEL" | grep -c .)" "$total"
+    else
+        printf "${DIM}--affected %s: all %d harnesses (%s)${RESET}\n" "$AFFECTED" "$total" "$(cat "$why")"
+    fi
+    rm -f "$why"
+fi
+
 if [[ $LIST -eq 1 ]]; then
     printf "${BOLD}unit harnesses${RESET}\n\n"
     while IFS='|' read -r name path covers; do
         [[ -n "$name" ]] || continue
+        [[ -z "$SEL" || " ${SEL//,/ } " == *" $name "* ]] || continue
         printf "  %-18s %s\n" "$name" "$covers"
         printf "  %-18s ${DIM}%s${RESET}\n" "" "${path#"$INSTANCE_DIR"/}"
     done <<< "$HARNESSES"

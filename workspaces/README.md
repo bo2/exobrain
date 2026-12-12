@@ -34,7 +34,7 @@ related: ["<links to docs, threads, knowledge domains>"]  # optional
 - **resolved** — conclusions reached, no more work expected.
 - **archived** — moved out of active view (rarely needed; the year/month nesting handles this).
 
-Most go `active → resolved`. Update the `status` when the state changes. **Resolved workspaces stay in the repo** as the record of how you got somewhere — don't delete them; promote anything durable into `knowledge/` and leave the workspace as provenance.
+Most go `active → resolved`. Update the `status` when the state changes. The validator refuses a new workspace, or a workspace `README.md` a change edits, whose frontmatter names none of these four. **Resolved workspaces stay in the repo** as the record of how you got somewhere — don't delete them; promote anything durable into `knowledge/` and leave the workspace as provenance.
 
 ## Workstreams
 

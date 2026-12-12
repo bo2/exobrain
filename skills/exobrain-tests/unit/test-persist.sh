@@ -68,10 +68,16 @@ setup_repo() {
 #!/usr/bin/env bash
 echo validate >> "$REC"; exit "\${FAKE_VALIDATE_EXIT:-0}"
 EOF
+    cat > "$seed/scripts/exobrain-healthcheck.sh" <<EOF
+#!/usr/bin/env bash
+echo "healthcheck \$*" >> "$REC"
+[[ "\${FAKE_CONNECTION_EXIT:-0}" == "0" ]] || echo "claude: not connected — run: scripts/connect-agent.sh claude"
+exit "\${FAKE_CONNECTION_EXIT:-0}"
+EOF
     cat > "$seed/scripts/authoring-review.sh" <<EOF
 #!/usr/bin/env bash
-[[ "\${EXOBRAIN_SKIP_AUTHORING_REVIEW:-}" == "1" ]] && exit 0
-echo review >> "$REC"
+if [[ "\${EXOBRAIN_SKIP_AUTHORING_REVIEW:-}" == "1" ]]; then [[ "\$*" == *--required* ]] && exit 3; exit 0; fi
+echo "review \$*" >> "$REC"
 if [[ "\${FAKE_REVIEW_EXIT:-0}" == "1" ]]; then
     echo "Authoring review flagged possible issues in the changed files:" >&2
     echo "  knowledge/plain/x.md — a session echo" >&2
@@ -81,7 +87,7 @@ exit "\${FAKE_REVIEW_EXIT:-0}"
 EOF
     cat > "$seed/skills/exobrain-tests/unit/run.sh" <<EOF
 #!/usr/bin/env bash
-echo unit >> "$REC"; exit "\${FAKE_UNIT_EXIT:-0}"
+echo unit >> "$REC"; echo "unit-args \$*" >> "$REC"; exit "\${FAKE_UNIT_EXIT:-0}"
 EOF
     chmod +x "$seed/scripts/"*.sh "$seed/skills/exobrain-tests/unit/run.sh"
     printf '# Exobrain\n' > "$seed/AGENTS.md"
@@ -155,6 +161,9 @@ case "\$sub" in
         exit 0
     fi
     [[ ! -f "$TEST_DIR/pr-review-\$1" ]] || cat "$TEST_DIR/pr-review-\$1" ;;
+  "api -X")
+    # A commit status: the rest of the call, one line per post.
+    printf '%s\n' "\$*" >> "$TEST_DIR/statuses" ;;
   "pr merge")
     n="\$1"; line="\$(awk -v n="\$n" '\$1==n' "\$STATE")"
     [[ -n "\$line" ]] || { echo "gh: no PR \$n" >&2; exit 1; }
@@ -262,15 +271,21 @@ test_lands_committed_branch() {
     setup_repo
     local wt; wt="$(add_worktree feat-a)"
     commit_in "$wt" knowledge/plain/note.md "a fact" "Record a plain fact"
+    local head; head="$(git -C "$wt" rev-parse HEAD)"
     local out; out="$(persist "$wt")" || { echo "$out"; return 1; }
     assert_contains "$out" "landed feat-a as PR 1" || return 1
+    assert_contains "$(cat "$REC")" "healthcheck --connection" "the connection was checked" || return 1
+    assert_contains "$(cat "$TEST_DIR/statuses")" "POST repos/" "a status was posted" || return 1
+    assert_contains "$(cat "$TEST_DIR/statuses")" "/statuses/$head -f state=success -f context=exobrain/persist" "on the head commit, under the land's context" || return 1
+    # The status goes on before the merge: a forge requiring it refuses the merge without it.
+    [[ "$(grep -n 'gh api' "$REC" | cut -d: -f1)" -lt "$(grep -n 'gh pr merge' "$REC" | cut -d: -f1)" ]] || { echo "status posted after the merge"; return 1; }
     assert_eq "Record a plain fact (#1)" "$(origin_log | head -1)" "origin main" || return 1
     assert_eq "$(origin_log | head -1)" "$(main_log | head -1)" "main pulled" || return 1
     assert_no_file "$wt" "worktree removed" || return 1
     git -C "$MAIN" rev-parse --verify --quiet refs/heads/feat-a >/dev/null && { echo "local branch survived"; return 1; }
     origin_has_branch feat-a && { echo "remote branch survived"; return 1; }
     assert_contains "$(cat "$REC")" "validate" "validator ran" || return 1
-    assert_contains "$(cat "$REC")" "review" "authoring review ran" || return 1
+    assert_contains "$(cat "$REC")" "review --required" "authoring review ran, failing closed" || return 1
     assert_not_contains "$(cat "$REC")" "unit" "no machinery, no unit suite" || return 1
     assert_no_file "$MAIN/.git/exobrain-persist.lock" "lock released"
 }
@@ -341,6 +356,7 @@ test_machinery_gate_blocks_until_verified() {
     assert_no_file "$(claim_of feat-e)" "not claimed for the sweep" || return 1
     persist "$wt" --machinery-verified >/dev/null || return 1
     assert_eq 1 "$(grep -c '^unit$' "$REC")" "unit suite ran once with the flag" || return 1
+    assert_contains "$(cat "$REC")" "unit-args --affected" "only the harnesses the change reaches" || return 1
     assert_eq "Add a tool (#1)" "$(origin_log | head -1)"
 }
 
@@ -352,7 +368,21 @@ test_machinery_unit_suite_failure_stops_before_push() {
     assert_eq 1 "$rc" "exit code" || return 1
     assert_contains "$out" "unit suite failed" || return 1
     origin_has_branch feat-e2 && { echo "pushed despite unit failure"; return 1; }
-    assert_not_contains "$(cat "$REC")" "validate" "validator not reached" || return 1
+    local order; order="$(grep -nE '^(validate|review|unit)' "$REC" | cut -d: -f2 | tr '\n' ' ')"
+    [[ "$order" == validate*review*unit* ]] || { echo "the cheap gates run before the suite, got: $order"; return 1; }
+    assert_file "$wt" "worktree kept"
+}
+
+# A review finding stops the land before the unit suite runs.
+test_machinery_review_finding_stops_before_unit_suite() {
+    setup_repo
+    local wt; wt="$(add_worktree feat-e3)"
+    commit_in "$wt" scripts/tool.sh "#!/bin/sh" "Add a tool"
+    local out; out="$(FAKE_REVIEW_EXIT=1 persist "$wt" --machinery-verified 2>&1)"; local rc=$?
+    assert_eq 1 "$rc" "exit code" || return 1
+    assert_contains "$out" "authoring review flagged" || return 1
+    assert_not_contains "$(cat "$REC")" "unit" "no unit suite before a clean review" || return 1
+    origin_has_branch feat-e3 && { echo "pushed despite the finding"; return 1; }
     assert_file "$wt" "worktree kept"
 }
 
@@ -537,6 +567,34 @@ test_validation_failure_stops_before_push() {
     assert_not_contains "$(cat "$REC")" "review" "review not reached"
 }
 
+test_unconnected_checkout_stops_before_any_gate() {
+    setup_repo
+    local wt; wt="$(add_worktree feat-conn)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    local out; out="$(FAKE_CONNECTION_EXIT=1 persist "$wt" 2>&1)"; local rc=$?
+    assert_eq 1 "$rc" "exit code" || return 1
+    assert_contains "$out" "claude: not connected" "the healthcheck's problem is shown" || return 1
+    assert_contains "$out" "no soundly connected agent" || return 1
+    assert_not_contains "$(cat "$REC")" "validate" "no gate reached" || return 1
+    origin_has_branch feat-conn && { echo "pushed from an unconnected checkout"; return 1; }
+    return 0
+}
+
+test_review_that_did_not_answer_stops_the_land() {
+    setup_repo
+    local wt; wt="$(add_worktree feat-noreview)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    local out rc
+    out="$(FAKE_REVIEW_EXIT=3 persist "$wt" 2>&1)"; rc=$?
+    assert_eq 1 "$rc" "no engine: exit code" || return 1
+    assert_contains "$out" "the authoring review did not run" || return 1
+    out="$(EXOBRAIN_SKIP_AUTHORING_REVIEW=1 persist "$wt" 2>&1)"; rc=$?
+    assert_eq 1 "$rc" "skipped review: exit code" || return 1
+    assert_contains "$out" "EXOBRAIN_SKIP_AUTHORING_REVIEW=1" || return 1
+    origin_has_branch feat-noreview && { echo "pushed without a review"; return 1; }
+    assert_not_contains "$(cat "$REC")" "gh api" "no status posted"
+}
+
 test_resumes_after_pr_merged_but_main_not_updated() {
     setup_repo
     local wt; wt="$(add_worktree feat-k)"
@@ -603,6 +661,8 @@ test_retry_merge_runs_no_hooks() {
     local out; out="$(persist "$wt" 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$out" "merge refused; merging" "the retry path ran" || return 1
     assert_eq "Change x (#1)" "$(origin_log | head -1)" || return 1
+    # The sync merge moved the head, so the status went on again, on the new head.
+    assert_eq 2 "$(sort -u "$TEST_DIR/statuses" | wc -l | tr -d ' ')" "a status for each head" || return 1
     assert_eq 1 "$(grep -c post-merge-hook "$REC")" "only the main checkout's pull ran the hook"
 }
 
@@ -671,6 +731,7 @@ test_dry_run_changes_nothing() {
     assert_no_file "$(claim_of feat-p)" "no claim in a dry run" || return 1
     origin_has_branch feat-p && { echo "pushed in dry run"; return 1; }
     assert_not_contains "$(cat "$REC")" "gh pr create" "no PR opened" || return 1
+    assert_not_contains "$(cat "$REC")" "gh api" "no status posted" || return 1
     assert_not_contains "$(cat "$REC")" "gh pr merge" "no merge"
 }
 
@@ -1052,6 +1113,7 @@ run_test refuses_default_branch_and_main_checkout    test_refuses_default_branch
 run_test nothing_to_land_is_a_noop                   test_nothing_to_land_is_a_noop
 run_test machinery_gate_blocks_until_verified        test_machinery_gate_blocks_until_verified
 run_test machinery_unit_suite_failure_stops_before_push test_machinery_unit_suite_failure_stops_before_push
+run_test machinery_review_finding_stops_before_unit_suite test_machinery_review_finding_stops_before_unit_suite
 run_test person_scope_docs_are_not_gated             test_person_scope_docs_are_not_gated
 run_test spec_change_needs_a_covering_run            test_spec_change_needs_a_covering_run
 run_test a_run_before_a_later_spec_edit_does_not_count test_a_run_before_a_later_spec_edit_does_not_count
@@ -1075,6 +1137,8 @@ run_test timeline_and_title_skip_a_merge_commit      test_timeline_and_title_ski
 run_test timeline_summary_defaults_to_commit_subject test_timeline_summary_defaults_to_commit_subject
 run_test review_failure_stops_before_push            test_review_failure_stops_before_push
 run_test validation_failure_stops_before_push        test_validation_failure_stops_before_push
+run_test unconnected_checkout_stops_before_any_gate  test_unconnected_checkout_stops_before_any_gate
+run_test review_that_did_not_answer_stops_the_land   test_review_that_did_not_answer_stops_the_land
 run_test resumes_after_pr_merged_but_main_not_updated test_resumes_after_pr_merged_but_main_not_updated
 run_test pr_title_is_the_first_commit_unless_given  test_pr_title_is_the_first_commit_unless_given
 run_test resumes_after_push_without_pr               test_resumes_after_push_without_pr

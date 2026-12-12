@@ -59,6 +59,7 @@ make_repo() {
     printf '# Exobrain\n' > AGENTS.md
     printf '{"collections":{"hosts":{"kind":"host"}}}\n' > scopes.json
     printf '{"skills":[]}\n' > skills.json
+    printf -- '---\nstatus: active\ncreated: 2026-09-01\nowner: t\n---\n\n# X\n' > workspaces/2026/09/x/notes.md
     git add -A && git commit -qm base
     git update-ref refs/remotes/origin/main HEAD
 }
@@ -71,11 +72,11 @@ KEY="AKIA""Q4ZX7MNB2VCL6PWT"
 test_planted_key_is_caught_and_redacted() {
     need_gitleaks || return $?
     make_repo || return 1
-    printf 'The export used aws_access_key_id = %s for the run.\n' "$KEY" > workspaces/2026/09/x/README.md
+    printf 'The export used aws_access_key_id = %s for the run.\n' "$KEY" > workspaces/2026/09/x/notes.md
     git add -A && git commit -qm change
     local out; out="$(check)"
     assert_contains "$out" "possible secret in an outgoing commit" "a planted key is caught" || return 1
-    assert_contains "$out" "workspaces/2026/09/x/README.md:1" "with its file and line" || return 1
+    assert_contains "$out" "workspaces/2026/09/x/notes.md:1" "with its file and line" || return 1
     assert_not_contains "$out" "$KEY" "the value itself is never printed" || return 1
 }
 
@@ -85,7 +86,7 @@ test_history_is_grandfathered() {
     printf 'aws_access_key_id = %s\n' "$KEY" > workspaces/2026/09/x/old.md
     git add -A && git commit -qm "already on trunk"
     git update-ref refs/remotes/origin/main HEAD
-    printf 'A harmless line.\n' > workspaces/2026/09/x/README.md
+    printf 'A harmless line.\n' > workspaces/2026/09/x/notes.md
     git add -A && git commit -qm change
     local out; out="$(check)"
     assert_not_contains "$out" "possible secret" "a key already on the default branch is not re-reported" || return 1
@@ -94,7 +95,7 @@ test_history_is_grandfathered() {
 test_inline_allow_is_honored() {
     need_gitleaks || return $?
     make_repo || return 1
-    printf 'client_id = %s  # gitleaks:allow — a public identifier\n' "$KEY" > workspaces/2026/09/x/README.md
+    printf 'client_id = %s  # gitleaks:allow — a public identifier\n' "$KEY" > workspaces/2026/09/x/notes.md
     git add -A && git commit -qm change
     local out; out="$(check)"
     assert_not_contains "$out" "possible secret" "an inline allow passes" || return 1
@@ -102,7 +103,7 @@ test_inline_allow_is_honored() {
 
 test_absent_gitleaks_is_a_note_not_a_violation() {
     make_repo || return 1
-    printf 'aws_access_key_id = %s\n' "$KEY" > workspaces/2026/09/x/README.md
+    printf 'aws_access_key_id = %s\n' "$KEY" > workspaces/2026/09/x/notes.md
     git add -A && git commit -qm change
     # A PATH with the system tools but no gitleaks: the check notes it and moves on.
     mkdir -p "$TEST_DIR/bin"

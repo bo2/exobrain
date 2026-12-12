@@ -370,7 +370,7 @@ test_review_findings_stop_the_run_before_a_session() {
     assert_contains "$out" "AGENTS.md: spec tightness -- trim it." "the findings are shown" || return 1
     [[ ! -s "$TEST_DIR/claude-calls" ]] || { echo "an agent session ran"; return 1; }
     runner --working-tree --cases global-case >/dev/null 2>&1
-    assert_eq $'args:\nargs:--working-tree' "$(cat "$TEST_DIR/review-calls")" "a working-tree run reviews the working tree" || return 1
+    assert_eq $'args:--before-run\nargs:--before-run --working-tree' "$(cat "$TEST_DIR/review-calls")" "a run skips the proof gate; a working-tree run reviews the working tree" || return 1
     stub_review 0
     runner --cases global-case >/dev/null 2>&1 || { echo "a clean review should let the run go on"; return 1; }
     [[ -s "$TEST_DIR/claude-calls" ]] || { echo "no session after a clean review"; return 1; }
