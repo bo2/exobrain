@@ -19,12 +19,12 @@ This means **placement expresses only potential audience.** A skill dropped in a
 
 ## Scopes
 
-Skills live at any scope; each scope's `skills.json` declares skills in its own `skills/` and may override skills from shallower scopes. Resolution merges the connected chain **global < group < person < host**, deepest wins.
+Skills live at any scope; each scope's `skills.json` declares skills in its own `skills/` and may override skills from shallower scopes. Resolution merges the connected chain shallow to deep (`global < … < person < host`), deepest wins.
 
 | Scope | `skills.json` location | Skill directories |
 |---|---|---|
 | **global** | `<exobrain>/skills.json` | `<exobrain>/skills/<name>/` |
-| **group** | `groups/<g>/skills.json` | `groups/<g>/skills/<name>/` |
+| **shared** | `<scope>/skills.json` (`teams/ads/`, …) | `<scope>/skills/<name>/` |
 | **person** | `people/<id>/skills.json` | `people/<id>/skills/<name>/` |
 | **host** | `people/<id>/hosts/<h>/skills.json` | `people/<id>/hosts/<h>/skills/<name>/` |
 | **external** | declared inline in any scope's `skills.json` (carries `source`) | fetched into the agent's `skills/<name>.<owner>/` |
@@ -73,7 +73,7 @@ Schema: [`/skills.schema.json`](../../skills.schema.json).
 
 Three independent knobs — decide them separately.
 
-- **Placement** — the shallowest scope the skill might *ever* serve: a person scope if it's yours, a group scope if the group might want it, global if any group might. Placing optimistically costs nothing, since a declaration reaches only its `owner` until forced.
+- **Placement** — the shallowest scope the skill might *ever* serve: a person scope if it's yours, a shared scope if the people who connect it might want it, global if anyone might. Placing optimistically costs nothing, since a declaration reaches only its `owner` until forced.
 - **`tier`** — reserve `always` for the rare skill earning its keep in a large share of sessions; `optional` is the default; `unlisted` for misfire-risk or name-only skills.
 - **`force`** — off by default. Turn it on only for what the whole scope genuinely needs, and only with the committed proof § Declaration vs override requires.
 

@@ -445,7 +445,9 @@ test_wizard_completes_with_unchecked_last_row() {
     assert_file "$r/.exobrain.json" "config is written" || return 1
     assert_eq "alice" "$(jq -r '.person' "$r/.exobrain.json")" "the joined person is stored" || return 1
     assert_eq "people/alice,people/alice/hosts/h1" \
-        "$(jq -r '.connected_scopes | join(",")' "$r/.exobrain.json")" "person + host connected, zoe's left out"
+        "$(jq -r '.connected_scopes | join(",")' "$r/.exobrain.json")" "person + host connected, zoe's left out" || return 1
+    assert_file "$r/local/AGENTS.md" "the first run creates the gitignored local/ scope" || return 1
+    assert_not_contains "$t" "[ ] local" "local/ auto-joins, so the menu does not offer it"
 }
 
 # ---------------------------------------------------------------------------
@@ -1276,6 +1278,17 @@ test_no_seed_scope_without_seed_dir() {
     assert_not_contains "$chain" "seed" "no seed scope when seed/AGENTS.md is absent (wired instance)"
 }
 
+test_local_scope_auto_joins_chain() {
+    local r; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    local chain; chain="$(build_scope_chain "$r" people/alice/hosts/h1 | tr '\n' ' ')"
+    assert_not_contains "$chain" "local" "no local scope without local/AGENTS.md" || return 1
+    mkdir -p "$r/local"; printf '# local scope\n' > "$r/local/AGENTS.md"
+    chain="$(build_scope_chain "$r" people/alice/hosts/h1 | tr '\n' ' ')"
+    assert_eq "global local people/alice people/alice/hosts/h1 " "$chain" "local/ auto-joins the chain at depth 1" || return 1
+    chain="$(build_scope_chain "$r" | tr '\n' ' ')"
+    assert_eq "global local " "$chain" "even with nothing connected"
+}
+
 test_seed_scope_in_manifest() {
     local r; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
     mkdir -p "$r/seed"; printf '# seed scope\n' > "$r/seed/AGENTS.md"
@@ -1871,6 +1884,7 @@ run_test "openclaw gitignore keeps human rules" test_openclaw_gitignore_preserve
 run_test "openclaw gitignore skipped without git" test_openclaw_gitignore_skipped_without_git
 run_test "openclaw gitignore reports tracked"  test_openclaw_gitignore_reports_tracked_summaries
 run_test "seed scope auto-joins chain"         test_seed_scope_auto_joins_chain
+run_test "local scope auto-joins chain"        test_local_scope_auto_joins_chain
 run_test "no seed scope without seed/"         test_no_seed_scope_without_seed_dir
 run_test "seed scope in manifest"              test_seed_scope_in_manifest
 run_test "pre-push refuses a gated hand push"   test_pre_push_refuses_a_gated_change_pushed_by_hand

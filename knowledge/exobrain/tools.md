@@ -14,7 +14,7 @@ Two different things, often conflated:
 
 | Concern | Where it lives | Maintained by |
 |---|---|---|
-| **Catalog** — what tools exist and how they're set up | one markdown doc per tool: `tools/<name>.md` (global) + group/person/host overlays, all tracked | You (or a group) |
+| **Catalog** — what tools exist and how they're set up | one markdown doc per tool: `tools/<name>.md` (global) + overlays at any scope, all tracked | You (or the people of a shared scope) |
 | **State** — what's connected on *this* machine | `.exobrain.json` at the repo root, gitignored | Written as you add/refresh tools |
 
 The catalog says *"the calendar tool needs an OAuth token"*; the state says *"calendar is connected on this laptop, verified 2026-06-07."* The catalog is shared truth; the state is per-machine — connecting a tool is an authorization act that differs per host, so it is never committed.
@@ -40,11 +40,11 @@ Tools live at every scope, like skills — a file's location is its scope:
 | Scope | Location |
 |---|---|
 | global | `tools/<name>.md` |
-| group  | `groups/<g>/tools/<name>.md` |
+| shared | `<scope>/tools/<name>.md` (`teams/ads/`, …) |
 | person | `people/<id>/tools/<name>.md` |
 | host   | `people/<id>/hosts/<host>/tools/<name>.md` |
 
-A user's available tool set is the union across their resolved scopes — global, each connected group, their person and host. On a name collision the deeper scope wins (`global < group < person < host`), the same precedence `scripts/skills-registry.sh` applies to skills. This is how group-specific and host-specific tools appear only where they belong.
+A user's available tool set is the union across their resolved scopes — global, each connected shared scope, their person and host. On a name collision the deeper scope wins (`global < … < person < host`), the same precedence `scripts/skills-registry.sh` applies to skills. This is how team-specific and host-specific tools appear only where they belong.
 
 The use-case glossary that onboarding maps goals against lives in [`tools/README.md`](../../tools/README.md).
 
@@ -60,7 +60,7 @@ Connecting is per-machine. To connect a tool, follow its doc's **Setup**, then r
 
 ## Adding a new tool
 
-1. **Decide scope.** Useful everywhere → `tools/<name>.md`. Useful only to one group → `groups/<g>/tools/<name>.md`. Personal or machine-specific → the person/host `tools/` directory.
+1. **Decide scope.** Useful everywhere → `tools/<name>.md`. Useful only to the people of one shared scope → `<scope>/tools/<name>.md`. Personal or machine-specific → the person/host `tools/` directory.
 2. **Write the tool doc** following the shape above (and in [`tools/README.md`](../../tools/README.md)): one-line purpose, **At a glance** block, then **Prerequisites / Setup / Verify / Troubleshooting** — omit **Verify** for credential-only tools. Reuse an existing credential where one already covers the system; don't introduce a parallel one.
 3. **`.env.example`.** Add any `.env` variables with placeholder values. Keychain/OAuth credentials are documented in the tool doc, not `.env.example`.
 4. **Test the flow** from a fresh checkout: walk the doc's Setup, then confirm Verify passes.

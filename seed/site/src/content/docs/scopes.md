@@ -33,13 +33,16 @@ Put a thing at the lowest scope where it is true.
 | Kind of thing | Scope |
 |---|---|
 | Conventions everyone follows | root |
+| What a team or a household shares | a shared scope, such as `teams/ads/` |
 | Your preferences and projects | person |
-| Absolute paths, toolchains, local services | host |
+| This machine's toolchains, local services, and paths | host |
 | Private context that must never be committed | a gitignored `local/` scope |
 
-Every tracked scope is visible to anyone with access to the repository. Only `local/` is private.
+Every tracked scope is visible to anyone with access to the repository. Only `local/` is private, and it joins every session on the machine that has it, with nothing to connect.
 
-One hard rule: **machine-specific paths belong only in a host scope.** Everything above it is shared across machines, so an absolute path there is wrong somewhere. The [validator](/quality-gates/) refuses it.
+A shared scope can contain the people in it, so they inherit it by path. Or people and shared scopes can sit side by side, and each person connects the ones they belong to.
+
+One hard rule: **no absolute home paths, in any scope.** Write `~/…` or an environment variable instead, so the same line works on every machine. The [validator](/quality-gates/) refuses `/Users/<name>/` and `/home/<name>/`.
 
 ## One file per agent, where needed
 

@@ -69,7 +69,7 @@ model are added. Measure, don't guess. The general doctrine this skill implement
 
 Sandboxes wire as **guest** (global scope only) — root `AGENTS.md`/`CLAUDE.md` plus global
 skills and tool docs, which is what most framework changes touch. A change to a *deeper*
-scope (person/host/group) needs that scope's connected leaf wired into the sandbox, which
+scope (person, host, or shared) needs that scope's connected leaf wired into the sandbox, which
 this harness doesn't set up — test those by hand or extend the harness.
 
 A sandboxed claude run gets **no MCP servers** (`--strict-mcp-config` with an empty

@@ -45,8 +45,9 @@ Keep it short — 3–5 questions. Adapt; don't read them robotically.
 - **Purpose / who shares it.** Just you? You + family/household? A team/org?
   This sets the scope shape:
   - solo → a `people/<you>/` person scope + a `hosts/<machine>/` host scope under it.
-  - family → a `groups/<household>/` scope containing `people/<each>/`.
-  - team/org → `groups/<org>/` (or `teams/<team>/`) containing people; nest as deep as needed.
+  - family or team → add a shared scope (`groups/<household>/`, `teams/<team>/` —
+    any name) and either nest `people/<each>/` inside it, or keep people at the top
+    level and let each connect the shared scopes they join (many-to-many).
 - **Your handle and this machine's name** (for the person and host scopes).
 - **A knowledge domain or two to start** (e.g. `finances`, `home`, a project). Optional — they can add later.
 - **Which agent(s)** they'll connect (claude / codex / openclaw).
@@ -109,7 +110,7 @@ point (see `propagation.md`).
 - Create the chosen scope dirs, each with an `AGENTS.md` (the scope flag):
   - person: `people/<handle>/AGENTS.md` — a short personal-preferences stub.
   - host: `people/<handle>/hosts/<machine>/AGENTS.md` — a machine-config stub.
-  - (family/org) the group/team scope's `AGENTS.md` too.
+  - (family/team) each shared scope's `AGENTS.md` too.
 - For each starting domain: `knowledge/<area>/README.md` with frontmatter
   (`name`, `type`, `curator`, and a one-line `summary:`) plus a short orientation
   (see `knowledge/exobrain/authoring.md`). The `summary:` feeds the auto-loaded
@@ -151,7 +152,7 @@ Tell the user, briefly:
   `$SRC`. The value you add is the interview and the scope shape — not rewriting
   the framework.
 - **Don't over-scaffold.** A solo user needs `knowledge/`, `workspaces/`,
-  `people/<you>/hosts/<machine>/`, and the framework. Skip groups/teams unless
+  `people/<you>/hosts/<machine>/`, and the framework. Skip shared scopes unless
   they're sharing.
 - **Keep secrets out.** Never write real credentials anywhere; `.env` is
   gitignored and `.env.example` only shows variable names.

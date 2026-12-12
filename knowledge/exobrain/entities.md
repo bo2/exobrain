@@ -16,14 +16,15 @@ These are not a layering — they're different *kinds* of context pulled in for 
 
 Collapsing them breaks one contract or the other: a workspace written under the currency rule loses its historical value; a domain written under the staleness rule misleads, presenting old facts as current.
 
-## Identity: people and groups
+## Identity: scopes
 
 | Kind | Where | What it is |
 |---|---|---|
-| **Person** | `people/<id>/` | One individual — their preferences, skills, tools, and machines. Solo exobrains have exactly one. |
-| **Group** *(optional)* | `groups/<name>/` | A shared scope for several people — household, family, collaborators. Holds shared skills/scripts/conventions and its own `people/`. An organization calls these "teams." |
+| **Person** | `people/<id>/` | One individual — their preferences, skills, tools. Solo exobrains have exactly one. |
+| **Host** | `hosts/<machine>/` inside a person scope | One of that person's machines. |
+| **Shared scope** *(optional)* | any directory with an `AGENTS.md` — `teams/<name>/`, `groups/<name>/`, … | What several people share — a household, a team, a project. Joined by nesting a person scope inside it or by connecting it. |
 
-A person lives at top-level `people/<id>/` and needs **no group**. Add a group only when more than one person shares context. See [`scopes.md`](scopes.md) for how these overlay.
+A person needs **no shared scope**; add one only when more than one person shares context. See [`scopes.md`](scopes.md) for how these overlay.
 
 ## Promote, don't link
 
@@ -65,8 +66,11 @@ Every domain and workspace uses `README.md` as its entry point — for humans br
 | You're capturing… | It belongs in… |
 |---|---|
 | Current state of a part of your life, a system, or a project | A **knowledge domain** — `knowledge/<area>/` |
-| A reusable agent capability | A **skill** — at the scope that owns it (`skills/`, `people/<id>/skills/`, …) |
+| A rule, skill, or tool everyone using this exobrain needs | The **global** scope — the repo root |
+| A convention, skill, or tool a set of people shares | That **shared scope** — `teams/<name>/`, `groups/<name>/`, … |
+| A reusable agent capability | A **skill** — at the lowest scope among these that owns it |
 | A personal preference or override | The **person** scope — `people/<id>/` |
 | Machine-specific config (paths, tunnels, local replicas) | The **host** scope — `people/<id>/hosts/<host>/` |
+| Context that must never be committed — org identifiers, internal hostnames | **`local/`** — gitignored, on this machine only |
 | The state of an active effort | A **workspace** — `workspaces/YYYY/MM/DD-<slug>/` |
 | A throwaway scratch run | `tmp/` (gitignored), not a workspace |

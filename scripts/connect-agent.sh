@@ -408,8 +408,9 @@ prompt_handle() {
 }
 
 # run_wizard — interactive first-time setup. Prompt for handle + host, resolve and
-# scaffold the person/host scopes by name, then present every connectable scope as a
-# checkbox menu with person + host pre-checked. The connector treats whatever is
+# scaffold the person/host scopes by name and the gitignored local/ scope, then
+# present every other connectable scope as a checkbox menu with person + host
+# pre-checked. The connector treats whatever is
 # selected as a flat list of scope paths; nothing here knows person/host are special
 # beyond proposing them as the default selection.
 run_wizard() {
@@ -431,9 +432,19 @@ run_wizard() {
     resolve_identity "$id" "$host"
     scaffold_scope "$PERSON_PATH" person
     scaffold_scope "$HOST_PATH" host
+    # The gitignored local/ scope: private context for this machine, never committed.
+    # It auto-joins every chain (build_scope_chain), so it is not offered below.
+    if [[ ! -f "$REPO_DIR/local/AGENTS.md" ]]; then
+        mkdir -p "$REPO_DIR/local"
+        printf '# local — private scope\n\nContext that must never land in the repo: org identifiers, internal hostnames, anything unpublishable. Gitignored; it stays on this machine.\n' \
+            > "$REPO_DIR/local/AGENTS.md"
+        echo "  + local/AGENTS.md (private scope, gitignored)"
+    fi
 
     local items=() s SELECTED=()
-    while IFS= read -r s; do [[ -n "$s" ]] && items+=("$s"); done < <(list_connectable_scopes "$REPO_DIR")
+    while IFS= read -r s; do
+        [[ -n "$s" && "$s" != local && "$s" != seed ]] && items+=("$s")
+    done < <(list_connectable_scopes "$REPO_DIR")
     multi_select "$PERSON_PATH,$HOST_PATH" ${items[@]+"${items[@]}"}
 
     CONNECTED_LEAVES=( ${SELECTED[@]+"${SELECTED[@]}"} )
