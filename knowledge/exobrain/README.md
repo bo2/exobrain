@@ -19,8 +19,8 @@ Crucially, an exobrain is **one implementation of a shared concept, not a fork o
 
 | File | Covers |
 |---|---|
-| [`entities.md`](entities.md) | The content types — knowledge domains, workspaces, people/groups — and the "promote, don't link" rule |
-| [`scopes.md`](scopes.md) | The scope stack (`global < [group] < person < host`), resolution, overrides, top-level person |
+| [`entities.md`](entities.md) | The content types — knowledge domains, workspaces, people and shared scopes — and the "promote, don't link" rule |
+| [`scopes.md`](scopes.md) | Scope types (person, host), nested and independent layouts, `local/`, resolution, overrides |
 | [`agents.md`](agents.md) | Agent-agnostic content — per-agent sidecars, markers, injection surfaces, non-interference |
 | [`skills.md`](skills.md) | The skills system — registry, tiers, resolution, linker, fetcher, agent filtering, authoring craft |
 | [`tools.md`](tools.md) | External tools — the per-tool-doc catalog under `tools/`, scope overlays/resolution, `.exobrain.json` state |

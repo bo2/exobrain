@@ -108,7 +108,7 @@ Physical skill directories at any scope, inert until declared in a `skills.json`
 
 | Artifact | Role |
 |---|---|
-| `skills.json` (root) + per-scope (`<group>/`, `<person>/`, `<host>/`) | Registries. **Declarations** (`name`, `owner`, `tier`, optional `force`) introduce a skill in their own scope; **overrides** (`from` + `tier`) opt one in/out elsewhere. Tiers `always` / `optional` / `unlisted` / `off`; agent filtering via `agent` / `skipAgents`. |
+| `skills.json` (root) + per-scope (`<shared>/`, `<person>/`, `<host>/`) | Registries. **Declarations** (`name`, `owner`, `tier`, optional `force`) introduce a skill in their own scope; **overrides** (`from` + `tier`) opt one in/out elsewhere. Tiers `always` / `optional` / `unlisted` / `off`; agent filtering via `agent` / `skipAgents`. |
 | `skills.schema.json` | Registry schema (declaration/override). |
 | `scripts/skills-registry.sh` | Resolver — walks the connected scope chain (`build_scope_chain`), deepest contribution wins; a declaration fires only if forced or owned. Also builds every index row (`index_row`, capped at `INDEX_ROW_WORDS`) and renders the rows grouped by path (`index_render`), and serves the persist gate the tiers any scope gives a skill (`skill_tiers`) and a hash of a text blind to whitespace and link targets (`rule_text_hash`). |
 | `scripts/skills-status.sh` | Show the resolved registry; `--all` catalogs every declared skill for discovery. |

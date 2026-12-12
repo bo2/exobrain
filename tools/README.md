@@ -11,11 +11,11 @@ Tools live at every scope, exactly like skills — a tool file's location is its
 | Scope | Location |
 |---|---|
 | global | `tools/<name>.md` (this directory) |
-| group  | `groups/<g>/tools/<name>.md` |
+| shared | `<scope>/tools/<name>.md` (`teams/ads/`, …) |
 | person | `people/<id>/tools/<name>.md` |
 | host   | `people/<id>/hosts/<host>/tools/<name>.md` |
 
-An agent's available tool set is the union of all tool files visible across its resolved scopes — global plus each connected group, person, and host. On a name collision the deeper scope wins (`global < group < person < host`), mirroring skills resolution in `scripts/skills-registry.sh`.
+An agent's available tool set is the union of all tool files visible across its resolved scopes — global plus each connected shared scope, person, and host. On a name collision the deeper scope wins (`global < group < person < host`), mirroring skills resolution in `scripts/skills-registry.sh`.
 
 ## Connecting a tool
 
@@ -60,7 +60,7 @@ Onboarding maps a stated goal to tools via each file's `Use cases` tags. Keep th
 
 ## Adding a tool
 
-1. **Pick the scope.** Useful everywhere → `tools/<name>.md` (here). One group → `groups/<g>/tools/<name>.md`. Personal or machine-specific → the person/host `tools/` directory.
+1. **Pick the scope.** Useful everywhere → `tools/<name>.md` (here). One shared scope → `<scope>/tools/<name>.md`. Personal or machine-specific → the person/host `tools/` directory.
 2. **Write `<name>.md`** following the shape above. Reuse an existing credential where one already covers the system — don't introduce a parallel one.
 3. **`.env.example`** — add any `.env` variables with placeholder values. Keychain/OAuth credentials are documented in the tool file, not `.env.example`. A client script that rotates a token writes it back through `scripts/envfile.py` (atomic and locked), never by rewriting `.env` itself.
 4. **Confirm** the catalog discovers it (`exobrain-tools` → `status`, then `add <name>`) and that the doc's **Verify** step passes from a fresh setup — a doc that works but isn't discovered is invisible.

@@ -102,9 +102,10 @@ sanitize_suffix() {
     printf '%s' "$p" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9._-]/-/g'
 }
 
-# scope_type_for <repo_dir> <scope> — type label for display (group/person/host/…).
-# Looks up the parent collection dir in scopes.json; falls back to a sensible
-# guess from the collection name. Pure cosmetics — wiring never depends on it.
+# scope_type_for <repo_dir> <scope> — "person", "host", or "scope" for any other.
+# Looks up the parent collection dir in scopes.json, falling back to the
+# conventional people/ and hosts/. Only the connector's identity steps read it
+# (knowledge/exobrain/scopes.md § Scope types); wiring never depends on it.
 scope_type_for() {
     local repo_dir="$1" scope="$2"
     [[ -z "$scope" || "$scope" == "global" ]] && { echo "global"; return; }
@@ -118,10 +119,8 @@ scope_type_for() {
     [[ -n "$label" && "$label" != "null" ]] && { echo "$label"; return; }
     case "$coll" in
         people) echo person ;;
-        groups) echo group ;;
-        teams)  echo team ;;
         hosts)  echo host ;;
-        *)      echo "${coll:-scope}" ;;
+        *)      echo scope ;;
     esac
 }
 
@@ -139,8 +138,6 @@ scopes_collection_for_type() {
         case "$type" in
             person) coll=people ;;
             host)   coll=hosts ;;
-            team)   coll=teams ;;
-            group)  coll=groups ;;
             *)      coll="${type}s" ;;
         esac
     fi
@@ -231,14 +228,17 @@ is_generic_handle() {
 # For each connected leaf, walk its path segments from the root down; a segment
 # prefix is a scope iff that directory contains an AGENTS.md. Union across leaves,
 # dedup, sort shallow→deep (then by path for a stable order among equal depths).
-# The canonical seed's own `seed/` scope auto-joins the chain whenever it exists —
-# it's present only in the seed, never in a rendered instance, so seed-local skills
-# resolve there and nowhere else without any explicit connection.
+# Two standalone scopes auto-join the chain whenever their AGENTS.md exists, with no
+# explicit connection: the canonical seed's own `seed/` (present only in the seed,
+# never in a rendered instance) and the gitignored `local/` (present only in the
+# main checkout of the machine that made it, so its private context and its
+# validator hook — the leak scan — always apply there).
 build_scope_chain() {
     local repo_dir="$1"; shift
     {
         printf '0\tglobal\n'
         [[ -f "$repo_dir/seed/AGENTS.md" ]] && printf '1\tseed\n'
+        [[ -f "$repo_dir/local/AGENTS.md" ]] && printf '1\tlocal\n'
         local leaf
         for leaf in "$@"; do
             leaf="${leaf#/}"; leaf="${leaf%/}"

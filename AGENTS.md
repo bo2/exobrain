@@ -18,7 +18,7 @@ A **scope** is any directory containing an `AGENTS.md`; the repo root is `global
 global  <  …ancestor scopes…  <  connected leaf
 ```
 
-Collections (`scopes.json`): `people/<id>/`, `people/<id>/hosts/<hostname>/`, optional `groups/<name>/`. Every tracked scope is visible to anyone with repo access; what must never land in the repo goes in the gitignored `local/` scope. Adding a scope or reasoning about resolution: `knowledge/exobrain/scopes.md`; content for one agent only goes in a sidecar beside an `AGENTS.md` (`knowledge/exobrain/agents.md`).
+Typed scopes (`scopes.json`): `people/<id>/` and `people/<id>/hosts/<hostname>/`; a shared scope (a team's, a household's) is any other directory, nested around a person or connected beside one. Every tracked scope is visible to anyone with repo access; what must never land in the repo goes in the gitignored `local/` scope. Adding a scope or reasoning about resolution: `knowledge/exobrain/scopes.md`; content for one agent only goes in a sidecar beside an `AGENTS.md` (`knowledge/exobrain/agents.md`).
 
 ## Connecting and the healthcheck
 

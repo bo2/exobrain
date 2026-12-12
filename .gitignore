@@ -16,8 +16,8 @@ AGENTS.override.md
 .env
 .env.lock
 
-# Private local scope — context that must never land in the repo (person/group
-# scopes are committed like any other content).
+# Private local scope — context that must never land in the repo (every other
+# scope is committed like any other content).
 /local/
 
 # Generated / throwaway output and worktrees
