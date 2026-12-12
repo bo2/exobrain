@@ -20,7 +20,7 @@ A turn answering a channel message lands in the background, as [`OPENCLAW.md`](.
 
 1. The script commits, then hands the rest to a background process that logs to `.git/persist-logs/<branch>.log` in the main checkout.
 2. That process runs the same steps as a foreground land (`exobrain-persist` step 4).
-3. The validator, the new-shared-skill proof gate, and, when a mount is declared, the isolation gate and any finding of the authoring review block as usual ([`mounts.md`](mounts.md) § Isolation). A land they stop, or that dies or hits a conflict, stays claimed on its branch, and the next sweep retries it.
+3. The validator, the new-skill proof gate, and, when a mount is declared, the isolation gate and any finding of the authoring review block as usual ([`mounts.md`](mounts.md) § Isolation). A land they stop, or that dies or hits a conflict, stays claimed on its branch, and the next sweep retries it.
 4. The verification gate blocks too, and a land it stops is not retried. A change to what a session reads unprompted — a spec, an always-tier skill, an index row (`exobrain-persist` step 3) — needs a passing behavior run that covers it, which a channel turn doesn't make, so the change waits on its branch until a foreground session verifies it and lands it. Until then the new rule does not apply.
 5. With no mount declared, the authoring review does not block. Its findings are posted as a review on the PR, headed **Authoring review (unattended land, not blocking)**, and the PR merges anyway, so the flagged text sits on the default branch until it is repaired.
 

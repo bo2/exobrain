@@ -155,8 +155,8 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   default branch are not counted; the limit is a setting, and a non-number is refused.
 - **`test-portable-paths.sh`** — `validate-exobrain.sh`'s machine-specific-path gate:
   an absolute `/Users/…` or `/home/…` path in a changed file is caught, while a
-  relative path through a directory named `home` or `Users`, a `<name>` placeholder,
-  and host scope pass; a file with a Cyrillic name is checked (the changed paths come
+  relative path through a directory named `home` or `Users` and a `<name>` placeholder
+  pass, a host scope is held to it like any other, and `~/…` passes; a file with a Cyrillic name is checked (the changed paths come
   through `changed-paths.sh`, verbatim), and the helper's absence is a violation.
 - **`test-script-syntax.sh`** — `validate-exobrain.sh`'s syntax gates: a changed shell
   script that does not parse or changed Python that does not compile is caught, by
@@ -178,7 +178,7 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
 - **`test-authoring-review.sh`** — `authoring-review.sh`: inherited proxy env is
   stripped from the engine call (else a proxied push silently skips the review), a
   reported violation exits non-zero, `AUTHORING-OK` counts only as a whole line, the
-  new-shared-skill proof gate and its rename grandfathering, the opt-out skipping only
+  new-skill proof gate and its rename grandfathering, the opt-out skipping only
   the model review, `--repo` and `--lens` (workspaces and every text file in scope under
   a lens), a mount lens failing closed when no engine answers while the instance
   lens and no lens stay open, a gated lens failing closed and reviewing every changed
@@ -328,7 +328,7 @@ met threshold, `1` some below, `2` harness/setup error.
 The run opens with `scripts/authoring-review.sh` over what it snapshots (`--working-tree`
 when the run takes one) and exits `2` while the review has findings
 (`EXOBRAIN_SKIP_AUTHORING_REVIEW=1` skips its model review); `--smoke` and `--build-only` skip it.
-It doesn't ask a new shared skill for its proof; the land does.
+It doesn't ask a new skill for its proof; the land does.
 
 ### How it works
 

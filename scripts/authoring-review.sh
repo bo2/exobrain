@@ -2,7 +2,7 @@
 # authoring-review.sh — LLM review of changed domain/spec files against the
 # exobrain authoring & convention rules. The judgment layer that complements the
 # deterministic checks in validate-exobrain.sh. It also carries one deterministic
-# gate of its own — the new-shared-skill proof gate in section 0 — because that one
+# gate of its own — the new-skill proof gate in section 0 — because that one
 # belongs at the deliberate land, not on every push.
 #
 # Runs as a step in the exobrain-persist flow (after commit, before push), where a
@@ -14,7 +14,7 @@
 #                               [--working-tree | --diff <file>] [--before-run] [--required]
 #
 # --before-run is the behavior suite's call ahead of a run: it leaves out the
-# new-shared-skill proof gate in section 0, since the run is what produces that proof.
+# new-skill proof gate in section 0, since the run is what produces that proof.
 # A land never passes it, so the gate still holds there.
 #
 # --working-tree reviews the branch's commits plus what is not yet committed, an
@@ -35,7 +35,7 @@
 # Engine: claude (headless, read-only) if installed, else codex; if neither is
 # available — or the checker errors/times out — it DEGRADES OPEN (exit 0), so a
 # missing or flaky checker never reports a false violation. It exits 1 only when
-# the model reports clear violations, and 2 when the deterministic new-shared-skill
+# the model reports clear violations, and 2 when the deterministic new-skill proof
 # gate below blocks (that one needs no model). --required (persist.sh passes it on a
 # land into this instance) fails closed instead: a review that did not happen, or was
 # skipped, exits 3, since the land's status says the change was reviewed.
@@ -136,39 +136,21 @@ changed_files() {
 }
 
 # ---------------------------------------------------------------------------
-# 0. New-shared-skill proof gate — deterministic, runs before the model pass.
+# 0. New-skill proof gate — deterministic, runs before the model pass.
 #
-# A skill declared at a shared scope loads for everyone whose chain includes that
-# scope, so a newly declared one must carry committed proof it earns that reach:
+# A newly declared skill, at any scope, must carry committed proof it earns its place:
 # registration as a scheduled job in a crons.json, or a test/eval/ab artifact inside
-# the skill dir. Absent either, the skill belongs under a person scope, which imposes
-# on no one. Proof must live WITH the skill — a skill may not cite the workspace it
-# came from (AGENTS.md: links from anything that must stay current go stale silently).
+# the skill dir. Every scope is held to the same bar — a scope's type (person, host,
+# group, …) matters only to the connector. Proof must live WITH the skill — a skill may
+# not cite the workspace it came from (AGENTS.md: links from anything that must stay
+# current go stale silently).
 #
-# Exempt: person and host scopes (per scopes.json), external skills (`source`) and
-# overrides (`from`). Skills already declared at BASE are grandfathered — under their
-# current name or the one they were renamed from — so adopting this gate never flags
-# an existing corpus and a rename is not read as a fresh declaration. Skipped when
-# BASE doesn't resolve — degrading open like the rest of this script — and under
-# --diff, whose change is not the branch's.
+# Exempt: external skills (`source`) and overrides (`from`). Skills already declared
+# at BASE are grandfathered — under their current name or the one they were renamed
+# from — so adopting this gate never flags an existing corpus and a rename is not read
+# as a fresh declaration. Skipped when BASE doesn't resolve — degrading open like the
+# rest of this script — and under --diff, whose change is not the branch's.
 # ---------------------------------------------------------------------------
-
-# Scope collections that are personal rather than shared. Read from scopes.json so
-# an instance that renames its collections still resolves; falls back to the defaults.
-personal_collections="people hosts"
-if [[ -f "$REPO_DIR/scopes.json" ]]; then
-    _pc="$(jq -r '[(.scopes // [])[] | select(.type == "person" or .type == "host") | .collection] | join(" ")' \
-           "$REPO_DIR/scopes.json" 2>/dev/null)"
-    [[ -n "$_pc" ]] && personal_collections="$_pc"
-fi
-
-is_personal_path() {   # $1 = repo-relative path
-    local seg
-    for seg in $personal_collections; do
-        case "/$1" in */"$seg"/*) return 0 ;; esac
-    done
-    return 1
-}
 
 skill_proof_signal() {   # $1 = skill dir (abs), $2 = skill name — 0 if proof exists
     local dir="$1" name="$2" sched
@@ -201,8 +183,7 @@ if [[ -z "$DIFF_FILE" ]] && git -C "$REPO_DIR" rev-parse --verify --quiet "$BASE
     # and then the one file that would prove the rename is the one that fails to
     # pair. Any file carried from the old skill dir to the new one is the same
     # evidence. The inheritance is granted per registry (below), so a skill MOVED
-    # from a person scope to a shared one — where the reach genuinely widens — is
-    # still gated.
+    # into another scope's registry is a new declaration there and is gated.
     _renames=" "
     _skill_seg() {   # $1 = repo-relative path under a skills/ dir — echoes the skill name
         local p="$1"
@@ -228,8 +209,8 @@ if [[ -z "$DIFF_FILE" ]] && git -C "$REPO_DIR" rev-parse --verify --quiet "$BASE
     }
 
     # renamed_from_declared <registry path> <name at HEAD> — 0 when the name is a
-    # rename of one THIS registry already declared at BASE. Per-registry, so a
-    # person→shared move (a path rename that does widen reach) still faces the gate.
+    # rename of one THIS registry already declared at BASE. Per-registry, so a move
+    # into another scope's registry still faces the gate.
     renamed_from_declared() {
         local from; from="$(rename_src "$2")"
         [[ -n "$from" ]] || return 1
@@ -238,10 +219,9 @@ if [[ -z "$DIFF_FILE" ]] && git -C "$REPO_DIR" rev-parse --verify --quiet "$BASE
     }
 
     # (i) Declarations present at HEAD but not at BASE — the authoritative signal:
-    # a skill becomes shared the moment a shared scope's registry names it.
+    # a skill is new the moment a registry names it.
     while IFS= read -r sj; do
         [[ -n "$sj" ]] || continue
-        is_personal_path "$sj" && continue
         scope_dir="$(dirname "$sj")"
         if [[ "$scope_dir" == "." ]]; then
             scope_lbl="global"; skills_dir="$REPO_DIR/skills"
@@ -263,12 +243,11 @@ if [[ -z "$DIFF_FILE" ]] && git -C "$REPO_DIR" rev-parse --verify --quiet "$BASE
     done < <(git -C "$REPO_DIR" ls-files 'skills.json' '*/skills.json' 2>/dev/null)
 
     # (ii) Newly added SKILL.md files — belt-and-suspenders for a skill dropped in a
-    # shared scope's skills/ whose declaration lands in a later commit. A rename that
+    # scope's skills/ whose declaration lands in a later commit. A rename that
     # reworded the doc arrives here as an addition (the doc missed git's similarity
     # threshold), so this path consults the rename map exactly as (i) does.
     while IFS= read -r f; do
         [[ -n "$f" ]] || continue
-        is_personal_path "$f" && continue
         case "$f" in
             skills/*/SKILL.md)
                 nm="${f#skills/}"; nm="${nm%/SKILL.md}"
@@ -287,12 +266,10 @@ fi
 if [[ ${#unproven[@]} -gt 0 ]] && (( ! BEFORE_RUN )); then
     {
         echo ""
-        echo "NEW SHARED SKILL — newly declared at a shared scope with no committed proof it"
-        echo "earns that reach: no crons.json registration, and no test/eval/ab artifact in"
-        echo "the skill dir. A shared skill loads for everyone whose chain includes its scope."
-        echo "For each, either PROVE it — commit the test run, eval, or exobrain-ab result into"
-        echo "the skill's own directory, so the proof travels with the skill — or RELOCATE it"
-        echo "under a person scope's skills/, which imposes on no one and is exempt:"
+        echo "NEW SKILL — newly declared with no committed proof it earns its place: no"
+        echo "crons.json registration, and no test/eval/ab artifact in the skill dir. PROVE each"
+        echo "one — commit the test run, eval, or exobrain-ab result into the skill's own"
+        echo "directory, so the proof travels with the skill — or leave it out of this change:"
         printf '  - %s\n' ${unproven[@]+"${unproven[@]}"}
         echo ""
         echo "Then re-run scripts/authoring-review.sh."
@@ -413,14 +390,14 @@ rubric:
   auto-loaded context? Flag a skill that mostly restates AGENTS.md, a sidecar, or
   another skill (redundant, and it will drift), or that is a generic
   best-practices checklist with no exobrain-specific leverage.
-- Proof (shared-scope skills must be proven): a Utility by a committed run, test,
+- Proof (every new skill must be proven): a Utility by a committed run, test,
   or scheduler registration; a Behavior-shaping skill by an exobrain-ab result
-  showing it moves behavior. Flag an unproven shared skill (the deterministic
-  block is section 0 of this script).
+  showing it moves behavior. Flag an unproven skill (the deterministic block is
+  section 0 of this script).
 - Reach: flag force:true or tier:always that is disproportionate to the
   demonstrated value (e.g. `always` for content only needed on demand).
 Recommend one of KEEP / TRIM (cut the redundant or generic prose) / PROVE /
-DEMOTE (to a person scope's skills/) / MERGE.
+NARROW (drop force:true or the always tier) / MERGE.
 
 Be conservative: flag only what a careful reviewer would clearly call a
 violation. If unsure, do not flag. Ignore style and wording preferences.

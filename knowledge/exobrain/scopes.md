@@ -28,6 +28,8 @@ A scope's **type** (person / group / team / host / …) is cosmetic — inferred
 
 "Any other type when needed" = make a directory with an `AGENTS.md`. `scopes.json` is metadata, never identification.
 
+Only the connector reads a scope's type: it name-matches your handle and host to a person and a host scope, and takes your self id for skill owner-match from the person scope (`connect-agent.sh`, `skills-registry.sh`). Every gate — the validator, the authoring review's new-skill proof gate, persist — holds every scope alike.
+
 ## Budgets
 
 Every word an agent auto-loads costs tokens in every session, so the spec rules in [`writing.md`](writing.md) § Specs carry numbers, set in the optional `budgets` block of the same `scopes.json` (schema: `scopes.schema.json`):

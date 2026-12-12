@@ -48,7 +48,7 @@
 #
 # The run opens with scripts/authoring-review.sh over what it snapshots (--working-tree
 # included) and exits 2 while the review has findings; --smoke and --build-only skip it.
-# A new shared skill's proof is not asked before a run, which is what makes it.
+# A new skill's proof is not asked before a run, which is what makes it.
 #
 # A run is ERROR — graded by neither check nor judge — when its setup.sh fails or its
 # agent exits nonzero (a timeout included): a check reads the absence of an action as
@@ -208,7 +208,7 @@ fi
 
 # ---- authoring review first ------------------------------------------------
 # Before any session. EXOBRAIN_SKIP_AUTHORING_REVIEW=1 skips the model review; with no
-# agent CLI the review degrades open. A new shared skill's proof is not asked here
+# agent CLI the review degrades open. A new skill's proof is not asked here
 # (--before-run): this run is what makes it, and the land asks for it.
 if (( ! BUILD_ONLY && ! SMOKE )) && [[ -x "$REPO_DIR/scripts/authoring-review.sh" ]]; then
     review_args=(--before-run); (( WORKTREE )) && review_args+=(--working-tree)

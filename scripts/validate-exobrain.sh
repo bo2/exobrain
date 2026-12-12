@@ -80,8 +80,8 @@
 #     default branch, when installed; a redacted violation per hit.
 #   - Agent attribution in outgoing commit messages (CLAUDE.md § Git history
 #     hygiene): "Co-Authored-By: Claude" trailers, "Generated with" footers.
-#   - Machine-specific absolute paths in changed files outside host scope, which
-#     break on every other machine. Diff-scoped, so existing paths are grandfathered.
+#   - Machine-specific absolute paths in changed files, at any scope: they break on
+#     every other machine and name a local account. Diff-scoped, so existing paths are grandfathered.
 #   - Scope validator hooks: every connected scope (plus ancestors and the
 #     auto-joined seed scope) may carry a same-named hook at
 #     <scope>/scripts/validate-exobrain.sh; each runs with the checkout under
@@ -603,13 +603,13 @@ added_lines() {
 }
 
 # ---------------------------------------------------------------------------
-# Portability — machine-specific absolute paths outside host scope. Files at
-# global, group, and person scope are shared across machines, so a /Users/<someone>/
-# or /home/<someone>/ path in one breaks on every other machine (AGENTS.md §
-# Conventions). Scoped to files changed against the default branch: pre-existing
-# paths are grandfathered, and only newly introduced ones block the push. Exempt:
-# host scopes (the scopes.json "hosts" collection, where such paths belong), _raw/
-# source captures, and any directory holding a Dockerfile — a path inside a
+# Portability — machine-specific absolute paths, at any scope. A /Users/<someone>/ or
+# /home/<someone>/ path breaks on every other machine and names a local account;
+# `~/…` or an env var says the same thing portably (AGENTS.md § Conventions). Every
+# scope is held to this alike — a scope's type matters only to the connector. Scoped
+# to files changed against the default branch: pre-existing paths are grandfathered,
+# and only newly introduced ones block the push. Exempt: _raw/ source captures, and
+# any directory holding a Dockerfile — a path inside a
 # container image is fixed by the image, not by the machine. Placeholder forms like
 # /Users/<name>/ don't match, since "<" is not a path character.
 #
@@ -621,12 +621,12 @@ added_lines() {
 if [[ -n "$default_ref" ]]; then
     while IFS= read -r f; do
         [[ -z "$f" ]] && continue
-        case "$f" in hosts/*|*/hosts/*|*/_raw/*|tmp/*) continue ;; esac
+        case "$f" in */_raw/*|tmp/*) continue ;; esac
         [[ -f "$REPO_DIR/$f" ]] || continue
         [[ -f "$REPO_DIR/$(dirname "$f")/Dockerfile" ]] && continue
         while IFS= read -r hit; do
             [[ -z "$hit" ]] && continue
-            record "machine-specific path outside host scope — use a relative path, an env var, or host scope (AGENTS.md § Conventions): $f:${hit%%:*}"
+            record "machine-specific absolute path — write ~/…, a relative path, or an env var (AGENTS.md § Conventions): $f:${hit%%:*}"
         done < <(grep -InE '(^|[^A-Za-z0-9._/~-])/(Users|home)/[A-Za-z0-9._-]+/' "$REPO_DIR/$f" 2>/dev/null | head -5)
     done < <(changed_files)
 fi
