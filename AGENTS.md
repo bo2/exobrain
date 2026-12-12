@@ -23,7 +23,7 @@ Collections (`scopes.json`): `people/<id>/`, `people/<id>/hosts/<hostname>/`, op
 ## Connecting and the healthcheck
 
 - `scripts/connect-agent.sh <claude|codex|openclaw>` (`--relink` to refresh) writes outside the tracked tree — git hooks, per-agent config under your home dir, each connected scope's own connect hook. Run it only when the user explicitly asks to set up, reconnect, or refresh links, and state that write surface first.
-- `scripts/exobrain-healthcheck.sh` (read-only; a Claude `SessionStart` hook runs it) closes any warning with what to do about it — follow that line.
+- `scripts/exobrain-healthcheck.sh` (a Claude `SessionStart` hook runs it; its one write deletes stale `tmp/` scratch) closes any warning with what to do about it — follow that line.
 
 ## Skills and tools
 

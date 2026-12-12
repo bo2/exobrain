@@ -11,7 +11,11 @@
 # gate stays fast and deterministic (validate-exobrain.sh only), so ordinary pushes
 # aren't taxed by a per-push model round-trip.
 #   scripts/authoring-review.sh [<base-ref>] [--repo <dir>] [--lens <file>]
-#                               [--working-tree | --diff <file>]
+#                               [--working-tree | --diff <file>] [--before-run] [--required]
+#
+# --before-run is the behavior suite's call ahead of a run: it leaves out the
+# new-shared-skill proof gate in section 0, since the run is what produces that proof.
+# A land never passes it, so the gate still holds there.
 #
 # --working-tree reviews the branch's commits plus what is not yet committed, an
 # untracked file included — the snapshot a behavior run takes with its own
@@ -32,7 +36,9 @@
 # available — or the checker errors/times out — it DEGRADES OPEN (exit 0), so a
 # missing or flaky checker never reports a false violation. It exits 1 only when
 # the model reports clear violations, and 2 when the deterministic new-shared-skill
-# gate below blocks (that one needs no model).
+# gate below blocks (that one needs no model). --required (persist.sh passes it on a
+# land into this instance) fails closed instead: a review that did not happen, or was
+# skipped, exits 3, since the land's status says the change was reviewed.
 #
 # The exception is a lens whose target is a mount, or one naming roots that gate the
 # land (its "Gated against:" line): there the review is the only judge of the
@@ -44,16 +50,19 @@
 # raw capture as readily as through a domain page.
 #
 # Opt out:  EXOBRAIN_SKIP_AUTHORING_REVIEW=1 skips the model review (§1–4), saying so;
-#           the deterministic proof gate (§0) runs regardless.
+#           the deterministic proof gate (§0) runs regardless, except under --before-run.
+#           Under --required it does not skip: it exits 3, and persist.sh does not land.
 
 set -uo pipefail
 
 INSTANCE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 REPO_DIR="$INSTANCE_DIR"
-BASE=""; LENS_FILE=""; WORKTREE=0; DIFF_FILE=""
+BASE=""; LENS_FILE=""; WORKTREE=0; DIFF_FILE=""; BEFORE_RUN=0; REQUIRED=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --working-tree) WORKTREE=1 ;;
+        --before-run) BEFORE_RUN=1 ;;
+        --required) REQUIRED=1 ;;
         --diff)   [[ -n "${2:-}" && -f "$2" ]] || { echo "authoring-review: --diff needs a file" >&2; exit 2; }
                   DIFF_FILE="$2"; shift ;;
         --repo)   [[ -n "${2:-}" && -d "$2" ]] || { echo "authoring-review: --repo needs a directory" >&2; exit 2; }
@@ -96,7 +105,7 @@ FAIL_CLOSED=0
 [[ -n "$LENS_GATED" ]] && FAIL_CLOSED=1
 
 # did_not_review <why> — the model pass did not happen: open by default, closed under
-# a mount lens or a gated one.
+# a mount lens, a gated one, or --required.
 did_not_review() {
     if (( FAIL_CLOSED )); then
         if [[ -n "$LENS_GATED" ]]; then
@@ -104,6 +113,10 @@ did_not_review() {
         else
             echo "authoring-review: $1 — the land goes into $LENS_TARGET, whose never-topics only this review judges; it waits for a review that answers." >&2
         fi
+        exit 3
+    fi
+    if (( REQUIRED )); then
+        echo "authoring-review: $1 — a land needs this review to have answered; it waits for one that does." >&2
         exit 3
     fi
     echo "authoring-review: $1 — skipping." >&2
@@ -269,7 +282,9 @@ if [[ -z "$DIFF_FILE" ]] && git -C "$REPO_DIR" rev-parse --verify --quiet "$BASE
     done < <(changed_files --added | grep 'SKILL\.md$')
 fi
 
-if [[ ${#unproven[@]} -gt 0 ]]; then
+# Ahead of a behavior run (--before-run) the gate stays open: the run is how the proof
+# is made, and the land asks for it.
+if [[ ${#unproven[@]} -gt 0 ]] && (( ! BEFORE_RUN )); then
     {
         echo ""
         echo "NEW SHARED SKILL — newly declared at a shared scope with no committed proof it"
@@ -287,6 +302,7 @@ if [[ ${#unproven[@]} -gt 0 ]]; then
 fi
 
 if [[ "${EXOBRAIN_SKIP_AUTHORING_REVIEW:-}" == "1" ]]; then
+    (( REQUIRED )) && did_not_review "EXOBRAIN_SKIP_AUTHORING_REVIEW=1 is set"
     unjudged=""; (( FAIL_CLOSED )) && unjudged=" (a land into $LENS_TARGET${LENS_GATED:+, gated against $LENS_GATED}: its never-topics go unjudged)"
     echo "authoring-review: EXOBRAIN_SKIP_AUTHORING_REVIEW=1 — skipping the model review$unjudged." >&2
     exit 0

@@ -2,7 +2,7 @@
 
 Build a new domain from scratch: a broad sweep of your sources plus a code walk. Use when no domain exists yet and the knowledge is scattered across sources and code (no pre-collected corpus — for that, use [`distill`](distill.md)).
 
-Arguments: `<name>` (folder name, lowercase-hyphenated, under `knowledge/`) and `<type>` (the domain's kind — `system`, `process`, `expertise`/`reference`, `product`/`project`, or another type that fits; see existing `knowledge/*/README.md` for the vocabulary in use). For a parallel-build WIP domain, use [`distill --wip`](distill.md) instead — those are grilled into existence at a definition altitude, not built from source search.
+Arguments: `<name>` (folder name, lowercase-hyphenated, under `knowledge/`) and `<type>` (the domain's kind — `system`, `process`, `expertise`/`reference`, `product`/`project`, or another type that fits; see existing `knowledge/*/README.md` for the vocabulary in use).
 
 The [shared foundation](SKILL.md) (worktree, `authoring.md`, bookkeeping, landing) applies. This file adds the create-specific phases.
 

@@ -1,6 +1,6 @@
 # Knowledge domain structure and maintenance
 
-The editor manual for the **knowledge domain** entity: directory layout, how to break a domain into sections, the WIP-domain convention, and timeline tracking. For *what* a domain is versus a workspace, see [`entities.md`](entities.md). For *how to write* the prose — horizon test, current-state-only, synthesize-don't-transcribe, order-of-magnitude framing, citations — see [`authoring.md`](authoring.md). This file is the *structure* spec; every effort that builds or maintains a domain reads all three.
+The editor manual for the **knowledge domain** entity: directory layout, how to break a domain into sections, and timeline tracking. For *what* a domain is versus a workspace, see [`entities.md`](entities.md). For *how to write* the prose — horizon test, current-state-only, synthesize-don't-transcribe, order-of-magnitude framing, citations — see [`authoring.md`](authoring.md). This file is the *structure* spec; every effort that builds or maintains a domain reads all three.
 
 ## Directory structure
 
@@ -57,20 +57,9 @@ service.md    — service-history shape and where the records live
 documents.md  — registration, insurance, title: what and where
 ```
 
-## WIP domains
-
-A **WIP domain** (type `wip`) is a domain under active parallel construction — several people building one thing — that will dissolve at delivery, promoting its durable truth into a long-horizon domain. It holds *design and intent*, which keeps it durable: that's what separates it from a **workspace** (a point-in-time record that outdates by design). A WIP domain is kept current while the build runs.
-
-Two conventions set it apart:
-
-- **`.wip` directory suffix.** The directory is `<name>.wip` and the frontmatter `name` matches. The dot sets the suffix apart from in-name hyphens, so a temporary domain is recognizable in the tree and in every link without opening it. It's dropped only by dissolving the domain, never toggled.
-- **Design and intent — not live status.** It holds *what and why* you're building: the decisions and the reasoning behind them. Live status (task state, percent-done, who's-on-what) belongs in your tracker, not the domain — it drifts hourly, and mirroring it guarantees staleness, the same failure the "no ephemeral numbers" rule in [`authoring.md`](authoring.md) prevents. Link out to the tracker; keep the durable definition here.
-
-A WIP domain otherwise follows every structure and authoring rule here, and commonly opts into timeline tracking.
-
 ## Timeline tracking
 
-A domain with multiple contributors or fast-moving content (WIP domains especially) can opt into the same timeline convention workspaces use: add `timeline: true` to the `README.md` frontmatter. When present, every persist pass that touches the domain appends one row to a `TIMELINE.md` beside the `README.md`:
+A domain with multiple contributors or fast-moving content can opt into the same timeline convention workspaces use: add `timeline: true` to the `README.md` frontmatter. When present, every persist pass that touches the domain appends one row to a `TIMELINE.md` beside the `README.md`:
 
 ```markdown
 # Timeline

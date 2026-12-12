@@ -29,6 +29,10 @@
 #     instance that mounts it. Diff-scoped like the path check below.
 #   - A Markdown link from a file outside workspaces/ into a dated workspace, in
 #     the lines a branch adds (TIMELINE.md and feed cards exempt).
+#   - A relative Markdown link, anywhere in the tree, whose target is no file of
+#     the repository (scripts/broken-links.py). Whole-tree.
+#   - A path or a name the branch deletes or renames that the tree still mentions
+#     (scripts/dangling-names.py). Diff-scoped to the branch's removals.
 #   - A changed AGENTS.md or agent sidecar past its word budget (scopes.json's
 #     `budgets`, else the defaults in the check).
 #   - In the lines a branch adds to markdown: a `§` reference after a file's name
@@ -46,6 +50,12 @@
 #     archives, audio, video) newly added under knowledge/ or workspaces/ — raw
 #     data stays in its own system or the person's file store. Diff-scoped, added
 #     files only.
+#   - A workspace the branch creates, or whose README.md it changes, without a
+#     README.md whose frontmatter names one of the four statuses of
+#     workspaces/README.md § Lifecycle.
+#   - A data file (json, jsonl, ndjson, csv, tsv, txt, log, xml) newly added to a
+#     workspace and larger than EXOBRAIN_WORKSPACE_DATA_MAX_KB allows, unless that
+#     workspace's README.md names it. Diff-scoped, added files only.
 #   - Domain-profile authoring (deterministic subset of authoring.md): file:line
 #     citations in profiles; "(verified <date>)" temporal markers. Excludes _raw/
 #     and the exobrain meta-domain.
@@ -810,6 +820,34 @@ if [[ -n "$default_ref" && -f "$INSTANCE_DIR/scripts/skills-registry.sh" ]] \
 fi
 
 # ---------------------------------------------------------------------------
+# Broken links — a relative Markdown link whose target is no file of the
+# repository, read over the whole tree in one process by scripts/broken-links.py:
+# a link breaks most often when its target moves or goes, in a file the branch
+# never touched. Its header says what it does not read and what it does not judge.
+# Skipped without python3 or the script (a --repo checkout validated from an
+# instance that lacks it).
+# ---------------------------------------------------------------------------
+if command -v python3 >/dev/null 2>&1 && [[ -f "$INSTANCE_DIR/scripts/broken-links.py" ]]; then
+    while IFS= read -r hit; do
+        [[ -n "$hit" ]] && record "broken link — its target is no file of the repository; correct the path, or drop the link when the target is gone: $hit"
+    done < <(python3 -I "$INSTANCE_DIR/scripts/broken-links.py" "$REPO_DIR")
+fi
+
+# ---------------------------------------------------------------------------
+# Names left behind — a path or a name the branch's commits delete or rename, still
+# mentioned somewhere in the tree: a skill that says to run the removed one, a
+# test's cover list, a registry row. A link check sees links, not mentions.
+# scripts/dangling-names.py's header says which names it looks for, what it does not
+# read, and how a line records a removal on purpose. Skipped without python3 or the
+# script.
+# ---------------------------------------------------------------------------
+if [[ -n "$default_ref" ]] && command -v python3 >/dev/null 2>&1 && [[ -f "$INSTANCE_DIR/scripts/dangling-names.py" ]]; then
+    while IFS= read -r hit; do
+        [[ -n "$hit" ]] && record "still names what this branch deletes or renames — update the mention, drop it, or say on that line that the thing is gone: $hit"
+    done < <(python3 -I "$INSTANCE_DIR/scripts/dangling-names.py" "$REPO_DIR" "$default_ref")
+fi
+
+# ---------------------------------------------------------------------------
 # Auto-loaded spec budget — every word of an AGENTS.md or agent sidecar (CLAUDE.md,
 # CODEX.md, OPENCLAW.md) loads into every session of its scope, so a changed one is
 # held to a word budget (knowledge/exobrain/writing.md § Specs).
@@ -1026,6 +1064,69 @@ if [[ -n "$default_ref" ]]; then
         if grep -qiE "$RAW_FORMAT_RE" <<< "$f"; then
             record "raw-format file added — keep raw data in its own system or the person's file store, and link it (knowledge/exobrain/entities.md § Synthesized, not raw): $f"
         fi
+    done < <(changed_files --added)
+fi
+
+# ---------------------------------------------------------------------------
+# Workspaces — two rules of workspaces/README.md, on what a branch adds or changes:
+# a workspace it creates, or whose README.md it changes, has a README.md whose
+# frontmatter names one of the four statuses (§ Lifecycle); and a data file it adds
+# stays under EXOBRAIN_WORKSPACE_DATA_MAX_KB unless the workspace's README.md names
+# the file, which is how a page says its argument rests on it (knowledge/exobrain/entities.md
+# § Synthesized, not raw). Workspaces already on the default branch are left alone until
+# their README.md is edited.
+# ---------------------------------------------------------------------------
+
+WORKSPACE_DATA_MAX_KB="${EXOBRAIN_WORKSPACE_DATA_MAX_KB:-200}"
+WORKSPACE_DATA_RE='\.(json|jsonl|ndjson|csv|tsv|txt|log|xml)$'
+WORKSPACE_DIR_RE='^(workspaces/[0-9]{4}/[0-9]{2}/[^/]+)/(.+)$'
+
+# workspace_status <README path> — the frontmatter's status value, or nothing.
+workspace_status() {
+    awk 'NR == 1 { if ($0 != "---") exit; next }
+         /^---[[:space:]]*$/ { exit }
+         /^status:/ { v = $0; sub(/^status:[[:space:]]*/, "", v); sub(/[[:space:]]*(#.*)?$/, "", v); print v; exit }' "$1" 2>/dev/null
+}
+
+if [[ -n "$default_ref" ]]; then
+    ws_seen=$'\n'
+    while IFS= read -r f; do
+        [[ "$f" =~ $WORKSPACE_DIR_RE ]] || continue
+        ws="${BASH_REMATCH[1]}"; rest="${BASH_REMATCH[2]}"
+        [[ -d "$REPO_DIR/$ws" ]] || continue
+        check=0
+        [[ "$rest" == "README.md" ]] && check=1
+        if (( ! check )) && [[ "$ws_seen" != *$'\n'"$ws"$'\n'* ]]; then
+            git -C "$REPO_DIR" cat-file -e "$default_ref:$ws" 2>/dev/null || check=1
+        fi
+        [[ "$ws_seen" == *$'\n'"$ws"$'\n'* ]] && (( ! check )) && continue
+        if (( check )) && [[ "$ws_seen" != *$'\n'"$ws:checked"$'\n'* ]]; then
+            ws_seen+="$ws:checked"$'\n'
+            if [[ ! -f "$REPO_DIR/$ws/README.md" ]]; then
+                record "workspace without a README.md — every workspace opens with one (workspaces/README.md § The \`README.md\`): $ws"
+            else
+                st="$(workspace_status "$REPO_DIR/$ws/README.md")"
+                case "$st" in
+                    active|paused|resolved|archived) ;;
+                    "") record "workspace README.md names no status — open it with frontmatter whose status is active, paused, resolved or archived (workspaces/README.md § Lifecycle): $ws/README.md" ;;
+                    *)  record "workspace status is not one of active, paused, resolved, archived (workspaces/README.md § Lifecycle): $ws/README.md says '$st'" ;;
+                esac
+            fi
+        fi
+        ws_seen+="$ws"$'\n'
+    done < <(changed_files)
+
+    while IFS= read -r f; do
+        [[ "$f" =~ $WORKSPACE_DIR_RE ]] || continue
+        ws="${BASH_REMATCH[1]}"; rest="${BASH_REMATCH[2]}"
+        grep -qiE "$WORKSPACE_DATA_RE" <<< "$f" || continue
+        [[ -f "$REPO_DIR/$f" ]] || continue
+        kb=$(( ( $(wc -c < "$REPO_DIR/$f") + 1023 ) / 1024 ))
+        (( kb > WORKSPACE_DATA_MAX_KB )) || continue
+        if [[ -f "$REPO_DIR/$ws/README.md" ]] && { grep -qF -- "$rest" "$REPO_DIR/$ws/README.md" || grep -qF -- "${f##*/}" "$REPO_DIR/$ws/README.md"; }; then
+            continue
+        fi
+        record "large data file added to a workspace (${kb} KB) — keep the query or script and the conclusion, not the output; when a page rests on the file itself, name it in the workspace's README.md (knowledge/exobrain/entities.md § Synthesized, not raw): $f"
     done < <(changed_files --added)
 fi
 

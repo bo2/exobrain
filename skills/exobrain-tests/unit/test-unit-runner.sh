@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# covers: skills/exobrain-tests/unit/run.sh (which harnesses it discovers and where, the covers line it lists, --harnesses, --filter, and its exit codes)
+# covers: skills/exobrain-tests/unit/run.sh (which harnesses it discovers and where, the covers line it lists, --harnesses, --filter, --affected, and its exit codes)
 # test-unit-runner.sh — the unit suite's own runner: it holds no list of harnesses
 # but discovers every test-<name>.sh in its own unit/ and in each tests/unit/ of the
 # root, a scope, or a skill, and never one in a clone, scratch, a content tree, or a
-# tests/ directory of another kind.
+# tests/ directory of another kind. --affected picks the harnesses a change reaches,
+# and all of them when it cannot tell.
 #
 #   skills/exobrain-tests/unit/test-unit-runner.sh            # run all
 #   skills/exobrain-tests/unit/test-unit-runner.sh <pattern>  # filter by name
@@ -123,6 +124,100 @@ test_an_unknown_selection_is_a_harness_error() {
 }
 
 # ---------------------------------------------------------------------------
+# --affected — a fake instance on trunk: scripts a.sh and b.sh, a Python module
+# util.py, a shared helper, and harnesses naming each. Selection is read through
+# --list, so no harness runs.
+
+git_q() { git -C "$INST" -c user.email=t@example.com -c user.name=t -c commit.gpgsign=false "$@"; }
+commit() { git_q add -A && git_q commit -qm "$1"; }
+aff_harness() { mkdir -p "$(dirname "$INST/$1")"; { printf '#!/usr/bin/env bash\n# covers: %s\n' "${1##*/}"; cat; printf 'exit 0\n'; } > "$INST/$1"; }
+
+make_affected() {
+    INST="$TEST_DIR/inst"
+    mkdir -p "$INST/skills/exobrain-tests/unit" "$INST/scripts" "$INST/tests/unit"
+    cp "$SCRIPT_DIR/run.sh" "$INST/skills/exobrain-tests/unit/run.sh"
+    cp "$SCRIPT_DIR/../../../scripts/changed-paths.sh" "$INST/scripts/"
+    printf '# Exobrain\n' > "$INST/AGENTS.md"
+    printf 'echo a\n' > "$INST/scripts/a.sh"
+    printf 'echo b\n' > "$INST/scripts/b.sh"
+    printf 'X = 1\n' > "$INST/scripts/util.py"
+    printf 'helper() { :; }\n' > "$INST/tests/unit/helpers.sh"
+    aff_harness tests/unit/test-a.sh <<< ': bash "$REPO/scripts/a.sh"'
+    aff_harness tests/unit/test-b.sh <<< ': cp "$REPO/scripts/b.sh" "$fixture/"'
+    aff_harness tests/unit/test-util.sh <<< "python3 -c 'from util import X'"
+    aff_harness tests/unit/test-mentions.sh <<< ': the util module is tested elsewhere'
+    git -C "$INST" init -q -b trunk . && commit base && git -C "$INST" checkout -q -b work
+}
+
+selected() {
+    (cd "$INST" && skills/exobrain-tests/unit/run.sh --list --affected trunk 2>&1) \
+        | sed 's/\x1b\[[0-9;]*m//g' | awk '/^  [a-z]/ { print $1 }' | sort | tr '\n' ' ' | sed 's/ $//'
+}
+aff_header() { (cd "$INST" && skills/exobrain-tests/unit/run.sh --list --affected trunk 2>&1) | sed 's/\x1b\[[0-9;]*m//g' | head -1; }
+
+test_affected_a_named_script_selects_its_harness() {
+    make_affected || return 1
+    printf 'echo a2\n' > "$INST/scripts/a.sh"; commit "Change a"
+    assert_eq "a" "$(selected)" || return 1
+    assert_contains "$(aff_header)" "1 of 4 harnesses"
+}
+
+test_affected_uncommitted_change_counts() {
+    make_affected || return 1
+    printf 'echo b2\n' > "$INST/scripts/b.sh"
+    assert_eq "b" "$(selected)"
+}
+
+test_affected_an_edited_harness_selects_itself() {
+    make_affected || return 1
+    printf '# more\n' >> "$INST/tests/unit/test-mentions.sh"; commit "Change a harness"
+    assert_eq "mentions" "$(selected)"
+}
+
+test_affected_a_module_selects_its_importer_not_a_mention() {
+    make_affected || return 1
+    printf 'X = 2\n' > "$INST/scripts/util.py"; commit "Change util"
+    assert_eq "util" "$(selected)" "test-mentions only says the word"
+}
+
+test_affected_markdown_only_runs_all() {
+    make_affected || return 1
+    printf 'more\n' >> "$INST/AGENTS.md"; mkdir -p "$INST/workspaces/w"; printf 'echo\n' > "$INST/workspaces/w/q.sh"; commit "Docs"
+    assert_eq "a b mentions util" "$(selected)" || return 1
+    assert_contains "$(aff_header)" "all 4 harnesses (no changed path but Markdown or a workspace)"
+}
+
+test_affected_runner_change_runs_all() {
+    make_affected || return 1
+    printf 'echo a2\n' > "$INST/scripts/a.sh"
+    printf '# note\n' >> "$INST/skills/exobrain-tests/unit/run.sh"; commit "Change the runner"
+    assert_eq "a b mentions util" "$(selected)" || return 1
+    assert_contains "$(aff_header)" "skills/exobrain-tests/unit/run.sh is shared by the harnesses"
+}
+
+test_affected_shared_helper_change_runs_all() {
+    make_affected || return 1
+    printf '# note\n' >> "$INST/tests/unit/helpers.sh"; commit "Change a helper"
+    assert_eq "a b mentions util" "$(selected)" || return 1
+    assert_contains "$(aff_header)" "tests/unit/helpers.sh is shared by the harnesses"
+}
+
+test_affected_unreached_change_runs_all() {
+    make_affected || return 1
+    printf 'echo c\n' > "$INST/scripts/c.sh"; commit "Add c"
+    assert_eq "a b mentions util" "$(selected)" || return 1
+    assert_contains "$(aff_header)" "no harness names a changed file"
+}
+
+test_affected_runs_only_the_selection() {
+    make_affected || return 1
+    printf 'echo a2\n' > "$INST/scripts/a.sh"; commit "Change a"
+    local out; out="$(cd "$INST" && skills/exobrain-tests/unit/run.sh --affected trunk 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "All 1 harness passed" || return 1
+    (cd "$INST" && skills/exobrain-tests/unit/run.sh --affected >/dev/null 2>&1); assert_eq 2 "$?" "--affected needs a base"
+}
+
+# ---------------------------------------------------------------------------
 
 echo
 printf "${BOLD}unit runner${RESET}\n"
@@ -133,6 +228,15 @@ run_test "runs every harness"                            test_runs_every_harness
 run_test "a failing harness fails the run"               test_a_failing_harness_fails_the_run
 run_test "--harnesses and --filter"                      test_selection_and_filter
 run_test "an unknown selection is a harness error"       test_an_unknown_selection_is_a_harness_error
+run_test "--affected: a named script selects its harness"   test_affected_a_named_script_selects_its_harness
+run_test "--affected: an uncommitted change counts"         test_affected_uncommitted_change_counts
+run_test "--affected: an edited harness selects itself"     test_affected_an_edited_harness_selects_itself
+run_test "--affected: an importer, not a mention"           test_affected_a_module_selects_its_importer_not_a_mention
+run_test "--affected: Markdown and workspaces only run all" test_affected_markdown_only_runs_all
+run_test "--affected: a runner change runs all"             test_affected_runner_change_runs_all
+run_test "--affected: a shared helper change runs all"      test_affected_shared_helper_change_runs_all
+run_test "--affected: a change no harness names runs all"   test_affected_unreached_change_runs_all
+run_test "--affected runs only the selection"               test_affected_runs_only_the_selection
 
 echo
 if [[ $TESTS_FAILED -gt 0 ]]; then

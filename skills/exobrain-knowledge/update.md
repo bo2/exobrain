@@ -45,8 +45,9 @@ Route each INCLUDE to the file the README's index assigns, in that section's edi
 2. **Never ask.** A finding needing judgment goes to open-questions ("Needs human judgment"), with the evidence and why it was filtered.
 3. **Match the existing file's style.** Read before writing; continue its patterns.
 4. **Close what a finding directly answers** (additive and safe). Anything short of a direct answer stays open.
+5. **Close what the domain already answers.** After the pass, read each open question against the domain's pages: one a page answers directly is closed, with that page as the citation. One only probably answered stays, listed under "Possibly obsolete".
 
-Update `open-questions.md` with a `## Flagged YYYY-MM-DD` section (Possibly obsolete / Needs human judgment / Contradictions / Context gaps / Risks not captured). Set `Last synthesis:` to today; append the `TIMELINE.md` row if `timeline: true`. The PR body adds counts: findings collected, included, filtered to `_raw/`, flagged for review.
+Update `open-questions.md` with a `## Flagged YYYY-MM-DD` section (Possibly obsolete / Needs human judgment / Contradictions / Context gaps / Risks not captured), each item opening with the date it was raised (`authoring.md` § Gaps and conflicts). Set `Last synthesis:` to today; append the `TIMELINE.md` row if `timeline: true`. The PR body adds counts: findings collected, included, filtered to `_raw/`, flagged for review.
 
 ## `sources.json` schema
 

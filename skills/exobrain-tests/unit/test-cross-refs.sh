@@ -60,7 +60,7 @@ make_repo() {
     printf '# Notes\n' > knowledge/health/notes.md
     printf -- '---\nname: triage\n---\n# Triage\n\n## Add a case\n' > skills/triage/SKILL.md
     printf '# Workspaces\n' > workspaces/README.md
-    printf '# Audit\n' > workspaces/2026/09/01-audit/README.md
+    printf -- '---\nstatus: active\ncreated: 2026-09-01\nowner: t\n---\n\n# Audit\n' > workspaces/2026/09/01-audit/README.md
     printf '# Timeline\n\n| Date | Author | Summary |\n|------|--------|---------|\n| 2026-01-01 | a | Merge branch main into old |\n' > knowledge/tracked/TIMELINE.md
     printf 'See `README.md` § Gone.\n' > knowledge/health/legacy.md
     git add -A && git commit -qm base
@@ -98,7 +98,7 @@ test_references_that_resolve_pass() {
 test_section_references_are_grandfathered_and_scoped() {
     make_repo || return 1
     printf 'See `README.md` § Gone.\nMore.\n' > knowledge/health/legacy.md
-    printf '# Audit\n\nSee `../../../../knowledge/health/README.md` § Gone.\n' > workspaces/2026/09/01-audit/README.md
+    printf -- '---\nstatus: active\ncreated: 2026-09-01\nowner: t\n---\n\n# Audit\n\nSee `../../../../knowledge/health/README.md` § Gone.\n' > workspaces/2026/09/01-audit/README.md
     printf 'Prompt: `AGENTS.md` § Nowhere.\n' > skills/triage/tests/prompt.md
     printf -- '---\nid: 0001\n---\nMoved `AGENTS.md` § Old heading away.\n' > seed/feed/0001-card.md
     commit_all
@@ -159,7 +159,7 @@ test_workspace_guide_links_records_and_old_links_pass() {
     } > knowledge/health/notes.md
     printf '| 2026-09-01 | t | [audit](../../workspaces/2026/09/01-audit/README.md) |\n' >> knowledge/tracked/TIMELINE.md
     mkdir -p workspaces/2026/10/01-next
-    printf '# Next\n\nContinues [the audit](../../09/01-audit/README.md).\n' > workspaces/2026/10/01-next/README.md
+    printf -- '---\nstatus: active\ncreated: 2026-09-01\nowner: t\n---\n\n# Next\n\nContinues [the audit](../../09/01-audit/README.md).\n' > workspaces/2026/10/01-next/README.md
     printf -- '---\nid: 0002\n---\nFrom [the audit](../../workspaces/2026/09/01-audit/README.md).\n' > seed/feed/0002-card.md
     commit_all
     local out; out="$(check)" || { echo "$out"; return 1; }

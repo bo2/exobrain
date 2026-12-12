@@ -59,7 +59,12 @@ $SUITE/run.sh                                    # every harness
 $SUITE/run.sh --list                             # harnesses + what each covers
 $SUITE/run.sh --harnesses connect-agent          # selected harnesses
 $SUITE/run.sh --harnesses connect-agent --filter seed_scope   # name filter, passed through
+$SUITE/run.sh --affected main                    # the harnesses this branch's change reaches
+$SUITE/run.sh --list --affected main             # which those are, without running them
 ```
+
+`persist.sh` runs the suite itself with `--affected` (when: the `exobrain-persist`
+skill); which harnesses that picks, and when it runs them all: `run.sh --help`.
 
 Exit: `0` all passed · `1` some failed · `2` harness error (including an unknown
 `--harnesses` name, so a typo never reads as a clean run).
@@ -110,6 +115,25 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   bank export newly added under `knowledge/` or `workspaces/` is caught (any extension
   case), while an already-tracked file, text/SQL/chart formats, and paths outside those
   trees pass.
+- **`test-broken-links.sh`** — `validate-exobrain.sh`'s broken-link check
+  (`broken-links.py`): a relative Markdown link to a missing file is refused anywhere
+  in the tree — a target moved or deleted under an untouched file, a link written from
+  the wrong directory, a line-number suffix, a root-relative path, a target deleted on
+  disk but still staged — while URLs, anchors, fenced and code-span links,
+  placeholders, git-ignored targets, and files that cite what was (workspaces, `_raw/`,
+  test fixtures, timelines, history files, the adopted feed, the seed's feed cards,
+  site sources and instance templates) pass.
+- **`test-dangling-names.sh`** — `validate-exobrain.sh`'s names-left-behind check
+  (`dangling-names.py`): a path, emptied directory, removed skill's name or unique file
+  name the branch deletes or renames is refused where the tree still mentions it, a
+  test fixture included, while a new name after a rename, a longer live path, a line
+  saying the thing is gone, and records of the past pass.
+- **`test-workspace-checks.sh`** — `validate-exobrain.sh`'s workspace checks: a new
+  workspace without a `README.md`, without frontmatter, or with a status outside the
+  four is refused, as is an old one whose `README.md` the branch edits, while an old
+  one left alone passes; a data file added above the size limit is refused unless the
+  workspace's `README.md` names it, and a large non-data file, a file already on the
+  default branch, and the size setting behave.
 - **`test-cross-refs.sh`** — `validate-exobrain.sh`'s added-line reference checks: a
   `§` reference after a file's name that names no heading or bold label of it is
   caught in each form `section-refs.py` reads, while a prefix, a numbered heading, an
@@ -167,10 +191,22 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
 - **`test-healthcheck-clock.sh`** — `exobrain-healthcheck.sh`'s clock line: first on
   every run, early exits included, it gives the local date, time, zone, and UTC offset
   (half-hour, negative, and zero offsets) with the UTC time beside it.
+- **`test-code-refs.sh`** — `code-refs.py`: a path a clone tracks (also by suffix or
+  behind its repo prefix) is not reported, a gone one is, with the clone dates; a symbol
+  absent from its file is reported; a path in a repository with no clone is "not
+  checked"; this repo's own paths, URLs, PR citations, globs, placeholders, fenced
+  blocks, `_raw/`, history files, the framework domains and a line saying the code was
+  removed are left out; `--domain` limits the scan; it always exits 0.
+- **`test-healthcheck-connection.sh`** — `exobrain-healthcheck.sh --connection`: a
+  sound connection passes silently; no `.exobrain.json`, no agent connected, and stale
+  links each exit 1; without the flag the healthcheck stays advisory.
 - **`test-scratch-retention.sh`** — `exobrain-healthcheck.sh`'s scratch report: a `tmp/`
-  entry or `_cache/` directory with no file touched in the window is named with its age
-  and size, one fresh file clears a directory, the window is `EXOBRAIN_SCRATCH_DAYS`,
-  the listing caps at ten, and the check stays advisory.
+  entry with no file touched in the window is deleted and named with its age and size, a
+  `_cache/` directory only named; one fresh file clears a directory;
+  `EXOBRAIN_SCRATCH_PRUNE=0` or a window below one day keeps `tmp/`; a symlink is never
+  followed; the window is `EXOBRAIN_SCRATCH_DAYS`, the listing caps at ten, and the
+  check exits 0. The unit runner sets `EXOBRAIN_SCRATCH_PRUNE=0` for every harness, so
+  no harness deletes the real checkout's scratch.
 - **`test-security-findings.sh`** — `security-findings.py`: recording, accepting,
   reopening, closing and reviewing a finding in `local/security.json` (a worktree
   writing the main checkout's file), what `summary` flags and its exit code, every
@@ -191,6 +227,10 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   registries, `OPENCLAW_BIN` naming the binary.
 - **`test-persist.sh`** — `persist.sh`: the full land against a bare origin and a fake
   `gh` (commit, gates, push, PR, squash-merge, main fast-forward, cleanup), the
+  connection check stopping an unconnected checkout before any gate, the review run
+  `--required` so one that did not answer stops the land, the `exobrain/persist` status
+  posted on the head before the merge (and again after a sync merge moves the head),
+  the unit suite run `--affected` after the cheaper gates, the
   verification gate (which paths need a run — specs, always-tier skills, changed index
   rows — and which land on the review alone; which run records cover one — a passing
   case beside it or naming it, wired scope, sidecar agent, its text unchanged apart from
@@ -224,7 +264,11 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   or a global skill, and none in a content tree, a directory carrying no `AGENTS.md`, a
   clone, `tmp/`, or a `tests/` of another kind; `--list` printing each covers line (the
   path when there is none) and path; a failing harness failing the run; `--harnesses`
-  selecting whole names only; an unknown one exiting 2.
+  selecting whole names only; an unknown one exiting 2; `--affected` selecting a
+  harness the change edits, one naming a changed file, and one importing a changed
+  Python module (not one merely mentioning it), uncommitted changes counted, and every
+  harness run when the runner or a shared helper changed, only Markdown or workspaces
+  changed, or no harness names the change.
 - **`test-models.sh`** — `models.sh`: the production and fast model `models.json`
   declares per agent, fast falling back to production, nothing printed for an
   undeclared agent or a missing file; and the validator's `models.json` shape check
@@ -283,7 +327,8 @@ met threshold, `1` some below, `2` harness/setup error.
 
 The run opens with `scripts/authoring-review.sh` over what it snapshots (`--working-tree`
 when the run takes one) and exits `2` while the review has findings
-(`EXOBRAIN_SKIP_AUTHORING_REVIEW=1` runs anyway); `--smoke` and `--build-only` skip it.
+(`EXOBRAIN_SKIP_AUTHORING_REVIEW=1` skips its model review); `--smoke` and `--build-only` skip it.
+It doesn't ask a new shared skill for its proof; the land does.
 
 ### How it works
 

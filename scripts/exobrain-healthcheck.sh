@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# exobrain-healthcheck.sh — read-only check that this checkout is wired and
-# current for the running agent. It detects these issues and SUGGESTS the fix;
-# it never writes, never runs connect-agent.sh, and never pulls:
+# exobrain-healthcheck.sh — check that this checkout is wired and current for the
+# running agent. It detects these issues and SUGGESTS the fix; its one write is
+# deleting stale tmp/ scratch (below), and it never runs connect-agent.sh or pulls:
 #
 #   - not connected  → suggest: scripts/connect-agent.sh <agent>
 #   - links stale    → suggest: scripts/connect-agent.sh <agent> --relink
@@ -11,7 +11,8 @@
 #   - compat shim past its removal date → name it; the fix is a change, not a command
 #     (the ledger: knowledge/exobrain/compat.md)
 #   - security findings needing a person → list them (scripts/security-findings.py)
-#   - scratch (tmp/ entries, _cache/ dirs) untouched for 30 days → name it; a working
+#   - scratch (tmp/ entries, _cache/ dirs) untouched for 30 days → delete a tmp/ entry
+#     (EXOBRAIN_SCRATCH_PRUNE=0 keeps it) and name it; name a _cache/ dir — a working
 #     copy is deleted with the work that needed it
 #   - an agent's auto-loaded context past its word budget (scopes.json's
 #     budgets.context_words) → name its size
@@ -26,17 +27,24 @@
 # Usage:
 #   scripts/exobrain-healthcheck.sh [claude|codex|openclaw] [-v]
 #
+#   scripts/exobrain-healthcheck.sh --connection [claude|codex|openclaw]
+#
 # With no agent argument it checks every connected agent (or reports none).
 # Always exits 0 — advisory, safe to wire into a session-start hook where a
-# non-zero exit could block the session.
+# non-zero exit could block the session — except under --connection, which
+# persist.sh runs before a land: only the setup and connection checks (steps 1–3),
+# their problems printed, exit 1 when exobrain is not set up, no agent is
+# connected, or an agent's links are stale.
 
 set -uo pipefail
 
 VERBOSE=false
 AGENT=""
+CONNECTION_ONLY=0
 for a in "$@"; do
     case "$a" in
         -v|--verbose)          VERBOSE=true ;;
+        --connection)          CONNECTION_ONLY=1 ;;
         claude|codex|openclaw)  AGENT="$a" ;;
     esac
 done
@@ -119,28 +127,52 @@ security_report() {
 # working copy — a database dump, an identity document — is deleted with the work
 # that needed it).
 # Reads the MAIN checkout's gitignored tmp/ entries and every _cache/ under
-# knowledge/ and workspaces/, naming each with no file touched in
-# EXOBRAIN_SCRATCH_DAYS days (30). Advisory: the healthcheck deletes nothing.
+# knowledge/ and workspaces/, finding each with no file touched in
+# EXOBRAIN_SCRATCH_DAYS days (30). A stale tmp/ entry is deleted and named;
+# EXOBRAIN_SCRATCH_PRUNE=0, or a window that is not a whole number of days ≥ 1, keeps
+# it and names it instead. A stale _cache/ dir belongs to its domain or workspace, so
+# it is only named. A symlink is never followed.
 scratch_report() {
-    local days="${EXOBRAIN_SCRATCH_DAYS:-30}" entry rel newest age size
-    local stale=()
+    local days="${EXOBRAIN_SCRATCH_DAYS:-30}" entry rel newest age size kb
+    local prune=1
+    [[ "${EXOBRAIN_SCRATCH_PRUNE:-1}" == 0 || ! "$days" =~ ^[1-9][0-9]*$ ]] && prune=0
+    # BSD stat on macOS, GNU stat elsewhere.
+    local STAT_MTIME; if stat -f %m / >/dev/null 2>&1; then STAT_MTIME=(stat -f %m); else STAT_MTIME=(stat -c %Y); fi
+    local stale=() deleted=() deleted_kb=0
     while IFS= read -r entry; do
         [[ -n "$entry" && -e "$entry" ]] || continue
         # Anything touched inside the window clears the entry; the walk stops at the first.
         [[ -z "$(find "$entry" -type f -mtime "-$days" -print -quit 2>/dev/null)" ]] || continue
-        newest="$(find "$entry" -type f -print0 2>/dev/null | xargs -0 stat -f %m 2>/dev/null | sort -n | tail -1)"
+        newest="$(find "$entry" -type f -print0 2>/dev/null | xargs -0 "${STAT_MTIME[@]}" 2>/dev/null | sort -n | tail -1)"
         [[ -n "$newest" ]] || continue   # no files at all: an empty directory holds nothing
         age=$(( ( $(date +%s) - newest ) / 86400 ))
         size="$(du -sh "$entry" 2>/dev/null | cut -f1)"
         rel="${entry#"$MAIN"/}"
+        if (( prune )) && [[ "$entry" == "$MAIN/tmp/"* && ! -L "$entry" ]]; then
+            kb="$(du -sk "$entry" 2>/dev/null | cut -f1)"
+            if rm -rf -- "$entry" 2>/dev/null && [[ ! -e "$entry" ]]; then
+                deleted+=("$rel — ${age}d untouched, ${size:-?}")
+                deleted_kb=$(( deleted_kb + ${kb:-0} ))
+                continue
+            fi
+        fi
         stale+=("$rel — ${age}d untouched, ${size:-?}")
     done < <(
         [[ -d "$MAIN/tmp" ]] && find "$MAIN/tmp" -mindepth 1 -maxdepth 1 2>/dev/null
         find "$MAIN/knowledge" "$MAIN/workspaces" -type d -name _cache -not -path '*/src/*' 2>/dev/null
     )
+    local shown
+    if [[ ${#deleted[@]} -gt 0 ]]; then
+        echo "🗑 deleted ${#deleted[@]} tmp/ entr$([[ ${#deleted[@]} -eq 1 ]] && echo y || echo ies) untouched for $days+ days ($(awk -v k="$deleted_kb" 'BEGIN { if (k >= 1048576) printf "%.1fG", k/1048576; else if (k >= 1024) printf "%.1fM", k/1024; else printf "%dK", k }')); EXOBRAIN_SCRATCH_PRUNE=0 keeps them:"
+        shown=0
+        for entry in ${deleted[@]+"${deleted[@]}"}; do
+            (( shown < 10 )) || { echo "  … and $(( ${#deleted[@]} - shown )) more"; break; }
+            echo "  - $entry"; shown=$((shown + 1))
+        done
+    fi
     [[ ${#stale[@]} -eq 0 ]] && return 0
     echo "⚠ ${#stale[@]} scratch entr$([[ ${#stale[@]} -eq 1 ]] && echo y || echo ies) untouched for $days+ days:"
-    local shown=0
+    shown=0
     for entry in ${stale[@]+"${stale[@]}"}; do
         (( shown < 10 )) || { echo "  … and $(( ${#stale[@]} - shown )) more"; break; }
         echo "  - $entry"; shown=$((shown + 1))
@@ -248,13 +280,17 @@ clock_line() {
     [[ "${off:3:2}" != "00" ]] && label+=":${off:3:2}"
     echo "Local time: $(date '+%a %-d %b %Y %H:%M %Z'), $label ($(date -u '+%a %-d %b %H:%M') UTC)"
 }
-clock_line
+(( CONNECTION_ONLY )) || clock_line
 
 # What the agent does with whatever this run reported: the closing line of any output.
 AGENT_LINE="  Agent: tell the person what this reports, then carry on with the task — connect-agent.sh and mounts.sh enable are theirs to run, git pull --ff-only in the main checkout is yours, and anything else is fixed only when asked."
 
 # 1. Configured at all?
 if [[ ! -f "$MAIN/.exobrain.json" ]]; then
+    if (( CONNECTION_ONLY )); then
+        echo "exobrain isn't set up in $MAIN (no .exobrain.json) — run: scripts/connect-agent.sh <claude|codex|openclaw>"
+        exit 1
+    fi
     echo "⚠ exobrain isn't set up in this checkout (no .exobrain.json)."
     echo "  Run: scripts/connect-agent.sh <claude|codex|openclaw>"
     compat_due_report
@@ -275,6 +311,10 @@ else
 fi
 
 if [[ ${#agents[@]} -eq 0 ]]; then
+    if (( CONNECTION_ONLY )); then
+        echo "no agent is connected in $MAIN — run: scripts/connect-agent.sh <claude|codex|openclaw>"
+        exit 1
+    fi
     echo "⚠ exobrain is configured but no agent is connected here."
     echo "  Run: scripts/connect-agent.sh <claude|codex|openclaw>"
     compat_due_report
@@ -299,6 +339,12 @@ for a in ${agents[@]+"${agents[@]}"}; do
         problems+=("$a: $broken stale link(s) under $td — run: scripts/connect-agent.sh $a --relink")
     fi
 done
+
+if (( CONNECTION_ONLY )); then
+    (( ${#problems[@]} == 0 )) && exit 0
+    printf '%s\n' ${problems[@]+"${problems[@]}"}
+    exit 1
+fi
 
 # fetch_age_s <git-common-dir> — seconds since origin was last fetched into that
 # repository (FETCH_HEAD's mtime); a very large number when it never was.

@@ -31,17 +31,3 @@ Run the two `grill.md` gates — read-back and spot-check quiz — probing the c
 ## Phase 6 — Deliver
 
 Move register leftovers the user explicitly consented to park into `open-questions.md` (nothing parked without consent). The source workspace stays untouched as the historical record; note the promotion in its `README.md` and append its `TIMELINE.md` row if it has `timeline: true`. Persist (shared foundation).
-
-## `--wip` — parallel-build WIP domains
-
-A **WIP domain** exists to let several people build one thing in parallel without colliding — not to document everything. Its conventions (the `.wip` suffix, design-and-intent-not-live-status, the dissolve-and-promote lifecycle) are in [`knowledge/exobrain/domains.md`](../../knowledge/exobrain/domains.md) → "WIP domains". Same adversarial discipline as above, opposite completeness goal: **plan up front as little as possible, but no less.**
-
-**Definition altitude — set it first.** How precisely is this project meant to be specified? Establish it with the curator explicitly before drafting depth is chosen or any question is asked: *"are exact metrics, data paths, and UI choices in scope now, or are those implementation's to answer?"* Record it in the WIP domain's README; note per-area deviations in the area file.
-
-**The two gates** — every open question found while drafting passes both:
-1. **Altitude gate** — at or above the project's definition altitude? Below-altitude questions are not grilled: park them as *answer during implementation* with an owner, or convert to named research tasks. Below-altitude *content* (proposals, mechanics from the corpus) isn't discarded — it lands in the stream's **Suggestions** section (preserved input the lead takes or leaves, never commitments).
-2. **Collision test** — *if we don't answer this now, will people working in parallel collide, or be blocked from starting, when it's answered later?* A failing question gets grilled **regardless of altitude**: architecture homes, shared contracts (canonical data model, adapter interfaces, extension points), ownership boundaries between areas, anything one area builds that another consumes, externally-binding choices. Grill = (at/above altitude AND substantial) OR collision-critical. Park everything else.
-
-**Two sub-modes.** *Bootstrap* (new WIP domain): scaffold a `wip`-type domain (`.wip` suffix), confirm the scope boundary against the long-horizon domains it borrows from, declare the lifecycle (dissolves at delivery, promote-back target) and the definition altitude in the README, plus the stream registry. *Area* (ingest one area into an existing WIP domain): read the area's corpus **in the original** (raw brain dumps/transcripts, not only summaries — summaries drop the below-altitude material that becomes Suggestions); write the stream folder (`streams/<area>/` — `README.md` + `open-questions.md`) at the project's altitude, routing every source item to **Decided** / **Suggestions** / **open question** / **left in the source**; self-check the sweep by grepping distinctive source terms against the stream files. Cross-stream items and citations live at the domain root (`open-questions.md`, `sources.md`), not in `_meta/`.
-
-Hold the altitude during the grill: when the conversation sinks below it, restate the question one level higher and note the detail as deferred; when the expert can't answer at altitude, step *up*, not down; when the honest answer is "we need to check," record a named research task with an owner rather than forcing a guess.

@@ -24,7 +24,7 @@ Crucially, an exobrain is **one implementation of a shared concept, not a fork o
 | [`agents.md`](agents.md) | Agent-agnostic content — per-agent sidecars, markers, injection surfaces, non-interference |
 | [`skills.md`](skills.md) | The skills system — registry, tiers, resolution, linker, fetcher, agent filtering, authoring craft |
 | [`tools.md`](tools.md) | External tools — the per-tool-doc catalog under `tools/`, scope overlays/resolution, `.exobrain.json` state |
-| [`domains.md`](domains.md) | How to structure a knowledge domain — directory layout, scope design, WIP (`.wip`) domains, the `TIMELINE.md` convention |
+| [`domains.md`](domains.md) | How to structure a knowledge domain — directory layout, scope design, the `TIMELINE.md` convention |
 | [`writing.md`](writing.md) | What holds for anything written here — the reader lens, spec craft (what stays in an auto-loaded spec), file names, branches, commits, and PRs |
 | [`authoring.md`](authoring.md) | How to write well-formed knowledge domains — horizon, current-state, synthesis, citations |
 | [`grill.md`](grill.md) | The interview discipline — distilling and curating knowledge through adversarial, one-question-at-a-time interrogation |

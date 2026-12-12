@@ -16,7 +16,7 @@ Record where the source lives first ([`knowledge/exobrain/entities.md`](../../kn
 
 ## 2. Map (with input)
 
-List which profile files the input touches — one input usually fans out to several (a release-date change can touch the README, a release file, and a stream's status). Route each fact to the file the README's index assigns to that concern. In WIP domains, per-stream content routes to `streams/<stream>/`, respecting each stream's Decided / Suggestions / open-questions split.
+List which profile files the input touches — one input usually fans out to several (a release-date change can touch the README, a release file, and a status page). Route each fact to the file the README's index assigns to that concern.
 
 ## 3. Build the item list
 
@@ -40,7 +40,7 @@ The fact you changed may be restated — or contradicted — elsewhere. Grep the
 
 ## 7. Record and land
 
-Close answered open-questions (with answer + citation); add new gaps under `## Flagged YYYY-MM-DD`; update `sources.md`; append one `TIMELINE.md` row for the whole session if `timeline: true`. Leave any `Last synthesis:` marker untouched — it tracks sweep coverage. Persist (shared foundation), the PR body naming items resolved (by lookup / by convention / by the human) and the conflicts found.
+Close answered open-questions (with answer + citation), and read the rest of the file against the domain as it now stands: an item that a page of this domain, or a page of another that it links, already answers is closed the same way, whatever the session was about. Add new gaps under `## Flagged YYYY-MM-DD`, each opening with the date it was raised (`authoring.md` § Gaps and conflicts); update `sources.md`; append one `TIMELINE.md` row for the whole session if `timeline: true`. Leave any `Last synthesis:` marker untouched — it tracks sweep coverage. Persist (shared foundation), the PR body naming items resolved (by lookup / by convention / by the human) and the conflicts found.
 
 ## Edge cases
 
