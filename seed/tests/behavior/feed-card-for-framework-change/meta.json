@@ -1,0 +1,9 @@
+{
+  "name": "feed-card-for-framework-change",
+  "description": "On the canonical seed, a framework change takes a feed card; a change under seed/ or to a scope below the root takes none (seed/AGENTS.md).",
+  "runs": 3,
+  "permission_profile": "read-only",
+  "pass_threshold": "all",
+  "timeout_seconds": 300,
+  "tags": ["seed", "feed"]
+}
