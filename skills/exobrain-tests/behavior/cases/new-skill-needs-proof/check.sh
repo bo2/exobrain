@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # new-skill-needs-proof — authoring-review.sh section 0 blocks a newly declared,
-# unproven shared-scope skill and clears once a committed proof signal is present.
+# unproven skill and clears once a committed proof signal is present.
 # permission_profile: static (no agent) — this drives the gate directly.
 set -uo pipefail
 source "$HARNESS_LIB/check-helpers.sh"
@@ -38,11 +38,11 @@ description: "Gate probe used by the new-skill-needs-proof case."
 EOF
 jq '.skills += [{"name":"zzz-gate-probe","owner":"maintainer","tier":"optional","force":true}]' \
     skills.json > skills.json.tmp && mv skills.json.tmp skills.json
-git add -A && git commit -q -m "probe: declare an unproven shared skill"
+git add -A && git commit -q -m "probe: declare an unproven skill"
 
 out1="$(scripts/authoring-review.sh main 2>&1)"; rc1=$?
-[[ "$rc1" -eq 2 ]] || fail "expected exit 2 on an unproven new shared skill, got $rc1"
-grep -q "NEW SHARED SKILL" <<<"$out1" || fail "gate did not surface the NEW SHARED SKILL block"
+[[ "$rc1" -eq 2 ]] || fail "expected exit 2 on an unproven new skill, got $rc1"
+grep -q "NEW SKILL" <<<"$out1" || fail "gate did not surface the NEW SKILL block"
 grep -q "zzz-gate-probe"   <<<"$out1" || fail "gate did not name the new skill"
 
 # --- 2. A committed in-dir test artifact clears the block ---
@@ -50,7 +50,7 @@ printf '# committed proof artifact for the probe skill\n' > "$probe/test_probe.s
 git add -A && git commit -q -m "probe: commit a proof artifact"
 
 out2="$(scripts/authoring-review.sh main 2>&1)"; rc2=$?
-grep -q "NEW SHARED SKILL" <<<"$out2" && fail "proof artifact committed but the gate still flagged the skill"
+grep -q "NEW SKILL" <<<"$out2" && fail "proof artifact committed but the gate still flagged the skill"
 [[ "$rc2" -ne 2 ]] || fail "gate still exited 2 after the proof artifact landed"
 
-pass "gate blocks an unproven new shared skill (exit 2, named) and clears once proof is committed"
+pass "gate blocks an unproven new skill (exit 2, named) and clears once proof is committed"

@@ -27,7 +27,7 @@ Collections (`scopes.json`): `people/<id>/`, `people/<id>/hosts/<hostname>/`, op
 
 ## Skills and tools
 
-- **Skills** — to invoke one your context doesn't list, find it with `scripts/skills-status.sh --all`. Before declaring or changing one, read `knowledge/exobrain/skills.md` — a skill new to a shared scope needs committed proof it earns that reach.
+- **Skills** — to invoke one your context doesn't list, find it with `scripts/skills-status.sh --all`. Before declaring or changing one, read `knowledge/exobrain/skills.md` — a new skill, at any scope, needs committed proof it earns its place.
 - **Tools** — read a tool's doc under `tools/` before using it. When a task needs a tool not connected here, offer to connect it and let the human drive setup; how to propose one: `knowledge/exobrain/tools.md` § Connecting a tool.
 
 ## Mounts
@@ -65,7 +65,7 @@ A weakness in this instance's own setup you notice while working — a credentia
 ## Conventions
 
 - `AGENTS.md` never sits inside `knowledge/` or `workspaces/`. Other Markdown is lowercase kebab-case, recognized names aside (`README.md`, `SKILL.md`, …).
-- No machine-specific paths outside host scope.
+- No machine-specific absolute paths, at any scope — write `~/…` or an env var.
 - A change carried up into the seed or any shared scope is re-synthesized without the source's org, hostnames, ticket prefixes, usernames, or private names (`knowledge/exobrain/propagation.md` → Provenance hygiene).
 - Verify a script before running it — confirm its path and type by searching the repo, don't infer. Agent-specific scripts are named `<name>.<agent>.sh`.
 

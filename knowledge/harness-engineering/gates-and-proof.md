@@ -20,7 +20,7 @@ Three layers, cheapest first, each scoped to what only it can check:
 
 Anything reaching beyond its author — a shared capability, auto-loaded context, standing automation — requires **committed** proof of value: a real run artifact, an eval result, a live usage citation. Testability is not proof; "it could be tested" scores as unproven. The escape hatch is narrowing reach to the author, where it imposes on no one — never waiving the bar. Apply the bar retroactively too: sweep the grandfathered corpus, prioritizing whatever is both imposed-on-everyone and unproven — and treat the sweep as open until its demotions actually land.
 
-*Resident enforcement: the shared-skill proof bar in [`../exobrain/skills.md`](../exobrain/skills.md), applied by `scripts/authoring-review.sh` at the land.*
+*Resident enforcement: the new-skill proof bar in [`../exobrain/skills.md`](../exobrain/skills.md), applied by `scripts/authoring-review.sh` at the land.*
 
 ## Verify the optimistic direction
 

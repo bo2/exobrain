@@ -2,8 +2,7 @@
 # covers: the machine-specific-path gate in validate-exobrain.sh (absolute home paths caught, relative paths through a home/ directory not, non-ASCII names reached through changed-paths.sh)
 # test-portable-paths.sh — the machine-specific-path check in
 # validate-exobrain.sh (AGENTS.md § Conventions: no absolute /Users/<someone>/ or
-# /home/<someone>/ paths outside host scope, because global and person scopes are
-# shared across machines).
+# /home/<someone>/ paths at any scope, host scopes included — write ~/… instead).
 #
 #   skills/exobrain-tests/unit/test-portable-paths.sh            # run all
 #   skills/exobrain-tests/unit/test-portable-paths.sh <pattern>  # filter by name
@@ -81,7 +80,7 @@ test_absolute_path_is_caught() {
         > workspaces/2026/09/x/README.md
     git add -A && git commit -qm change
     local out; out="$(check)"
-    assert_contains "$out" "machine-specific path" "an absolute /Users path must be caught" || return 1
+    assert_contains "$out" "machine-specific absolute path" "an absolute /Users path must be caught" || return 1
 }
 
 test_home_absolute_path_is_caught() {
@@ -90,7 +89,7 @@ test_home_absolute_path_is_caught() {
         > workspaces/2026/09/x/README.md
     git add -A && git commit -qm change
     local out; out="$(check)"
-    assert_contains "$out" "machine-specific path" "an absolute /home path must be caught" || return 1
+    assert_contains "$out" "machine-specific absolute path" "an absolute /home path must be caught" || return 1
 }
 
 test_relative_path_through_a_home_directory_is_not_caught() {
@@ -105,7 +104,7 @@ copy in `src/components/home/queue/QueuePanel.tsx:102`. See also
 EOF
     git add -A && git commit -qm change
     local out; out="$(check)"
-    assert_not_contains "$out" "machine-specific path" "a relative path through home/ is portable" || return 1
+    assert_not_contains "$out" "machine-specific absolute path" "a relative path through home/ is portable" || return 1
 }
 
 test_placeholder_form_is_not_caught() {
@@ -116,17 +115,21 @@ test_placeholder_form_is_not_caught() {
         > workspaces/2026/09/x/README.md
     git add -A && git commit -qm change
     local out; out="$(check)"
-    assert_not_contains "$out" "machine-specific path" "a placeholder is not a real path" || return 1
+    assert_not_contains "$out" "machine-specific absolute path" "a placeholder is not a real path" || return 1
 }
 
-test_host_scope_is_exempt() {
-    # Host scope is exactly where such a path belongs.
+test_host_scope_is_held_to_it_too() {
+    # Every scope alike: a host scope writes ~/… like any other.
     make_repo || return 1
     mkdir -p people/x/hosts/mac
     printf 'The checkout is at /%s/someone/dev/app.\n' "$U" > people/x/hosts/mac/AGENTS.md
     git add -A && git commit -qm change
     local out; out="$(check)"
-    assert_not_contains "$out" "machine-specific path" "host scope may carry absolute paths" || return 1
+    assert_contains "$out" "machine-specific absolute path" "a host scope is checked like any other" || return 1
+    printf 'The checkout is at ~/dev/app.\n' > people/x/hosts/mac/AGENTS.md
+    git add -A && git commit -qm "use ~"
+    out="$(check)"
+    assert_not_contains "$out" "machine-specific" "a ~/ path passes" || return 1
 }
 
 echo -e "\n${BOLD}portable paths — validate-exobrain.sh${RESET}\n"
@@ -134,7 +137,7 @@ run_test "an absolute /Users path is caught"            test_absolute_path_is_ca
 run_test "an absolute /home path is caught"             test_home_absolute_path_is_caught
 run_test "a relative path through home/ is not"         test_relative_path_through_a_home_directory_is_not_caught
 run_test "a /Users/<name>/ placeholder is not"          test_placeholder_form_is_not_caught
-run_test "host scope is exempt"                         test_host_scope_is_exempt
+run_test "a host scope is held to it too"               test_host_scope_is_held_to_it_too
 
 echo
 if [[ $TESTS_FAILED -gt 0 ]]; then

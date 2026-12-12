@@ -67,7 +67,7 @@ setup_repo() {
 }
 
 # declare_skills <repo> <name>... — write the global registry declaring each skill
-# at a shared scope (global), force-shared so it reaches everyone in the chain.
+# at the global scope, forced so it reaches everyone in the chain.
 declare_skills() {
     local repo="$1"; shift
     local nm rows=""
@@ -86,7 +86,7 @@ write_skill() {
         "$nm" "$nm" > "$repo/skills/$nm/SKILL.md"
 }
 
-# setup_skill_repo — fake exobrain whose `base` branch declares one unproven shared
+# setup_skill_repo — fake exobrain whose `base` branch declares one unproven
 # skill (grandfathered, since the gate only looks at what BASE lacks). HEAD is left
 # to the caller. Prints the repo path.
 setup_skill_repo() {
@@ -280,9 +280,9 @@ test_violation_exits_nonzero() {
     assert_contains "$o" "knowledge/sample/profile.md" "the finding is surfaced"
 }
 
-# The proof gate reads a registry name absent at BASE as a new shared skill. A
+# The proof gate reads a registry name absent at BASE as a new skill. A
 # rename presents exactly that, while changing nothing about the skill's reach —
-# so it must pass, or renaming any shared skill becomes unlandable.
+# so it must pass, or renaming any skill becomes unlandable.
 test_renamed_shared_skill_grandfathered() {
     local r; r="$(setup_skill_repo)"; make_fake_engine
     git -C "$r" mv skills/demo-alpha skills/demo-beta
@@ -291,14 +291,14 @@ test_renamed_shared_skill_grandfathered() {
     git -C "$r" add -A; git -C "$r" commit -q -m rename --no-gpg-sign
     local o rc
     o="$(run_review "$r" "AUTHORING-OK" 2>&1)" && rc=0 || rc=$?
-    assert_eq 0 "$rc" "a renamed shared skill does not trip the proof gate" || { echo "$o"; return 1; }
+    assert_eq 0 "$rc" "a renamed skill does not trip the proof gate" || { echo "$o"; return 1; }
 }
 
 # The rename that rewords as it moves. A skill renamed *and* substantially
 # rewritten leaves its SKILL.md below git's similarity threshold, so the one file
 # that would prove the rename is exactly the one that fails to pair. A sibling
 # file carried across is the same evidence, and the gate has to accept it —
-# otherwise "rename a shared skill freely" holds only for renames that change
+# otherwise "rename a skill freely" holds only for renames that change
 # nothing else.
 test_reworded_rename_grandfathered() {
     local r; r="$(setup_skill_repo)"; make_fake_engine
@@ -325,7 +325,7 @@ test_reworded_rename_grandfathered() {
 }
 
 # The counterpart guard: grandfathering a rename must not blunt the gate for a
-# genuinely new, unproven shared skill.
+# genuinely new, unproven skill.
 test_new_shared_skill_still_blocked() {
     local r; r="$(setup_skill_repo)"; make_fake_engine
     write_skill "$r" demo-gamma
@@ -333,11 +333,30 @@ test_new_shared_skill_still_blocked() {
     git -C "$r" add -A; git -C "$r" commit -q -m add --no-gpg-sign
     local o rc
     o="$(run_review "$r" "AUTHORING-OK" 2>&1)" && rc=0 || rc=$?
-    assert_eq 2 "$rc" "an unproven new shared skill still blocks the land" || return 1
+    assert_eq 2 "$rc" "an unproven new skill still blocks the land" || return 1
     assert_contains "$o" "demo-gamma" "the blocking skill is named" || return 1
     # Ahead of a behavior run the gate stays open: the run is what makes the proof.
     o="$(cd "$r" && PATH="$FAKE_BIN:$PATH" FAKE_OUT="AUTHORING-OK" bash scripts/authoring-review.sh base --before-run 2>&1)" && rc=0 || rc=$?
     assert_eq 0 "$rc" "--before-run leaves the proof gate open" || { echo "$o"; return 1; }
+}
+
+# Every scope is held to the same bar: a new skill declared in a person or a host
+# scope is gated exactly like a global one.
+test_person_and_host_scope_skills_are_gated() {
+    local r sd; r="$(setup_skill_repo)"; make_fake_engine
+    printf '{"scopes":[{"type":"person","collection":"people"},{"type":"host","collection":"hosts"}]}\n' > "$r/scopes.json"
+    for sd in people/alex people/alex/hosts/laptop; do
+        mkdir -p "$r/$sd/skills/mine-${sd##*/}"
+        printf '# %s\n' "$sd" > "$r/$sd/AGENTS.md"
+        printf -- '---\nname: mine-%s\ndescription: "A demo skill."\n---\n\n# Mine\n' "${sd##*/}" > "$r/$sd/skills/mine-${sd##*/}/SKILL.md"
+        printf '{ "skills": [ { "name": "mine-%s", "owner": "alex", "tier": "optional" } ] }\n' "${sd##*/}" > "$r/$sd/skills.json"
+    done
+    git -C "$r" add -A; git -C "$r" commit -q -m add --no-gpg-sign
+    local o rc
+    o="$(run_review "$r" "AUTHORING-OK" 2>&1)" && rc=0 || rc=$?
+    assert_eq 2 "$rc" "an unproven person- or host-scope skill blocks the land" || { echo "$o"; return 1; }
+    assert_contains "$o" "mine-alex (people/alex)" "the person-scope skill is named" || return 1
+    assert_contains "$o" "mine-laptop (people/alex/hosts/laptop)" "the host-scope skill is named"
 }
 
 test_opt_out_skips_only_the_model() {
@@ -427,9 +446,10 @@ EOF
 
 run_test "proxy env stripped from engine call"  test_proxy_stripped_from_engine
 run_test "reported violation exits non-zero"    test_violation_exits_nonzero
-run_test "renamed shared skill grandfathered"   test_renamed_shared_skill_grandfathered
+run_test "renamed skill grandfathered"          test_renamed_shared_skill_grandfathered
 run_test "reworded rename grandfathered"        test_reworded_rename_grandfathered
-run_test "new unproven shared skill blocked"    test_new_shared_skill_still_blocked
+run_test "new unproven skill blocked"           test_new_shared_skill_still_blocked
+run_test "a person or host scope is held to it too" test_person_and_host_scope_skills_are_gated
 run_test "--repo and --lens: another checkout, the lens ahead of the diff, workspaces in scope" test_repo_and_lens
 run_test "a mount lens fails closed; the instance and no lens stay open" test_mount_lens_fails_closed
 run_test "AUTHORING-OK counts only as a whole line" test_ok_token_is_a_whole_line
