@@ -15,7 +15,7 @@ The `connect-agent.sh` ecosystem wires repo content into each agent's context �
 | `.claude/connected-scopes.md` *(generated)* | A manifest of `@-import`s to each connected deeper scope's source `AGENTS.md`/`CLAUDE.md`, shallow→deep — referenced by relative path, not copied, so scope edits show up without a recompose. |
 | `.claude/optional-skills.md` *(generated)* | The Claude-filtered optional-skills index. |
 | `AGENTS.override.md` *(generated, Codex)* | Codex surface — the full composition (root `AGENTS.md` + root sidecar + deeper-scope specs + index) written to an in-repo, gitignored `AGENTS.override.md`, which Codex reads natively and which outranks `AGENTS.md` at the same directory level (so it must carry the root spec too). |
-| `~/.openclaw/workspace/USER.md` *(generated)* | OpenClaw surface — the same composed context inlined between markers, since OpenClaw has no `@-import` primitive. |
+| `~/.openclaw/workspace/AGENTS.md` *(generated)* | OpenClaw surface — the same composed context inlined between markers under a fixed header, since OpenClaw has no `@-import` primitive; the connector writes the file whole, and `SOUL.md` beside it as a stub that defers to it. |
 | `.claude/CLAUDE.md` · `.codex` · `.openclaw` | Per-agent markers (generated, gitignored) — which agents this checkout connects. `--relink` silently skips agents without a marker, and with no agent named relinks every agent that has one. |
 | `.exobrain.json` *(gitignored)* | Saved per-machine config — identity, per-tool and per-mount state. Keys: [`tools.md`](tools.md) § State: `.exobrain.json`. |
 | `scopes.json` · `scopes.schema.json` | Type labels for the scope collections (cosmetic — the `AGENTS.md` flags a scope) and the optional word budgets for auto-loaded context. See [`scopes.md`](scopes.md). |
@@ -28,7 +28,7 @@ The `connect-agent.sh` ecosystem wires repo content into each agent's context �
 | `skills/exobrain-tests/unit/run.sh` | The unit suite's runner. It discovers every harness — a `test-<name>.sh` in the suite's own `unit/`, in a skill's `tests/unit/`, or in a scope's `tests/unit/` — and `run.sh --list` prints each one with what it covers, from the harness's own `# covers:` line. That listing is the list of harnesses; `--harnesses <names>` runs a selection, and `--affected <base>` the harnesses a branch's change reaches, or every one when it cannot tell (`land.sh` runs it so, last before the push). |
 | `skills/exobrain-tests/` · `seed/skills/seed-tests/` | The instance self-test skill, three sub-suites: `unit/` (deterministic, no agent — harnesses sit beside what they test; see its SKILL.md § Add a unit harness), `behavior/` (hermetic, agent-driven — runs concrete tasks against a snapshot copy) and `onboarding/` (non-hermetic — fresh Docker machine → clone the instance's origin → connect → healthcheck/validator; optional headless-agent e2e; per-case requirements skip when unmet). `seed-tests` is seed-only — builds an instance from the seed, then runs its unit + behavior suites against it. See § Skills system. |
 
-**Verifying a connector/wiring change** (`connect-agent.sh`, `skills-registry.sh`, `fetch-external-skills.sh`, the injection): first run `skills/exobrain-tests/unit/run.sh --harnesses connect-agent` for the fixture-level logic. Then wire a real checkout with `connect-agent.sh <agent> --wire-sandbox` (see [`agents.md`](agents.md) § `connect-agent.sh` end-to-end for its write envelope and the openclaw guard), and spot-check the agent's surface — for Claude that `.claude/connected-scopes.md` + `.claude/optional-skills.md` exist and every manifest `@-import` resolves to a real file; for Codex that the generated in-repo `AGENTS.override.md` holds the expected scopes, for OpenClaw that the marker block in `USER.md` does — plus the `.claude/` and `.agents/skills/` dirs. Finally run `scripts/validate-exobrain.sh` for conventions.
+**Verifying a connector/wiring change** (`connect-agent.sh`, `skills-registry.sh`, `fetch-external-skills.sh`, the injection): first run `skills/exobrain-tests/unit/run.sh --harnesses connect-agent` for the fixture-level logic. Then wire a real checkout with `connect-agent.sh <agent> --wire-sandbox` (see [`agents.md`](agents.md) § `connect-agent.sh` end-to-end for its write envelope and the openclaw guard), and spot-check the agent's surface — for Claude that `.claude/connected-scopes.md` + `.claude/optional-skills.md` exist and every manifest `@-import` resolves to a real file; for Codex that the generated in-repo `AGENTS.override.md` holds the expected scopes, for OpenClaw that the marker block in the workspace `AGENTS.md` does — plus the `.claude/` and `.agents/skills/` dirs. Finally run `scripts/validate-exobrain.sh` for conventions.
 
 ## Git hooks
 
@@ -84,7 +84,7 @@ Physical skill directories at any scope, inert until declared in a `skills.json`
 | `scripts/skills-validate.sh` | Verify declarations have directories and overrides reference real declarations. |
 | `scripts/skills-promote.sh` | Opt a skill in/out (override) or `--force` a declaration, without hand-editing JSON. |
 | `scripts/fetch-external-skills.sh` | Fetch external (third-party) skills declared with `source`. |
-| optional-skills index *(generated)* | Index of optional-tier skills, one capped row each under the path the rows share ([`skills.md`](skills.md) § Index rows), read on demand — `.claude/optional-skills.md` (Claude), or inlined into `AGENTS.override.md` (Codex) / `~/.openclaw/workspace/USER.md` (OpenClaw). |
+| optional-skills index *(generated)* | Index of optional-tier skills, one capped row each under the path the rows share ([`skills.md`](skills.md) § Index rows), read on demand — `.claude/optional-skills.md` (Claude), or inlined into `AGENTS.override.md` (Codex) / `~/.openclaw/workspace/AGENTS.md` (OpenClaw). |
 
 The global skills are the declarations in the root `skills.json`; `scripts/skills-status.sh --all` catalogs every declared skill across scopes, with its home scope, owner, and tier.
 
@@ -96,7 +96,7 @@ The per-tool catalog of external data sources — see [`tools.md`](tools.md).
 |---|---|
 | `tools/*.md` | The catalog: one self-contained doc per tool (its presence at a scope *is* its registration). The seed ships `tools/README.md` + `tools/example-tool.md` (a template); add a doc per tool you connect, with group/person/host overlays as needed. |
 | `.exobrain.json` *(gitignored)* | Per-machine, per-tool connection state (the `tools` block). |
-| tools index *(generated)* | Flat catalog of every visible tool doc (name + the first sentence of its purpose, under the doc path the rows share), composed into each agent's surface like the optional-skills index — `.claude/tools-index.md` (Claude), or inlined into `AGENTS.override.md` (Codex) / `~/.openclaw/workspace/USER.md` (OpenClaw). Visibility only; connection stays per-machine in `.exobrain.json`. |
+| tools index *(generated)* | Flat catalog of every visible tool doc (name + the first sentence of its purpose, under the doc path the rows share), composed into each agent's surface like the optional-skills index — `.claude/tools-index.md` (Claude), or inlined into `AGENTS.override.md` (Codex) / `~/.openclaw/workspace/AGENTS.md` (OpenClaw). Visibility only; connection stays per-machine in `.exobrain.json`. |
 | `exobrain-tools` skill | Drives the catalog: `onboard` / `status` / `add` / `refresh` / `doctor` over the connected scope chain. |
 | `scripts/envfile.py` | The one reader/writer of `.env` for a tool client that rotates a token: a save replaces the file atomically (temp file + `os.replace`) under a lock beside it, follows a worktree's symlinked `.env` to the real file, and never prints a value. Imported as a sibling by a script under `scripts/`. |
 
@@ -109,7 +109,7 @@ The durable knowledge areas — see [`domains.md`](domains.md).
 | Artifact | Role |
 |---|---|
 | `knowledge/*/README.md` | Each domain's entry point — frontmatter (`name`, `type`, `curator`, `summary`) + TL;DR + file index. The first sentence of the one-line `summary:` is the domain's knowledge-index row. |
-| knowledge index *(generated)* | Flat catalog of every knowledge domain (name + `summary:`, under the README path the rows share), composed into each agent's surface like the tools index — `.claude/knowledge-index.md` (Claude), or inlined into `AGENTS.override.md` (Codex) / `~/.openclaw/workspace/USER.md` (OpenClaw). Root-only and unscoped (no tiers/overlays), followed by one section per mount — its purpose, audience, and one row per held domain with the charter's own description, never text the mount's audience wrote ([`mounts.md`](mounts.md)); a function of the committed READMEs, `mounts.json`, and this machine's mount state, regenerated on relink. |
+| knowledge index *(generated)* | Flat catalog of every knowledge domain (name + `summary:`, under the README path the rows share), composed into each agent's surface like the tools index — `.claude/knowledge-index.md` (Claude), or inlined into `AGENTS.override.md` (Codex) / `~/.openclaw/workspace/AGENTS.md` (OpenClaw). Root-only and unscoped (no tiers/overlays), followed by one section per mount — its purpose, audience, and one row per held domain with the charter's own description, never text the mount's audience wrote ([`mounts.md`](mounts.md)); a function of the committed READMEs, `mounts.json`, and this machine's mount state, regenerated on relink. |
 | `exobrain-knowledge` skill | Builds and maintains knowledge domains (`create` / `distill` / `curate` / `update`), including setting and refreshing each README's `summary:`. |
 
 ## Git workflow
@@ -140,7 +140,7 @@ How one body of content serves Claude, Codex, and OpenClaw without bleed — see
 |---|---|
 | Per-scope sidecars `CLAUDE.md` / `CODEX.md` / `OPENCLAW.md` | Agent-specific content at any scope; composed only for the matching agent. |
 | `<name>.<agent>.sh` script suffix | Agent-specific script variant; invokers pick the right one. |
-| Per-agent surface | Each agent owns its surface and no two write the same file: Claude `@-import`s `.claude/connected-scopes.md` plus the generated indexes; Codex reads a generated in-repo `AGENTS.override.md`; OpenClaw gets the same context inlined into `USER.md` via marker block. |
+| Per-agent surface | Each agent owns its surface and no two write the same file: Claude `@-import`s `.claude/connected-scopes.md` plus the generated indexes; Codex reads a generated in-repo `AGENTS.override.md`; OpenClaw gets the same context inlined into its workspace `AGENTS.md`, which the connector writes whole. |
 | Non-interference | The linker and fetcher filter by `agent` / `skipAgents`, so one agent's artifacts never enter another's context. |
 
 ## Propagation

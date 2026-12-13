@@ -151,8 +151,9 @@ add_domain() {
 write_config() { printf '{"connected_scopes":["%s"],"agents":["%s"]}\n' "$2" "${3:-claude}" > "$1/.exobrain.json"; }
 
 # fake_openclaw — a stand-in `openclaw` CLI for the connector's runtime-config step:
-# `config get <path> --json` / `config set --batch-json <ops>` over a JSON file,
-# every argv logged. Every wiring helper points OPENCLAW_BIN at it, so no test
+# `config file` (the path of the JSON state; FAKE_NO_CONFIG_FILE=1 makes it an
+# unsupported command), `config get <path> --json` / `config set --batch-json <ops>`
+# over that file, every argv logged. Every wiring helper points OPENCLAW_BIN at it, so no test
 # reaches a real openclaw binary or its config.
 fake_openclaw() {
     mkdir -p "$TEST_DIR/bin"
@@ -162,6 +163,9 @@ fake_openclaw() {
 STATE="$TEST_DIR/oc-config.json"
 echo "\$*" >> "$TEST_DIR/oc-calls.txt"
 case "\$1 \$2" in
+  "config file")
+    [[ "\${FAKE_NO_CONFIG_FILE:-}" == 1 ]] && { echo "fake openclaw: unsupported: \$*" >&2; exit 2; }
+    echo "\$STATE" ;;
   "config get")
     v="\$(jq -c --arg p "\$3" 'getpath(\$p | split("."))' "\$STATE")"
     if [[ "\$v" == "null" ]]; then echo '{"ok":false}'; exit 1; fi
@@ -716,18 +720,18 @@ test_codex_indexes_inlined_not_in_home() {
 }
 
 # A sandbox wiring advertised as side-effect-free must refuse the one default that isn't:
-# openclaw's USER.md targets the real home config dir when the override is unset.
+# openclaw's AGENTS.md targets the real home config dir when the override is unset.
 test_wire_openclaw_refuses_without_workspace() {
     local r out; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
     write_config "$r" people/alice/hosts/h1 openclaw
     out="$(cd "$r" && env "HOME=$TEST_DIR/hm" "CODEX_HOME=$TEST_DIR/codex" "OPENCLAW_WORKSPACE=" \
         bash scripts/connect-agent.sh openclaw --wire-sandbox 2>&1)" && { echo "should refuse"; return 1; }
     assert_contains "$out" "OPENCLAW_WORKSPACE" "error names the override" || return 1
-    assert_no_file "$TEST_DIR/hm/.openclaw/workspace/USER.md" "nothing written to home workspace"
+    assert_no_file "$TEST_DIR/hm/.openclaw/workspace/AGENTS.md" "nothing written to home workspace"
 }
 
 # ---------------------------------------------------------------------------
-# Tests — OpenClaw surface (USER.md marker block)
+# Tests — OpenClaw surface (workspace AGENTS.md marker block)
 # ---------------------------------------------------------------------------
 
 test_openclaw_indexes_inlined_not_in_home() {
@@ -737,7 +741,7 @@ test_openclaw_indexes_inlined_not_in_home() {
     add_domain "$r" health "Conditions, meds, providers, and insurance."
     write_config "$r" people/alice/hosts/h1 openclaw
     wire_sandbox "$r" openclaw >/dev/null 2>&1 || return 1
-    local u; u="$(cat "$TEST_DIR/ocw/USER.md")"
+    local u; u="$(cat "$TEST_DIR/ocw/AGENTS.md")"
     assert_contains "$u" "<!-- scope: root -->" "root AGENTS.md inlined" || return 1
     [[ "$u" == *"<!-- scope: root -->"*"<!-- scope: people/alice -->"* ]] \
         || { echo "root AGENTS.md must come before the deeper scopes"; return 1; }
@@ -747,13 +751,114 @@ test_openclaw_indexes_inlined_not_in_home() {
     assert_contains "$u" "optme" "optional skill row inlined" || return 1
     assert_contains "$u" "github" "tool row inlined" || return 1
     assert_contains "$u" "health" "domain row inlined" || return 1
-    # USER.md is the surface; no index files alongside it.
+    # AGENTS.md is the surface; no index files alongside it.
     assert_no_file "$TEST_DIR/ocw/optional-skills.md" "no optional-skills.md in OPENCLAW_WORKSPACE" || return 1
     assert_no_file "$TEST_DIR/ocw/tools-index.md" "no tools-index.md in OPENCLAW_WORKSPACE" || return 1
     assert_no_file "$TEST_DIR/ocw/knowledge-index.md" "no knowledge-index.md in OPENCLAW_WORKSPACE" || return 1
-    # USER.md is the surface; skills/ is OpenClaw's always-tier link dir. Nothing else.
-    assert_eq "USER.md skills" "$(dir_listing "$TEST_DIR/ocw")" \
-        "only USER.md + the skills link dir written to OPENCLAW_WORKSPACE"
+    # AGENTS.md is the surface and SOUL.md the stub that defers to it; skills/ is
+    # OpenClaw's always-tier link dir. Nothing else: USER.md is never created, since
+    # OpenClaw injects at most 4000 chars of it.
+    assert_eq "AGENTS.md SOUL.md skills" "$(dir_listing "$TEST_DIR/ocw")" \
+        "only AGENTS.md, the SOUL.md stub + the skills link dir written to OPENCLAW_WORKSPACE"
+}
+
+# The connector owns the workspace AGENTS.md whole: the runtime's seeded text is kept
+# once beside it as AGENTS.pre-exobrain.md and never rides into the prompt again.
+test_openclaw_agents_md_owned_whole() {
+    local r; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    write_config "$r" people/alice/hosts/h1 openclaw
+    mkdir -p "$TEST_DIR/ocw"
+    printf '# AGENTS.md\n\nRuntime conventions.\n\n<!-- BEGIN exobrain -->\nold block\n<!-- END exobrain -->\n\n## Group chats\n\nStay quiet.\n' > "$TEST_DIR/ocw/AGENTS.md"
+    local out; out="$(wire_sandbox "$r" openclaw 2>&1)" || { echo "$out"; return 1; }
+    local a; a="$(cat "$TEST_DIR/ocw/AGENTS.md")"
+    [[ "$a" == "<!-- Auto-generated by connect-agent.sh"*"# AGENTS.md"*"<!-- BEGIN exobrain -->"*"<!-- scope: root -->"*"<!-- END exobrain -->" ]] \
+        || { echo "AGENTS.md must be the header plus the block, nothing else: $a"; return 1; }
+    assert_not_contains "$a" "Runtime conventions." "runtime text no longer in AGENTS.md" || return 1
+    assert_not_contains "$a" "Stay quiet." "text below the old block no longer in AGENTS.md" || return 1
+    assert_not_contains "$a" "old block" "old block content replaced" || return 1
+    local k; k="$(cat "$TEST_DIR/ocw/AGENTS.pre-exobrain.md")"
+    assert_contains "$k" "Runtime conventions." "runtime text kept aside" || return 1
+    assert_contains "$k" "Stay quiet." "text below the old block kept aside" || return 1
+    assert_not_contains "$k" "old block" "the old block itself is not kept" || return 1
+    assert_contains "$out" "kept as AGENTS.pre-exobrain.md" "run names where the text went" || return 1
+    assert_contains "$out" "AGENTS.md is " "run reports the surface size against the budget"
+}
+
+# A second run regenerates the same file without a warning or a second copy aside.
+test_openclaw_agents_md_regeneration_is_quiet() {
+    local r; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    write_config "$r" people/alice/hosts/h1 openclaw
+    wire_sandbox "$r" openclaw >/dev/null 2>&1 || return 1
+    local first; first="$(cat "$TEST_DIR/ocw/AGENTS.md")"
+    local out; out="$(wire_sandbox "$r" openclaw 2>&1)" || { echo "$out"; return 1; }
+    assert_not_contains "$out" "carried text outside" "header-only file is not reported" || return 1
+    assert_no_file "$TEST_DIR/ocw/AGENTS.pre-exobrain.md" "nothing kept aside" || return 1
+    assert_eq "$first" "$(cat "$TEST_DIR/ocw/AGENTS.md")" "the same file both times" || return 1
+    assert_contains "$out" "AGENTS.md (generated)"
+}
+
+# COMPAT 0002 (remove after 2027-03-13) — both USER.md migration tests go with the shim.
+# A block an earlier connect put in USER.md is removed, the human text around it is
+# kept and named as still injected; a USER.md that was only the block goes entirely.
+test_openclaw_user_md_block_removed_text_kept() {
+    local r; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    write_config "$r" people/alice/hosts/h1 openclaw
+    mkdir -p "$TEST_DIR/ocw"
+    printf '# USER.md\n\nCall me Alex.\n\n<!-- BEGIN exobrain -->\nold surface\n<!-- END exobrain -->\n' > "$TEST_DIR/ocw/USER.md"
+    local out; out="$(wire_sandbox "$r" openclaw 2>&1)" || { echo "$out"; return 1; }
+    local u; u="$(cat "$TEST_DIR/ocw/USER.md")"
+    assert_contains "$u" "Call me Alex." "human text kept" || return 1
+    assert_not_contains "$u" "old surface" "the stale block is gone" || return 1
+    assert_not_contains "$u" "BEGIN exobrain" "its markers too" || return 1
+    assert_contains "$out" "stale exobrain block removed" || return 1
+    assert_contains "$out" "USER.md exists" "what is left is named as still injected" || return 1
+    assert_contains "$(cat "$TEST_DIR/ocw/AGENTS.md")" "<!-- scope: root -->" "the surface is in AGENTS.md"
+}
+test_openclaw_user_md_of_only_the_block_is_removed() {
+    local r; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    write_config "$r" people/alice/hosts/h1 openclaw
+    mkdir -p "$TEST_DIR/ocw"
+    printf '<!-- BEGIN exobrain -->\nold surface\n<!-- END exobrain -->\n' > "$TEST_DIR/ocw/USER.md"
+    local out; out="$(wire_sandbox "$r" openclaw 2>&1)" || { echo "$out"; return 1; }
+    assert_no_file "$TEST_DIR/ocw/USER.md" "a file that was only the block is gone" || return 1
+    assert_contains "$out" "it held only the stale exobrain block" || return 1
+    assert_not_contains "$out" "USER.md exists" "nothing left to warn about"
+}
+
+# SOUL.md: written as the stub when absent or already the connector's; a hand-written
+# one is left alone and named, since OpenClaw injects it as the persona to follow.
+test_openclaw_soul_stub_and_hand_written_soul() {
+    local r; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    write_config "$r" people/alice/hosts/h1 openclaw
+    local out; out="$(wire_sandbox "$r" openclaw 2>&1)" || { echo "$out"; return 1; }
+    local s; s="$(cat "$TEST_DIR/ocw/SOUL.md")"
+    assert_contains "$s" "follow the exobrain block" "stub defers to the block" || return 1
+    assert_contains "$out" "SOUL.md (stub)" || return 1
+    printf '# SOUL.md\n\n- Be terse.\n' > "$TEST_DIR/ocw/SOUL.md"
+    out="$(wire_sandbox "$r" openclaw 2>&1)" || { echo "$out"; return 1; }
+    assert_eq "$(printf '# SOUL.md\n\n- Be terse.')" "$(cat "$TEST_DIR/ocw/SOUL.md")" "hand-written SOUL.md untouched" || return 1
+    assert_contains "$out" "SOUL.md is hand-written" "run names the persona file"
+}
+
+# MEMORY.md at the workspace root is injected into every direct chat; the run says so
+# and leaves the file, since what is durable in it must first be moved by hand.
+test_openclaw_memory_md_warned_not_deleted() {
+    local r; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    write_config "$r" people/alice/hosts/h1 openclaw
+    mkdir -p "$TEST_DIR/ocw"; printf '# MEMORY.md\n\n- A lesson.\n' > "$TEST_DIR/ocw/MEMORY.md"
+    local out; out="$(wire_sandbox "$r" openclaw 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "MEMORY.md exists" || return 1
+    assert_eq "$(printf '# MEMORY.md\n\n- A lesson.')" "$(cat "$TEST_DIR/ocw/MEMORY.md")" "MEMORY.md left for the human to sweep"
+}
+
+# Past the per-file budget OpenClaw keeps a head and a tail; the connect says so and
+# still completes.
+test_openclaw_oversize_surface_warned() {
+    local r; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    write_config "$r" people/alice/hosts/h1 openclaw
+    python3 -c "print('x' * 81000)" > "$r/AGENTS.md"
+    local out; out="$(wire_sandbox "$r" openclaw 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "over the 80000-char per-file bootstrap budget" "oversize surface warned"
 }
 
 # ---------------------------------------------------------------------------
@@ -1314,7 +1419,7 @@ test_openclaw_runtime_config_reconciled() {
     declare_skill "$r" people/alice a-skill always force
     write_config "$r" people/alice/hosts/h1 openclaw
     fake_openclaw
-    echo '{"skills":{"load":{"allowSymlinkTargets":["/kept/root"]}},"tools":{"deny":["browser"]},"agents":{"defaults":{"bootstrapTotalMaxChars":200000}}}' > "$TEST_DIR/oc-config.json"
+    echo '{"skills":{"load":{"allowSymlinkTargets":["/kept/root"]}},"tools":{"deny":["browser"]},"agents":{"defaults":{"bootstrapTotalMaxChars":200000,"skills":["weather"]}},"plugins":{"entries":{"openai":{"enabled":true}}}}' > "$TEST_DIR/oc-config.json"
     connect_flags "$r" openclaw >/dev/null 2>&1 || return 1
     local real; real="$(cd "$r" && pwd -P)"
     assert_eq "$(jq -nc --arg a "$real/skills" --arg b "$real/people/alice/skills" '[$a, $b, "/kept/root"] | sort')" \
@@ -1322,7 +1427,44 @@ test_openclaw_runtime_config_reconciled() {
     assert_eq '["browser","skill_workshop"]' "$(oc_config '.tools.deny | sort')" "skill_workshop denied beside the kept entry" || return 1
     assert_eq '"off"' "$(oc_config '.skills.workshop.autonomous.mode')" "Workshop autonomy off" || return 1
     assert_eq '80000' "$(oc_config '.agents.defaults.bootstrapMaxChars')" "per-file bootstrap budget raised to its floor" || return 1
-    assert_eq '200000' "$(oc_config '.agents.defaults.bootstrapTotalMaxChars')" "a larger human-set total budget stays"
+    assert_eq '200000' "$(oc_config '.agents.defaults.bootstrapTotalMaxChars')" "a larger human-set total budget stays" || return 1
+    # The thin-runtime keys: runtime-written memory off, only the linked skills (plus
+    # what the human listed) in the prompt, the OpenAI plugin's tone layer off.
+    assert_eq 'false' "$(oc_config '.plugins.entries["memory-core"].config.dreaming.enabled')" "dreaming off" || return 1
+    assert_eq 'false' "$(oc_config '.agents.defaults.compaction.memoryFlush.enabled')" "pre-compaction memory flush off" || return 1
+    assert_eq '["a-skill","g-skill","weather"]' "$(oc_config '.agents.defaults.skills')" "linked skill names unioned with the human's list" || return 1
+    assert_eq '"off"' "$(oc_config '.plugins.entries.openai.config.personality')" "OpenAI tone layer off"
+}
+
+# Without an OpenAI plugin entry no personality key is written, and without a human
+# skills list the allowlist is exactly the linked skills' frontmatter names.
+test_openclaw_thin_keys_only_where_they_apply() {
+    local r; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    declare_skill "$r" people/alice a-skill always force
+    write_config "$r" people/alice/hosts/h1 openclaw
+    connect_flags "$r" openclaw >/dev/null 2>&1 || return 1
+    assert_eq 'null' "$(oc_config '.plugins.entries.openai')" "no OpenAI entry created" || return 1
+    assert_eq '["a-skill"]' "$(oc_config '.agents.defaults.skills')" "allowlist is the linked skill" || return 1
+    assert_eq 'false' "$(oc_config '.plugins.entries["memory-core"].config.dreaming.enabled')" "dreaming written false even when unset"
+}
+
+# A model routed through the Claude CLI runtime runs inside Claude Code; its user
+# settings get auto-memory off, other settings untouched. No routing, no write.
+test_openclaw_claude_auto_memory_off_for_cli_runtime() {
+    local r; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    write_config "$r" people/alice/hosts/h1 openclaw
+    fake_openclaw
+    echo '{"agents":{"defaults":{"models":{"anthropic/claude-x":{"agentRuntime":{"id":"claude-cli"}}}}}}' > "$TEST_DIR/oc-config.json"
+    mkdir -p "$TEST_DIR/home/.claude"; echo '{"model":"opus","theme":"dark"}' > "$TEST_DIR/home/.claude/settings.json"
+    local out; out="$(connect_flags "$r" openclaw 2>&1)" || { echo "$out"; return 1; }
+    assert_eq 'false' "$(jq -c '.autoMemoryEnabled' "$TEST_DIR/home/.claude/settings.json")" "auto-memory off" || return 1
+    assert_eq '"opus"' "$(jq -c '.model' "$TEST_DIR/home/.claude/settings.json")" "other settings kept" || return 1
+    assert_contains "$out" "Claude auto-memory off" || return 1
+    # No Claude CLI routing: the settings are not touched.
+    echo '{"agents":{"defaults":{}}}' > "$TEST_DIR/oc-config.json"
+    echo '{"model":"opus"}' > "$TEST_DIR/home/.claude/settings.json"
+    relink "$r" openclaw >/dev/null 2>&1 || return 1
+    assert_eq '{"model":"opus"}' "$(jq -c . "$TEST_DIR/home/.claude/settings.json")" "settings untouched without the routing"
 }
 
 test_openclaw_indexes_knowledge_domains() {
@@ -1373,6 +1515,37 @@ test_openclaw_runtime_config_idempotent() {
     local out; out="$(relink "$r" openclaw 2>&1)" || return 1
     assert_eq "1" "$(oc_set_calls)" "relink wrote nothing" || return 1
     assert_contains "$out" "already reconciled"
+}
+
+# The current values come from one read of the config file, not a CLI call per key:
+# one `config file`, no `config get`, and the same result.
+test_openclaw_runtime_config_reads_the_file_once() {
+    local r; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    declare_skill "$r" people/alice a-skill always force
+    write_config "$r" people/alice/hosts/h1 openclaw
+    fake_openclaw
+    echo '{"tools":{"deny":["browser"]}}' > "$TEST_DIR/oc-config.json"
+    connect_flags "$r" openclaw >/dev/null 2>&1 || return 1
+    assert_eq "1" "$(grep -c '^config file' "$TEST_DIR/oc-calls.txt")" "the config file was named once" || return 1
+    assert_eq "0" "$(grep -c '^config get' "$TEST_DIR/oc-calls.txt" || true)" "no per-key read" || return 1
+    assert_eq '["browser","skill_workshop"]' "$(oc_config '.tools.deny | sort')" "reconciled from the file's values" || return 1
+    assert_eq "1" "$(oc_set_calls)" "one write"
+}
+
+# A CLI without `config file` (or a config that does not parse) falls back to one
+# `config get` per key and reconciles the same.
+test_openclaw_runtime_config_falls_back_to_per_key_reads() {
+    local r; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    declare_skill "$r" people/alice a-skill always force
+    write_config "$r" people/alice/hosts/h1 openclaw
+    mkdir -p "$TEST_DIR/home" "$TEST_DIR/codex" "$TEST_DIR/ocw"; fake_openclaw
+    echo '{"tools":{"deny":["browser"]}}' > "$TEST_DIR/oc-config.json"
+    (cd "$r" && env "HOME=$TEST_DIR/home" "CODEX_HOME=$TEST_DIR/codex" "OPENCLAW_WORKSPACE=$TEST_DIR/ocw" \
+        "OPENCLAW_BIN=$TEST_DIR/bin/openclaw" FAKE_NO_CONFIG_FILE=1 bash scripts/connect-agent.sh openclaw 2>&1) > "$TEST_DIR/fallback.out" || { cat "$TEST_DIR/fallback.out"; return 1; }
+    assert_eq "1" "$(grep -c '^config file' "$TEST_DIR/oc-calls.txt")" "config file was tried" || return 1
+    [[ "$(grep -c '^config get' "$TEST_DIR/oc-calls.txt")" -ge 5 ]] || { echo "expected per-key reads, got: $(grep -c '^config get' "$TEST_DIR/oc-calls.txt")"; return 1; }
+    assert_eq '["browser","skill_workshop"]' "$(oc_config '.tools.deny | sort')" "reconciled the same" || return 1
+    assert_eq "1" "$(oc_set_calls)"
 }
 
 # Without the CLI the connect still completes — reported, not fatal.
@@ -1832,6 +2005,13 @@ run_test "index groups rows by scope"           test_index_groups_rows_by_scope
 run_test "codex inlines specs"                 test_codex_inlines_specs
 run_test "codex indexes inlined, not in home"  test_codex_indexes_inlined_not_in_home
 run_test "openclaw indexes inlined, not home"  test_openclaw_indexes_inlined_not_in_home
+run_test "openclaw AGENTS.md owned whole" test_openclaw_agents_md_owned_whole
+run_test "openclaw AGENTS.md regeneration is quiet" test_openclaw_agents_md_regeneration_is_quiet
+run_test "openclaw USER.md block removed, text kept" test_openclaw_user_md_block_removed_text_kept
+run_test "openclaw USER.md of only the block removed" test_openclaw_user_md_of_only_the_block_is_removed
+run_test "openclaw SOUL.md stub; hand-written kept" test_openclaw_soul_stub_and_hand_written_soul
+run_test "openclaw MEMORY.md warned, not deleted"  test_openclaw_memory_md_warned_not_deleted
+run_test "openclaw oversize surface warned"     test_openclaw_oversize_surface_warned
 run_test "tools index (claude)"                test_tools_index_claude
 run_test "tools index empty -> skip"           test_tools_index_empty_skip
 run_test "tools index joins a wrapped purpose"  test_tools_index_joins_wrapped_purpose
@@ -1871,6 +2051,8 @@ run_test "flags extra --scope"                 test_flags_extra_scope
 run_test "flags name-match nested"             test_flags_name_match_nested
 run_test "wire openclaw refuses without workspace" test_wire_openclaw_refuses_without_workspace
 run_test "openclaw runtime config reconciled"   test_openclaw_runtime_config_reconciled
+run_test "openclaw thin keys only where they apply" test_openclaw_thin_keys_only_where_they_apply
+run_test "openclaw claude auto-memory off for cli runtime" test_openclaw_claude_auto_memory_off_for_cli_runtime
 run_test "openclaw connect syncs the chain's crons" test_openclaw_connect_syncs_the_chains_crons
 run_test "no registry in the chain: scheduler untouched" test_openclaw_connect_without_a_registry_leaves_the_scheduler
 run_test "cron sync: openclaw only, never in a sandbox" test_cron_sync_only_for_openclaw_and_never_in_a_sandbox
@@ -1879,6 +2061,8 @@ run_test "openclaw indexes knowledge domains" test_openclaw_indexes_knowledge_do
 run_test "openclaw no knowledge no extrapaths" test_openclaw_no_knowledge_no_extra_paths
 run_test "openclaw knowledge paths idempotent" test_openclaw_knowledge_paths_idempotent
 run_test "openclaw runtime config idempotent"   test_openclaw_runtime_config_idempotent
+run_test "openclaw runtime config: one read of the file"  test_openclaw_runtime_config_reads_the_file_once
+run_test "openclaw runtime config: per-key fallback"      test_openclaw_runtime_config_falls_back_to_per_key_reads
 run_test "openclaw runtime config without cli"  test_openclaw_runtime_config_degrades_without_cli
 run_test "openclaw runtime config skipped in sandbox" test_openclaw_runtime_config_skipped_on_wire_sandbox
 run_test "openclaw gitignore block written"   test_openclaw_gitignore_block_written
