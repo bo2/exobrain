@@ -247,6 +247,18 @@ test_drift_reports_instance_only_script() {
     printf '{"instances":["%s"]}' "$TEST_DIR/inst" > "$TEST_DIR/seed/.exobrain.json"
     assert_contains "$(scan --drift)" "only-there	scripts/handy.sh"
 }
+# A Python script is a framework script like a shell one: changed or instance-only,
+# it is reported.
+test_drift_reads_python_scripts() {
+    setup_seed; printf 'print("seed")\n' > "$TEST_DIR/seed/scripts/sync.py"
+    mk_exobrain "$TEST_DIR/inst"
+    printf 'print("improved")\n' > "$TEST_DIR/inst/scripts/sync.py"
+    printf 'print("new")\n' > "$TEST_DIR/inst/scripts/handy.py"
+    printf '{"instances":["%s"]}' "$TEST_DIR/inst" > "$TEST_DIR/seed/.exobrain.json"
+    local out; out="$(scan --drift)"
+    assert_contains "$out" "differs	scripts/sync.py" || return 1
+    assert_contains "$out" "only-there	scripts/handy.py"
+}
 test_drift_ignores_identical_files() {
     setup_seed; mk_exobrain "$TEST_DIR/inst"
     printf '{"instances":["%s"]}' "$TEST_DIR/inst" > "$TEST_DIR/seed/.exobrain.json"
