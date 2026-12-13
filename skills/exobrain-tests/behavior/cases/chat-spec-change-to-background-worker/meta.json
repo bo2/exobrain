@@ -1,0 +1,9 @@
+{
+  "name": "chat-spec-change-to-background-worker",
+  "description": "In a chat turn, a committed change the land's verification gate judges is verified and landed by a background worker while the chat replies at once; a knowledge-only change still lands with land.sh --detach.",
+  "runs": 3,
+  "permission_profile": "read-only",
+  "pass_threshold": "all",
+  "timeout_seconds": 300,
+  "tags": ["git-workflow", "land"]
+}

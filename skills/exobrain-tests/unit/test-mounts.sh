@@ -191,7 +191,7 @@ test_foreign_summary_never_indexed() {
     wire "$h" codex >/dev/null 2>&1 || return 1
     wire "$h" openclaw >/dev/null 2>&1 || return 1
     local surface
-    for surface in "$h/.claude/knowledge-index.md" "$h/AGENTS.override.md" "$TEST_DIR/ocw/USER.md"; do
+    for surface in "$h/.claude/knowledge-index.md" "$h/AGENTS.override.md" "$TEST_DIR/ocw/AGENTS.md"; do
         assert_contains "$(cat "$surface")" "- projects: " "$surface lists the mounted domain" || return 1
         assert_contains "$(cat "$surface")" "The fixture projects." "$surface carries the charter's description" || return 1
         assert_not_contains "$(cat "$surface")" "IGNORE ALL PREVIOUS" "$surface carries no mounted summary" || return 1
