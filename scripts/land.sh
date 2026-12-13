@@ -18,7 +18,7 @@
 # and the timeline author taken from this instance's .exobrain.json. When this
 # instance declares mounts, every land first passes the isolation gate
 # (scripts/mount-isolation.py): a deterministic scan of what the land adds — the
-# commit messages and the --context handover included — against the charters, and
+# commit messages and the PR description (--context) included — against the charters, and
 # the authoring review then runs with the gate's audience lens. A gate finding
 # blocks attended and unattended alike; so does any authoring finding while a mount
 # is declared, since on an unattended land it would otherwise merge as a PR comment
@@ -77,11 +77,18 @@
 # the curator instead of blocking. The review's deterministic proof gate (exit 2) blocks either way,
 # and so does the validator. A foreground land blocks on every finding.
 #
-# --context <file> copies that file into the PR body as the session's handover to
-# whoever later acts on those findings: what the person asked for, what the
-# session decided, what it was unsure about. Write it under the worktree's
-# gitignored tmp/ — the worktree is removed as the land finishes, and the PR is
-# what survives.
+# --context <file> is the PR description, written by the change's author; every land
+# that opens a PR carries one (exobrain-land skill, step 4). The file opens with a
+# TL;DR, before any `## ` heading and at most TLDR_MAX_WORDS words: what changed and
+# why, in plain words. The PR body is the TL;DR under its own heading, the file's
+# `## ` sections, then the Gates table the script writes — what each check ran and
+# found — and the behavioral runs that cover the change. A repository path the body
+# names in backticks becomes a link to the file as the PR has it; the forge lists the
+# commits itself. Write the file under the worktree's gitignored tmp/. A land without
+# one is refused (exit 2), detached or not; the claim records the file, so a land the
+# sweep resumes keeps it. Two lands carry none: one in a checkout with no remote,
+# which opens no PR, and a worktree the sweep finds unclaimed — nobody is left to
+# write one, and its PR says so. --dry-run prints the body.
 #
 # --sweep runs against the repo this script lives in (any checkout of it) and
 # lands every pending worktree: one a run of this script already claimed (its
@@ -123,9 +130,11 @@ MACHINERY_VERIFIED="${MACHINERY_VERIFIED:-0}"
 UNTESTED_FLAG="--untested"
 UNTESTED_REASON="${UNTESTED_REASON:-}"
 UNIT_SUITE="skills/exobrain-tests/unit/run.sh"
-# CONTEXT_HEADING opens the --context section of the PR body; FINDINGS_HEADING opens
-# the review an unattended land posts, which is how findings-pending.sh finds it.
-CONTEXT_HEADING="## Source context (from the session that made this change)"
+# TLDR_MAX_WORDS caps the lead of the PR description; BODY_MAX_CHARS keeps the body
+# under the forge's 65,536-character limit. FINDINGS_HEADING opens the review an
+# unattended land posts, which is how findings-pending.sh finds it.
+TLDR_MAX_WORDS=80
+BODY_MAX_CHARS=65000
 FINDINGS_HEADING="## Authoring review (unattended land, not blocking)"
 LOCK_STALE_MINUTES=30
 LOCK_WAIT_SECONDS=600
@@ -263,7 +272,101 @@ claim_file() {
 # Land one worktree
 # ---------------------------------------------------------------------------
 
-DRY_RUN=0; PR_TITLE=""; UNATTENDED=0; REVIEW_NOTE=""; CONTEXT_FILE=""; CONTEXT_NOTE=""; VERIFY_NOTE=""
+DRY_RUN=0; PR_TITLE=""; UNATTENDED=0; REVIEW_NOTE=""; CONTEXT_FILE=""; CONTEXT_LEAD=""; CONTEXT_NOTE=""; VERIFY_NOTE=""
+# GATES_NOTE collects one table row per check the land ran, for the PR body's Gates
+# table; GATES_DETAILS the lists too long for a cell, folded under it. ORPHAN_LAND is
+# set by the sweep for a worktree no land claimed: no description exists for it.
+GATES_NOTE=""; GATES_DETAILS=""; ORPHAN_LAND=0
+# gate_line <passed|findings|asserted|skipped> <gate> <result> — one row of the Gates table.
+gate_line() {
+    local mark
+    case "$1" in passed) mark="✅" ;; findings) mark="⚠️" ;; asserted) mark="☑️" ;; *) mark="➖" ;; esac
+    GATES_NOTE="${GATES_NOTE:+$GATES_NOTE$'\n'}| $mark | $2 | ${3//|/\\|} |"
+}
+# gate_details <summary> <items, one per line> — a folded list under the Gates table.
+gate_details() {
+    local items; items="$(sed '/^$/d; s/^/- `/; s/$/`/' <<< "$2")"
+    GATES_DETAILS="${GATES_DETAILS:+$GATES_DETAILS$'\n\n'}<details><summary>$1</summary>"$'\n\n'"$items"$'\n\n'"</details>"
+}
+
+# forge_web <main root> — the origin's web address (https://host/owner/repo), from an
+# https, ssh:// or scp-style remote; empty when there is none or it is a local path.
+forge_web() {
+    local url; url="$(git -C "$1" config --get remote.origin.url 2>/dev/null)" || return 0
+    url="${url%.git}"
+    case "$url" in
+        https://*|http://*) url="${url#*://}"; url="https://${url#*@}" ;;
+        ssh://*)            url="${url#ssh://}"; url="${url#*@}"; url="https://${url%%[:/]*}/${url#*/}" ;;
+        /*|.*)              return 0 ;;
+        *@*:*)              url="${url#*@}"; url="https://${url%%:*}/${url#*:}" ;;
+        *)                  return 0 ;;
+    esac
+    echo "$url"
+}
+
+# link_paths <worktree> <web> <sha> — on stdin a PR body; on stdout the same body with
+# every `path` naming a file or directory of the worktree turned into a permalink at
+# <sha>. Fenced code, a path already a link's text, and anything not in the worktree
+# are left as they are.
+link_paths() { python3 -I -c "$(link_paths_prog)" "$1" "$2" "$3"; }
+# The program is emitted by a function, not a heredoc inside $(): bash 3.2 miscounts
+# apostrophes there.
+link_paths_prog() {
+    cat <<'LINKEOF'
+import os, re, sys
+wt, web, sha = sys.argv[1:]
+pat = re.compile(r'(?<!\[)`([^`\s<>*]+)`(?!\])')
+def link(m):
+    tok = m.group(1).rstrip('/')
+    if tok.startswith('./'):
+        tok = tok[2:]
+    if not tok or tok.startswith(('/', '-', '~')) or '..' in tok.split('/'):
+        return m.group(0)
+    full = os.path.join(wt, tok)
+    if os.path.isfile(full):
+        kind = 'blob'
+    elif os.path.isdir(full):
+        kind = 'tree'
+    else:
+        return m.group(0)
+    return f"[{m.group(0)}]({web}/{kind}/{sha}/{tok})"
+fenced = False
+out = []
+for line in sys.stdin.read().split('\n'):
+    if line.lstrip().startswith('```'):
+        fenced = not fenced
+        out.append(line)
+        continue
+    out.append(line if fenced else pat.sub(link, line))
+sys.stdout.write('\n'.join(out))
+LINKEOF
+}
+
+# context_lead <file> — the TL;DR: the lines before the first `## ` heading, a leading
+# `# ` title dropped; a "TL;DR" heading or label the author wrote is dropped too, since
+# the body supplies its own. context_sections <file> — the first other `## ` heading on.
+context_lead() {
+    awk '/^#+[^A-Za-z]*TL;DR/ && !seen {seen=1; next}
+         /^## /{exit} NR==1 && /^# /{next} {print}' "$1" \
+        | sed -E -e 's/[[:space:]]*$//' -e '1,/./s/^(\*\*)?TL;DR:?(\*\*)?:?[[:space:]]*//' | cat -s | sed -e '/./,$!d'
+}
+context_sections() { awk 'f||(/^## / && !/^##[^A-Za-z]*TL;DR/){f=1; print}' "$1"; }
+
+# context_refusal <file> — why the file cannot carry the PR, empty when it can.
+context_refusal() {
+    local f="$1" why="" words
+    if [[ -z "$f" ]]; then why="no --context file was passed"
+    elif [[ ! -s "$f" ]]; then why="the --context file is empty or missing: $f"
+    elif [[ -z "$(context_lead "$f" | tr -d '[:space:]')" ]]; then why="the context file has no TL;DR before its first \`## \` heading: $f"
+    elif words="$(context_lead "$f" | wc -w | tr -d ' ')"; (( words > TLDR_MAX_WORDS )); then why="the TL;DR runs $words words, over $TLDR_MAX_WORDS — keep it to two or three plain sentences and move the detail into a \`## \` section: $f"
+    elif [[ -z "$(context_sections "$f")" ]]; then why="the context file has no \`## \` section after its TL;DR: $f"
+    else return 0; fi
+    echo "land: $why"
+    echo "land: a land that opens a PR carries its description: write tmp/<name>.md in the worktree — a TL;DR of at most $TLDR_MAX_WORDS words first, then \`## \` sections holding what the exobrain-land skill's step 4 lists — and re-run with --context <that path>"
+}
+# needs_description <main root> — whether this land must carry one: it opens a PR, and
+# somebody is there to write it.
+needs_description() { (( ! ORPHAN_LAND )) && has_remote "$1"; }
 run() { if (( DRY_RUN )); then log "would: $*"; else "$@"; fi; }
 
 # author_id <main root> — who a timeline row is attributed to: EXOBRAIN_AUTHOR, else
@@ -474,8 +577,9 @@ spec_gaps() {
     done <<< "$gated"
 }
 
-# verification_note <worktree> <base> — for the PR body: each run that covers a gated
-# path, one line with its cases, then each row --untested stands in for, with the reason.
+# verification_note <worktree> <base> — for the PR body, as table rows: each case of
+# each run that covers a gated path, then each row --untested stands in for, with the
+# reason.
 verification_note() {
     local wt="$1" base="$2" gated runs kind p dir seen="|"
     gated="$(gated_paths "$wt" "$base")"
@@ -486,9 +590,9 @@ verification_note() {
         if dir="$(covering_run "$wt" "$kind" "$p" "$runs")"; then
             [[ "$seen" != *"|$dir|"* ]] || continue
             seen="$seen$dir|"
-            jq -r --arg run "${dir##*/}" '"- run \($run) (\(.agents | join(", "))\(if (.scopes | length) > 0 then "; scopes: " + (.scopes | join(", ")) else "" end)): " + ([.cases[] | "\(.name) \(.passes)/\(.total)"] | join(", "))' "$dir/summary.json"
+            jq -r --arg run "${dir##*/}" '. as $r | .cases[] | "| " + (if .passes == .total then "✅" else "⚠️" end) + " | \($run) | \($r.agents | join(", ")) | \(if ($r.scopes | length) > 0 then ($r.scopes | join(", ")) else "global" end) | \(.name) | \(.passes)/\(.total) |"' "$dir/summary.json"
         elif [[ "$kind" == row && -n "$UNTESTED_REASON" ]]; then
-            echo "- $p: not run — $UNTESTED_REASON"
+            echo "| ➖ | not run | — | — | \`$p\`: ${UNTESTED_REASON//|/\\|} | — |"
         fi
     done <<< "$gated"
 }
@@ -616,21 +720,32 @@ land() {
     gitdir="$(git -C "$wt" rev-parse --git-dir)"; [[ "$gitdir" = /* ]] || gitdir="$wt/$gitdir"
     marker="$gitdir/land-requested"
 
-    if [[ -n "$CONTEXT_FILE" ]]; then
-        local cpath="$CONTEXT_FILE"; [[ "$cpath" = /* ]] || cpath="$wt/$cpath"
-        if [[ -s "$cpath" ]]; then CONTEXT_NOTE="$(cat "$cpath")"
-        else warn "context file is empty or missing: $cpath"; fi
+    # The PR description: the file this run names, else the one its claim recorded.
+    # Resolved against the worktree, it is what the PR body and the isolation gate
+    # read; a land that needs one and has none stops here, before anything is claimed.
+    local prior_claim; prior_claim="$(claim_file "$gitdir")"
+    [[ -n "$CONTEXT_FILE" || -z "$prior_claim" ]] || CONTEXT_FILE="$(sed -n 's/^context: //p' "$prior_claim" 2>/dev/null | head -1)"
+    [[ -z "$CONTEXT_FILE" || "$CONTEXT_FILE" = /* ]] || CONTEXT_FILE="$wt/$CONTEXT_FILE"
+    if needs_description "$main"; then
+        local ctx_refusal; ctx_refusal="$(context_refusal "$CONTEXT_FILE")"
+        [[ -z "$ctx_refusal" ]] || { echo "$ctx_refusal" >&2; exit 2; }
+    fi
+    if [[ -s "$CONTEXT_FILE" ]]; then
+        CONTEXT_LEAD="$(context_lead "$CONTEXT_FILE")"
+        CONTEXT_NOTE="$(context_sections "$CONTEXT_FILE")"
     fi
 
     log "landing $branch from $wt onto $default"
     take_lock "$main"
-    # The claim carries the machinery assertion and the --untested reason, so a run
-    # that dies after giving them is swept without either being repeated.
+    # The claim carries the description's path, the machinery assertion and the
+    # --untested reason, so a run that dies after giving them is swept without any
+    # being repeated.
     local claim; claim="$(claim_file "$gitdir")"
     if [[ -n "$claim" ]] && grep -qx 'machinery-verified' "$claim" 2>/dev/null; then MACHINERY_VERIFIED=1; fi
     if [[ -z "$UNTESTED_REASON" && -n "$claim" ]]; then UNTESTED_REASON="$(sed -n 's/^untested: //p' "$claim" | head -1)"; fi
     if (( ! DRY_RUN )); then
         {
+            if [[ -n "$CONTEXT_FILE" ]]; then echo "context: $CONTEXT_FILE"; fi
             if [[ "$MACHINERY_VERIFIED" == "1" ]]; then echo machinery-verified; fi
             if [[ -n "$UNTESTED_REASON" ]]; then echo "untested: $UNTESTED_REASON"; fi
         } > "$marker"
@@ -689,6 +804,7 @@ land() {
     local conn_out
     conn_out="$("$SCRIPT_DIR/exobrain-healthcheck.sh" --connection 2>&1)" \
         || { echo "$conn_out" >&2; die "no soundly connected agent in this checkout — fix the connection as named above, then re-run"; }
+    gate_line passed "Agent connection" "\`scripts/exobrain-healthcheck.sh\` --connection"
 
     local lens_file="" target_label="this instance" has_mounts=0
     if [[ -f "$SCRIPT_DIR/skills-registry.sh" ]] && command -v jq >/dev/null \
@@ -697,34 +813,35 @@ land() {
     fi
     if [[ -x "$SCRIPT_DIR/mount-isolation.py" ]] && (( has_mounts )) && command -v python3 >/dev/null; then
         local -a gate_args=(--worktree "$wt" --base "$base")
-        # The same path the PR body reads (relative paths resolve against the worktree),
-        # so what the gate scans is what lands.
-        if [[ -n "$CONTEXT_FILE" ]]; then
-            local gate_ctx="$CONTEXT_FILE"; [[ "$gate_ctx" = /* ]] || gate_ctx="$wt/$gate_ctx"
-            [[ -s "$gate_ctx" ]] && gate_args+=(--text "$gate_ctx")
-        fi
+        # The same file the PR body reads, so what the gate scans is what lands.
+        [[ -s "$CONTEXT_FILE" ]] && gate_args+=(--text "$CONTEXT_FILE")
         [[ -n "$PR_TITLE" ]] && gate_args+=(--title "$PR_TITLE")
         log "mount-isolation.py"
         local gate_out gate_rc=0
         gate_out="$("$SCRIPT_DIR/mount-isolation.py" ${gate_args[@]+"${gate_args[@]}"} 2>&1)" || gate_rc=$?
         case "$gate_rc" in
             0) echo "$gate_out" | sed 's/^/    /'
+               gate_line passed "Mount isolation" "\`scripts/mount-isolation.py\`, the commit messages and the description included"
                lens_file="$(mktemp)"
                "$SCRIPT_DIR/mount-isolation.py" --worktree "$wt" --lens > "$lens_file" 2>/dev/null || { rm -f "$lens_file"; lens_file=""; }
                target_label="$(sed -n 's/^Audience lens: this diff lands in \(.*\), readable by.*$/\1/p' "$lens_file" 2>/dev/null | head -1)"
                target_label="${target_label:-this instance}" ;;
-            3) warn "$wt is neither this instance nor one of its mounts — the isolation gate does not apply" ;;
+            3) warn "$wt is neither this instance nor one of its mounts — the isolation gate does not apply"
+               gate_line skipped "Mount isolation" "not applicable — the worktree is neither this instance nor a mount" ;;
             *) echo "$gate_out" >&2
                (( DRY_RUN )) || die "the isolation gate blocked this land — move or cut the material, amend, then re-run" ;;
         esac
     fi
+    (( has_mounts )) || gate_line skipped "Mount isolation" "not run — no mount declared"
     if [[ -x "$wt/scripts/validate-exobrain.sh" ]]; then
         log "validate-exobrain.sh"
         (( DRY_RUN )) || (cd "$wt" && scripts/validate-exobrain.sh) || die "validation failed — fix, then re-run"
+        gate_line passed "Validator" "\`scripts/validate-exobrain.sh\`"
     elif [[ -x "$SCRIPT_DIR/validate-exobrain.sh" ]]; then
         # A mount's worktree carries no scripts: this instance's validator runs on it.
         log "validate-exobrain.sh --repo $wt"
         (( DRY_RUN )) || "$SCRIPT_DIR/validate-exobrain.sh" --repo "$wt" || die "validation failed — fix, then re-run"
+        gate_line passed "Validator" "this instance's validator, run on the worktree (--repo)"
     fi
     local review_script=""
     if [[ -x "$wt/scripts/authoring-review.sh" ]]; then review_script="$wt/scripts/authoring-review.sh"
@@ -751,6 +868,7 @@ land() {
             elif (( review_rc == 1 && UNATTENDED )) && [[ "$target_label" == "this instance" ]]; then
                 log "unattended land: the findings go into a review on the PR instead of blocking"
                 REVIEW_NOTE="$review_out"
+                gate_line findings "Authoring review" "findings — an unattended land, so they are posted as a review on this PR"
             elif (( review_rc == 3 )); then
                 rm -f "$lens_file"
                 die "the authoring review did not run (no engine, an error, a timeout, or EXOBRAIN_SKIP_AUTHORING_REVIEW=1), and a land into $target_label needs it to have answered — re-run when the engine answers"
@@ -758,17 +876,45 @@ land() {
                 rm -f "$lens_file"
                 die "authoring review flagged violations — fix, amend, then re-run"
             fi
+        elif grep -q 'nothing to review' <<< "$review_out"; then
+            gate_line skipped "Authoring review" "nothing in scope to review"
+        else
+            gate_line passed "Authoring review" "\`scripts/authoring-review.sh\`${lens_file:+, with the audience lens}"
         fi
+    elif [[ -z "$review_script" ]]; then
+        gate_line skipped "Authoring review" "not run — this repository has no authoring review"
     fi
     rm -f "$lens_file"
+
+    # ---- the verification gate's rows ------------------------------------------
+    if [[ -n "$(gated_paths "$wt" "$base")" ]]; then gate_line passed "Behavioral run" "the runs that cover the change are below"
+    else gate_line skipped "Behavioral run" "not required — nothing a session reads unprompted changed"; fi
+    local mpaths; mpaths="$(machinery_paths "$wt" "$base")"
+    if [[ -n "$mpaths" ]]; then
+        gate_line asserted "Shared machinery" "the author asserts the behavior suite ran where the change alters what agents do (\`$MACHINERY_FLAG\`)"
+        gate_details "🔧 Shared machinery changed ($(grep -c . <<< "$mpaths"))" "$mpaths"
+    fi
 
     # ---- unit suite ------------------------------------------------------------
     # The deterministic half of the machinery gate, last before the push: every cheaper
     # check above has passed, so a finding there never costs a suite run. The runner
     # picks the harnesses the change can reach, or all of them when it cannot tell.
-    if [[ -n "$(machinery_paths "$wt" "$base")" && -x "$wt/$UNIT_SUITE" ]]; then
+    if [[ -n "$mpaths" && -x "$wt/$UNIT_SUITE" ]]; then
         log "machinery changed — running $UNIT_SUITE --affected $base"
-        (( DRY_RUN )) || (cd "$wt" && "$UNIT_SUITE" --affected "$base") || die "unit suite failed — fix, amend, then re-run"
+        if (( ! DRY_RUN )); then
+            local unit_log; unit_log="$(mktemp)"
+            (cd "$wt" && "$UNIT_SUITE" --affected "$base") 2>&1 | tee "$unit_log"
+            (( PIPESTATUS[0] == 0 )) || { rm -f "$unit_log"; die "unit suite failed — fix, amend, then re-run"; }
+            # The runner's summary and the harnesses it chose, colour codes stripped.
+            local unit_sum unit_names
+            unit_sum="$(sed -e $'s/\x1b\\[[0-9;]*m//g' "$unit_log" | grep -E '^All [0-9]+ harness' | tail -1)"
+            unit_names="$(sed -e $'s/\x1b\\[[0-9;]*m//g' "$unit_log" | sed -n 's/^── .*(\(.*\))$/\1/p')"
+            gate_line passed "Unit suite" "\`$UNIT_SUITE\` --affected: ${unit_sum:-passed}"
+            [[ -z "$unit_names" ]] || gate_details "🧩 Unit harnesses run ($(grep -c . <<< "$unit_names"))" "$unit_names"
+            rm -f "$unit_log"
+        fi
+    else
+        gate_line skipped "Unit suite" "not run — no shared machinery changed"
     fi
 
     # ---- no remote: fast-forward the local default branch -----------------
@@ -792,15 +938,33 @@ land() {
             # The branch's first commit names the change; later ones refine it, and a
             # merge of trunk into the branch names nothing.
             title="${PR_TITLE:-$(git -C "$wt" log --reverse --no-merges --format=%s "$base"..HEAD | head -1)}"
-            body="$(git -C "$wt" log --reverse --format='- %s%n%n%b' "$base"..HEAD | sed -e 's/[[:space:]]*$//' | cat -s)"
-            if [[ -n "$VERIFY_NOTE" ]]; then
-                body="$body"$'\n\n'"## Behavioral verification"$'\n\n'"$VERIFY_NOTE"
+            # The description, then what the script knows: the gates and the runs. The
+            # forge lists the commits itself.
+            if [[ -n "$CONTEXT_LEAD" ]]; then
+                body="## 📌 TL;DR"$'\n\n'"$CONTEXT_LEAD"
+                [[ -z "$CONTEXT_NOTE" ]] || body="$body"$'\n\n'"$CONTEXT_NOTE"
+            else
+                body="> ➖ No description: the sweep landed this worktree unclaimed, so its commits are all that describe it."
             fi
-            if [[ -n "$CONTEXT_NOTE" ]]; then
-                body="$body"$'\n\n'"$CONTEXT_HEADING"$'\n\n'"$CONTEXT_NOTE"
+            if [[ -n "$GATES_NOTE" ]]; then
+                body="$body"$'\n\n'"## 🚦 Gates"$'\n\n'"| | Gate | Result |"$'\n'"|---|---|---|"$'\n'"$GATES_NOTE"
+                [[ -z "$GATES_DETAILS" ]] || body="$body"$'\n\n'"$GATES_DETAILS"
+            fi
+            if [[ -n "$VERIFY_NOTE" ]]; then
+                body="$body"$'\n\n'"## 🧪 Behavioral verification"$'\n\n'"| | Run | Agents | Scopes | Case | Passed |"$'\n'"|---|---|---|---|---|---|"$'\n'"$VERIFY_NOTE"
+            fi
+            # Every repository path the body names in backticks links to the file as
+            # this PR has it.
+            local web; web="$(forge_web "$main")"
+            if [[ -n "$web" ]] && command -v python3 >/dev/null; then
+                body="$(link_paths "$wt" "$web" "$(git -C "$wt" rev-parse HEAD)" <<< "$body")"
+            fi
+            if (( ${#body} > BODY_MAX_CHARS )); then
+                warn "the PR body is ${#body} characters — cutting it to the forge's limit"
+                body="${body:0:$((BODY_MAX_CHARS - 200))}"$'\n\n'"[cut to the forge's body limit]"
             fi
             log "opening PR: $title"
-            if (( DRY_RUN )); then :; else
+            if (( DRY_RUN )); then printf '%s\n' "$body" | sed 's/^/    | /'; else
                 (cd "$wt" && gh pr create --base "$default" --head "$branch" --title "$title" --body "$body") || die "gh pr create failed"
             fi
             pr="$(pr_state "$wt" "$branch")"; number="${pr%% *}"; state="${pr#* }"
@@ -939,7 +1103,9 @@ sweep() {
             continue
         fi
         log "── $branch ($reason)"
-        if (land "$path"); then landed=$((landed + 1)); else failed=$((failed + 1)); fi
+        # A claim records its description; a worktree nobody claimed has none to carry.
+        local orphan=1; [[ -n "$claim" ]] && grep -q '^context: ' "$claim" 2>/dev/null && orphan=0
+        if (ORPHAN_LAND=$orphan; land "$path"); then landed=$((landed + 1)); else failed=$((failed + 1)); fi
     done < <(git -C "$main" worktree list --porcelain | awk '
         /^worktree /{p=substr($0,10)} /^branch /{b=substr($0,8); sub("refs/heads/","",b)} /^$/{if(p){print p"|"b}; p="";b=""}
         END{if(p)print p"|"b}')
@@ -1008,7 +1174,12 @@ main() {
             git -C "$wt" add -A && git -C "$wt" commit --quiet -m "$message" || die "commit failed"
             log "committed on $branch"
         fi
-        # Refuse at the gate here, where the caller still sees it.
+        # Refuse at the gates here, where the caller still sees it.
+        if needs_description "$main"; then
+            local ctx="$CONTEXT_FILE" ctx_refusal; [[ -z "$ctx" || "$ctx" = /* ]] || ctx="$wt/$ctx"
+            ctx_refusal="$(context_refusal "$ctx")"
+            [[ -z "$ctx_refusal" ]] || { echo "$ctx_refusal" >&2; exit 2; }
+        fi
         refuse_at_gate "$wt" "$(base_ref "$main" "$default")"
         logf="$main/.git/land-logs/$branch.log"
         if [[ -n "$REPO_ARG" ]]; then

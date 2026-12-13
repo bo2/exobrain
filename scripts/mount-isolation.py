@@ -13,7 +13,7 @@ does not include all of its own. Equal audiences gate nothing. The gate scans wh
 the land adds — the added lines of every changed
 file in the worktree (committed or not, _raw/ included), each changed file's name,
 the branch's name and commit messages, the PR title, and any extra text handed in (a
-PR body, a session handover) — and exits non-zero on a hit. A text file the gate
+PR description) — and exits non-zero on a hit. A text file the gate
 cannot read (not UTF-8; UTF-16 and UTF-32 decode) is a finding, not a skip; a binary
 file passes on its name alone. Charters come from mounts.json (knowledge/exobrain/mounts.md § The
 charter) and the main checkout's gitignored local/mounts.json: an entry there naming

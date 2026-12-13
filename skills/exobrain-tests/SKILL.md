@@ -94,7 +94,7 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   overlay, a non-ASCII filename reached verbatim, what the gate must not skip (a file in
   another encoding as a finding, UTF-16 decoded, an added `++` line, a term in a filename,
   the branch name, the PR title), a land that removes framework files passing the gate
-  and the proof gate, a relative `--context` handover, `audience` through a fake `gh`,
+  and the proof gate, a relative `--context` description, `audience` through a fake `gh`,
   and the review lens blocking an unattended land into a mount — as does a review that
   did not answer; any review finding stopping an unattended land into the instance while
   a mount is declared; a review gated by a private mount failing closed and reading
@@ -242,7 +242,10 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   rows, resume after an interrupted run, conflict handling, the retry's branch sync
   running no hooks, the wait for required checks and its cap, the no-remote fast-forward,
   `--detach` (foreground commit and gate refusal, background land), findings an
-  unattended land posts as a PR review (once, across a resume), `--context`,
+  unattended land posts as a PR review (once, across a resume), the PR description
+  (`--context`: refused when missing or malformed, kept across a swept resume, not
+  asked for without a remote or of an unclaimed worktree) and the body built from it
+  (TL;DR, sections, the Gates table, linked paths, the forge's size cap),
   `--sweep`'s claimed / quiet / dirty / unverified / stale rules, and the names the
   compat ledger keeps working.
 - **`test-behavior-runner.sh`** — `behavior/run.sh` against a fake instance and a fake

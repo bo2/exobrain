@@ -851,13 +851,13 @@ test_land_runs_gate() {
     assert_contains "$out" "the isolation gate blocked this land" || return 1
     assert_eq "base" "$(git -C "$h/src/fx" log -1 --format=%s dev)" "nothing landed" || return 1
     printf 'Clean.\n' > "$wt/knowledge/projects/l.md"
-    printf 'Handover naming Secretword\n' > "$TEST_DIR/ctx.md"
-    out="$(run_land "$h" --repo "$wt" -m "Clean it" --context "$TEST_DIR/ctx.md")" && { echo "should fail on the handover: $out"; return 1; }
-    assert_contains "$out" "text ctx.md:1 — never term" "the --context handover is gated: it lands in the PR body" || return 1
-    # A handover named relative to the worktree, as the land skill says to write it.
+    printf 'A description naming Secretword\n\n## What changed\n\nA line.\n' > "$TEST_DIR/ctx.md"
+    out="$(run_land "$h" --repo "$wt" -m "Clean it" --context "$TEST_DIR/ctx.md")" && { echo "should fail on the description: $out"; return 1; }
+    assert_contains "$out" "text ctx.md:1 — never term" "the --context description is gated: it lands in the PR body" || return 1
+    # A description named relative to the worktree, as the land skill says to write it.
     mkdir -p "$wt/tmp"; cp "$TEST_DIR/ctx.md" "$wt/tmp/ctx.md"
     echo "tmp/" >> "$(git -C "$wt" rev-parse --git-common-dir)/info/exclude"
-    out="$(run_land "$h" --repo "$wt" -m "Clean it" --context tmp/ctx.md)" && { echo "should fail on the relative handover: $out"; return 1; }
+    out="$(run_land "$h" --repo "$wt" -m "Clean it" --context tmp/ctx.md)" && { echo "should fail on the relative description: $out"; return 1; }
     assert_contains "$out" "text ctx.md:1 — never term" "a relative --context path is gated too" || return 1
     rm -rf "$wt/tmp"
     out="$(run_land "$h" --repo "$wt" -m "Clean it")" || { echo "$out"; return 1; }
