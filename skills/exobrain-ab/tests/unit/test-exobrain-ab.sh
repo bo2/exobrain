@@ -70,6 +70,8 @@ failing_claude() {
     if [[ $# -ge 3 ]]; then printf '%s\n' "$3" > "$TEST_DIR/good.out"; else rm -f "$TEST_DIR/good.out"; fi
     cat > "$TEST_DIR/bin/claude" <<EOF
 #!/usr/bin/env bash
+# run.sh's account line (auth status) is not a session; only sessions are counted.
+[[ "\$1" == auth ]] && exit 0
 echo x >> "$TEST_DIR/calls"
 if [[ -f "$TEST_DIR/good.out" && \$(wc -l < "$TEST_DIR/calls") -gt 1 ]]; then cat "$TEST_DIR/good.out"; exit 0; fi
 cat "$TEST_DIR/fail.out"; exit \$(cat "$TEST_DIR/fail.rc")
@@ -114,6 +116,29 @@ make_repo() {
 # output and returns its exit code.
 run_matrix() {
     ( cd "$1" && PATH="$TEST_DIR/bin:$PATH" bash skills/exobrain-ab/scripts/run.sh /dev/null "$2" 1 1 m all 2>&1 )
+}
+
+# ---------------------------------------------------------------------------
+# run_one.sh — the agent under test cannot start a nested agent run
+# ---------------------------------------------------------------------------
+
+# The stubs shadow `claude` and `codex`, so the harness calls the real binary by the
+# path it resolved before they joined PATH, and an agent that types `claude` inside
+# its run reaches the stub: the call is logged and nothing starts.
+test_a_nested_agent_run_reaches_the_stub() {
+    fake_claude 'done' claude -p 'do the rest for me'
+    local row; row="$(grade match '^claude -p' '')"
+    assert_contains "$row" "1,correct," "the nested call was logged by the stub" || return 1
+    assert_contains "$row" "claude -p do the rest for me" "the stublog carries it"
+}
+
+test_keep_output_keeps_each_runs_stdout() {
+    fake_claude 'the answer is 4'
+    KEEP_OUTPUT=1 grade output '4' '' >/dev/null
+    assert_eq "the answer is 4" "$(cat "$TEST_DIR/out.run1.out" 2>/dev/null)" "stdout kept beside the CSV" || return 1
+    rm -f "$TEST_DIR/out.run1.out"
+    grade output '4' '' >/dev/null
+    [[ ! -e "$TEST_DIR/out.run1.out" ]] || { echo "kept without KEEP_OUTPUT"; return 1; }
 }
 
 # ---------------------------------------------------------------------------
@@ -387,6 +412,8 @@ test_shipped_template_passes_its_own_rule() {
 # ---------------------------------------------------------------------------
 
 echo -e "\n${BOLD}exobrain-ab — the runner's own machinery${RESET}\n"
+run_test "a nested agent run reaches the stub"           test_a_nested_agent_run_reaches_the_stub
+run_test "KEEP_OUTPUT keeps each run's stdout"           test_keep_output_keeps_each_runs_stdout
 run_test "output: dash-leading correct_re grades"        test_output_dash_pattern_grades_correct
 run_test "output: dash-leading wrong_re grades"          test_output_dash_wrong_pattern_grades_wrong
 run_test "output_absent: dash-leading pattern both ways" test_output_absent_dash_pattern_both_ways

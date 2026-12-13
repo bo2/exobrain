@@ -63,7 +63,8 @@ model are added. Measure, don't guess. The general doctrine this skill implement
   nothing — a run out of turns is the agent's own behavior and is graded, and so is a
   legit no-tool run (empty stublog, real stdout). A session failing all three attempts
   stops the run with no summary and exit 1, naming the error. The output of every run
-  graded `other` or `FAILED` stays in `<cell>.kept/` beside the CSVs.
+  graded `other` or `FAILED` stays in `<cell>.kept/` beside the CSVs; `KEEP_OUTPUT=1`
+  keeps every run's stdout there too, to audit an output grade.
 
 ## Sandbox scope
 
@@ -96,7 +97,9 @@ any stub. Codex is isolated by its own `CODEX_HOME` inside the sandbox.
    ```bash
    AGENT=claude skills/exobrain-ab/scripts/run.sh tmp/change.diff <tasks.sh> [N=12] [parallel=4] [model] [dev|holdout|all|<id>]
    ```
-   `model` defaults to the agent's production model in `models.json`. The run opens with
+   `model` defaults to the agent's production model in `models.json`. A Claude run first
+   prints the account it will bill — runs inherit the starting session's environment —
+   so stop one on the wrong account before it spends. The run opens with
    `scripts/authoring-review.sh --diff` over the change and stops while the review has
    findings (`EXOBRAIN_SKIP_AUTHORING_REVIEW=1` runs anyway): make its trims, regenerate
    the diff, re-run.
@@ -118,7 +121,7 @@ any stub. Codex is isolated by its own `CODEX_HOME` inside the sandbox.
   environment and runs `run_one.sh`.
 - `scripts/run_one.sh` — one graded run; grades the stublog (tool choice) or the agent's
   stdout (`output` modes) into a verdict.
-- `scripts/stubs/` — PATH-shadow tool stubs: `example-tool` (the template; add one per measured tool) and `contained-cli`, which every live CLI on this machine symlinks to.
+- `scripts/stubs/` — PATH-shadow tool stubs: `example-tool` (the template; add one per measured tool) and `contained-cli`, which every live CLI on this machine symlinks to — `claude` and `codex` ship that way, so a sandbox agent cannot start a nested agent run.
 - `scripts/tasks.example.sh` — the `TASKS=()` format and discriminator constraint.
 
 All sandboxes and results land under the repo's gitignored `tmp/`: each run builds

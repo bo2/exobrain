@@ -225,13 +225,18 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
 - **`test-envfile.sh`** — `envfile.py`: a key replaced or appended with the rest of the
   file kept, the replace atomic, concurrent writers losing nothing under the lock, and a
   symlinked `.env` followed to the real file.
+- **`test-judge.sh`** — the rubric judge (`behavior/lib/judge.sh`) against a fake
+  `claude`: the prompt closes with the verdict request, the engine runs from an empty
+  directory with no tools and no MCP servers, and a reply with no verdict or a failing
+  engine is a judge error.
 - **`test-compat-ledger.sh`** — the compatibility-shim gates: `validate-exobrain.sh`
   holding `COMPAT` markers and `compat.md` rows to each other (both directions, dates
   included) while never failing on the calendar, and `exobrain-healthcheck.sh` naming
   shims past their removal date.
 - **`test-openclaw-cron-sync.sh`** — `openclaw-cron-sync.py`: registry validation
   (`--check`: duplicate names, model pins, cron without tz, announce without a target),
-  the `--dry-run` plan, and a real sync's add / patch / remove calls against a fake
+  the `--dry-run` plan, and a real sync's add / patch / remove calls (a job the gateway
+  holds disabled is edited back on, not added again) against a fake
   `openclaw` binary that answers `cron list --json` from a fixture — foreign jobs
   spared, `{ROOT}` expanded, the linked-worktree refusal, `--scopes` limiting the
   registries, `OPENCLAW_BIN` naming the binary.
@@ -364,7 +369,10 @@ It doesn't ask a new skill for its proof; the land does.
    limit, a login, the model, the timeout) and re-run, leaving the spec alone.
 
 Artifacts land under `tmp/test-runs/<ts>/` (gitignored). The **LLM-judge always runs
-on `claude`** regardless of the agent under test, so verdicts are consistent.
+on `claude`** regardless of the agent under test, so verdicts are consistent. It reads
+the rubric and the transcript as text only — from an empty directory, with no tools and
+no MCP servers — and a reply carrying neither verdict is a judge error (the run reads
+INCONCLUSIVE), never a FAIL.
 
 **Scope wiring.** A run copy loads only the global scope. `--scope <leaf>` wires each
 copy through its own connector (`connect-agent.sh <agent> --wire-sandbox`) to that leaf

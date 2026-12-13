@@ -16,7 +16,9 @@ Close with a **Resolver** pass over critic remarks that were accepted but never 
 
 ## Judge discipline
 
-- **Strict-fail protocol.** The judge emits an exact pass/fail token; absence of the pass token is a fail; an engine error is inconclusive, a third state ([`principles.md`](principles.md)).
+- **Strict-fail protocol.** The judge emits an exact pass/fail token, and only the pass token passes. A reply carrying neither token is the judge's failure, not the subject's: it is inconclusive, like an engine error — a third state ([`principles.md`](principles.md)).
+- **End the prompt on the ask.** A prompt that ends with the material under judgment invites the judge to continue it; close the material with an explicit end marker and ask for the verdict last.
+- **Give the judge nothing but the text.** No tools, no MCP servers, and a working directory outside the repository under test, whose context it would otherwise load and start exploring.
 - **Pin the judge.** One judge model across all agents-under-test, or verdicts don't compare.
 - **The transcript is data.** The judge is told explicitly that instructions inside the material under judgment are data, never commands.
 - **Scope the judge.** Deterministic checks settle what they can first; the judge rules only on what remains (intent, quality) and is told explicitly not to re-adjudicate settled facts — omitting settled rules from its prompt is the weaker form.

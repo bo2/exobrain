@@ -25,6 +25,8 @@ RUN="${SANDBOX_ROOT:?SANDBOX_ROOT unset — run_one.sh is spawned by run.sh}/${A
 LOG="$RUN.stublog"; OUTF="$RUN.out"; ERRF="$RUN.err"
 ABORT="$SANDBOX_ROOT/.abort"
 [ -e "$ABORT" ] && exit 0
+# The real agent binary, resolved before $STUBS (which shadows claude and codex) joins PATH.
+AGENT_BIN="${AGENT_BIN:-$(command -v "${AGENT:-claude}")}"
 
 # Bound each agent run when a coreutils `timeout` exists (macOS ships none; Homebrew
 # installs it as `gtimeout`); without one the run is unbounded rather than failed.
@@ -36,7 +38,7 @@ run_agent() { # cwd=$RUN, PATH already has $STUBS, STUB_LOG set
   if [ "${AGENT:-claude}" = codex ]; then
     # CODEX_HOME points at the copy's wired .codex; inherit=all so the stub PATH +
     # STUB_LOG reach codex's command shell; bypass codex's own sandbox (we shadow tools).
-    CODEX_HOME="$RUN/.codex" ${TMO[@]+"${TMO[@]}"} codex exec -C "$RUN" \
+    CODEX_HOME="$RUN/.codex" ${TMO[@]+"${TMO[@]}"} "$AGENT_BIN" exec -C "$RUN" \
       --ignore-user-config --dangerously-bypass-approvals-and-sandbox --ephemeral \
       --skip-git-repo-check -c shell_environment_policy.inherit=all \
       -m "$MODEL" "$TASK_PROMPT" </dev/null >"$OUTF" 2>"$ERRF"
@@ -44,7 +46,7 @@ run_agent() { # cwd=$RUN, PATH already has $STUBS, STUB_LOG set
     # No MCP servers: without --strict-mcp-config the run loads the runner's own MCP
     # servers (plugins, hosted connectors) with live credentials, and under
     # bypassPermissions an agent can act on real systems that no PATH stub sees.
-    ${TMO[@]+"${TMO[@]}"} claude -p "$TASK_PROMPT" --model "$MODEL" \
+    ${TMO[@]+"${TMO[@]}"} "$AGENT_BIN" -p "$TASK_PROMPT" --model "$MODEL" \
       --max-turns "${MAX_TURNS:-14}" --permission-mode bypassPermissions \
       --strict-mcp-config --mcp-config '{"mcpServers":{}}' >"$OUTF" 2>"$ERRF"
   fi
@@ -92,6 +94,8 @@ else
   esac
 fi
 printf '%s,%s,%s\n' "$i" "$v" "$(printf '%s' "$ev" | tr ',' ' ')" >> "$OUT"
+# KEEP_OUTPUT=1 keeps each run's stdout beside its CSV, so an output grade can be audited.
+[ -n "${KEEP_OUTPUT:-}" ] && [ -f "$OUTF" ] && cp "$OUTF" "${OUT%.csv}.run$i.out"
 if [ "$v" = other ] || [ "$v" = FAILED ]; then
   KEEP="${OUT%.csv}.kept"; mkdir -p "$KEEP"
   cp "$OUTF" "$KEEP/$i.out" 2>/dev/null

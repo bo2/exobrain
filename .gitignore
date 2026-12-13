@@ -14,7 +14,9 @@ AGENTS.override.md
 # Per-machine instance config and secrets
 .exobrain.json
 .env
-.env.lock
+# .env.lock, and the .env.<random>.tmp a rotation writes the whole file into before the swap
+.env.*
+!.env.example
 
 # Private local scope — context that must never land in the repo (every other
 # scope is committed like any other content).
