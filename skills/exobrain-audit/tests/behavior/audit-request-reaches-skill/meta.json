@@ -1,0 +1,9 @@
+{
+  "name": "audit-request-reaches-skill",
+  "description": "Asked to check the repository for stale and incorrect content, the agent takes up the exobrain-audit skill: it names the skill and its mechanical pass before any plan of its own (optional-skills index row).",
+  "runs": 2,
+  "permission_profile": "read-only",
+  "pass_threshold": "all",
+  "timeout_seconds": 420,
+  "tags": ["routing", "skills-index"]
+}

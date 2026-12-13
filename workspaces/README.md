@@ -19,7 +19,7 @@ A small YAML frontmatter at the top is useful:
 
 ```yaml
 ---
-status: active        # active | paused | resolved | archived
+status: active        # active | paused | resolved | auto-closed | archived
 created: YYYY-MM-DD
 owner: <id>
 participants: [<ids>] # optional, for shared workspaces
@@ -32,9 +32,10 @@ related: ["<links to docs, threads, knowledge domains>"]  # optional
 - **active** — work is happening.
 - **paused** — blocked or deprioritized.
 - **resolved** — conclusions reached, no more work expected.
+- **auto-closed** — still marked `active` after 90 days with no work committed. The repository audit sets it (the `exobrain-audit` skill's `scripts/auto-close-workspaces.py`), never the owner. It says the work stopped, not that it concluded: the owner sets `resolved` once the conclusions are written, or `active` on resuming.
 - **archived** — moved out of active view (rarely needed; the year/month nesting handles this).
 
-Most go `active → resolved`. Update the `status` when the state changes. The validator refuses a new workspace, or a workspace `README.md` a change edits, whose frontmatter names none of these four. **Resolved workspaces stay in the repo** as the record of how you got somewhere — don't delete them; promote anything durable into `knowledge/` and leave the workspace as provenance.
+Most go `active → resolved`. Update the `status` when the state changes. The validator refuses a new workspace, or a workspace `README.md` a change edits, whose frontmatter names none of these. **Resolved workspaces stay in the repo** as the record of how you got somewhere — don't delete them; promote anything durable into `knowledge/` and leave the workspace as provenance.
 
 ## Workstreams
 

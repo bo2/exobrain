@@ -171,6 +171,16 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   heading whatever fields a declaration omits (an owner-less one included), and a
   catalog walk that finds every scope wherever the checkout sits (a `src/` parent
   included) but none in a clone, worktree, vendored, or cache directory.
+- **`mechanical`** (`skills/exobrain-audit/tests/unit/test-mechanical.sh`) — the audit
+  skill's mechanical pass on a throwaway exobrain: it finds the checkout it sits in,
+  names a check the instance lacks without failing, counts workspaces by status, lists
+  only an open one idle for a month, ranks them by size, and lists idle pull requests
+  through `gh` or says why it did not.
+- **`auto-close-workspaces`** (`skills/exobrain-audit/tests/unit/test-auto-close-workspaces.sh`)
+  — the audit skill's auto-close: an `active` workspace with no work for 90 days is
+  listed and, with `--write`, set to `auto-closed` by its status line alone; a commit
+  across many workspaces is not work; paused, resolved and unreadable ones are left
+  alone; `--owner` and `--days` narrow it.
 - **`findings-pending`** (`skills/exobrain-repair-findings/tests/unit/test-findings-pending.sh`)
   — the repair skill's detector against a fake `gh`: only merged PRs with a review opening
   with the findings heading qualify, the repaired label excludes one, the list comes out
