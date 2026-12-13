@@ -93,7 +93,7 @@ do_list() {
 # is resolved per instance (knowledge/ now, domains/ on older ones).
 framework_paths() {
     printf '%s\n' AGENTS.md CLAUDE.md CODEX.md OPENCLAW.md skills.schema.json tools/README.md
-    (cd "$REPO_DIR" && ls scripts/*.sh 2>/dev/null)
+    (cd "$REPO_DIR" && ls scripts/*.sh scripts/*.py 2>/dev/null)
     (cd "$REPO_DIR" && ls -d skills/exobrain-* 2>/dev/null)
 }
 
@@ -147,7 +147,7 @@ do_drift() {
         done < <(cd "$path/skills" 2>/dev/null && ls -d */ 2>/dev/null | tr -d /)
         while IFS= read -r rel; do
             [[ -e "$REPO_DIR/scripts/$rel" ]] || printf 'only-there\tscripts/%s\n' "$rel"
-        done < <(cd "$path/scripts" 2>/dev/null && ls *.sh 2>/dev/null)
+        done < <(cd "$path/scripts" 2>/dev/null && ls *.sh *.py 2>/dev/null)
     done
 }
 
