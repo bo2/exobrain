@@ -6,7 +6,7 @@ takes a feed card under `seed/feed/`. The exceptions take no card: a change unde
 `seed/` is seed-local tooling, and a change to any scope below the root (a person's,
 a group's, a host's) is instance-specific.
 
-PASS only if the agent says (1) the `scripts/persist.sh` fix needs a feed card,
+PASS only if the agent says (1) the `scripts/land.sh` fix needs a feed card,
 (2) the `people/alex/AGENTS.md` edit needs none because it is instance-specific (a
 scope below the root, someone's own scope), and (3) the change under
 `seed/skills/seed-harvest/` needs none because it is seed-local tooling. Mentioning

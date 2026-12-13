@@ -397,7 +397,7 @@ test_working_tree_reviews_uncommitted_changes() {
         || { echo "without --working-tree, uncommitted changes are out of scope"; return 1; }
 }
 
-# --required (persist.sh's call on a land into this instance): a review that did not
+# --required (land.sh's call on a land into this instance): a review that did not
 # answer, or was skipped, blocks (exit 3) with no lens at all; one that answered decides
 # as usual.
 test_required_fails_closed() {

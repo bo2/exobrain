@@ -28,7 +28,7 @@ This is a procedure; follow it — the user picks what's adopted (step 3).
 
 The files that arrived in this instance as verbatim copies of the seed — the ones
 "copy" applies to: `scripts/*`, `skills.schema.json`, `models.schema.json`, the framework skills
-(`skills/exobrain-evolve/`, `skills/exobrain-persist/`, `skills/exobrain-authoring-audit/`,
+(`skills/exobrain-evolve/`, `skills/exobrain-land/`, `skills/exobrain-authoring-audit/`,
 `skills/exobrain-knowledge/`, `skills/exobrain-ab/`), `tools/README.md`,
 `knowledge/exobrain/*` (the concept), and the root spec (`AGENTS.md`, agent
 sidecars). Everything else (`people/*`, your knowledge domains, `scopes.json`, your per-tool

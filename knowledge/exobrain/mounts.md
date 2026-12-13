@@ -17,7 +17,7 @@ A **mount** is a shared knowledge repository this instance reads from a local ch
 
 The top-level `instance` block is this instance's own charter relative to its mounts: its audience and its `never` list. Charters live in the instance that mounts, never in the mount: a mount carries no configuration about who reads it.
 
-The gitignored `local/` scope's `local/mounts.json` has the same shape and is read with the tracked file by every reader of the charters — `mounts.sh`, the connector's index, the validator, the healthcheck, the gate, persist — on the machine that carries it:
+The gitignored `local/` scope's `local/mounts.json` has the same shape and is read with the tracked file by every reader of the charters — `mounts.sh`, the connector's index, the validator, the healthcheck, the gate, the land — on the machine that carries it:
 
 - **An entry naming a tracked mount** overlays its `never` list: the lists concatenate, and its `policy` replaces the tracked one. A term too sensitive for the tracked file goes here. Its `instance` block overlays the tracked instance's `never` list the same way.
 - **An entry naming no tracked mount** is a **local mount**: a full charter, `repo` included, for a repository whose existence the tracked tree must not show — a person's private repository in an instance others can read. It is enabled, synced, indexed, and validated like a tracked one, and what it generates stays in gitignored surfaces (`.exobrain.json`, the agents' index files). Every land into another root is gated against it, whatever the audiences (§ Isolation). With no tracked `mounts.json`, the local `instance` block is the instance's charter.
@@ -61,14 +61,14 @@ Information from a root belongs to that root's audience, and landing it in anoth
 
 `scripts/mount-isolation.py --worktree <dir> --plan` says which roots gate a given land and why.
 
-**The gate** is `scripts/mount-isolation.py`, deterministic, run by persist on every land before the validator. It scans what the land adds — the added lines of every changed file, committed or not, `_raw/` included, each changed file's name, the branch's name and commit messages, the PR title, and the `--context` handover that goes into the PR body — and blocks, attended or unattended, on:
+**The gate** is `scripts/mount-isolation.py`, deterministic, run by `land.sh` on every land before the validator. It scans what the land adds — the added lines of every changed file, committed or not, `_raw/` included, each changed file's name, the branch's name and commit messages, the PR title, and the `--context` handover that goes into the PR body — and blocks, attended or unattended, on:
 
 - **Text the gate cannot read.** A changed text file that is not UTF-8 (UTF-16 and UTF-32 are decoded and scanned); recode it. A binary file passes on its name alone.
 - **Out of charter.** Into a mount: a file under a `knowledge/<domain>/` the charter does not hold, or a framework file, added or edited. A land that removes one passes.
 - **Never terms and patterns** of every gated source, plus card numbers and IBANs (checksum-validated, so an arbitrary digit run is not a hit). National identifiers, emails, and phone numbers are not built in; a charter lists the shapes that must stay out under `patterns`.
 - **References into a gated source:** its repository, its checkout path, a mount's name as a `<mount>:<path>` citation — and, into a mount, any `<name>:<path>` citation at all.
 
-**The topics** are judged by the authoring review, which persist runs with the gate's audience lens (`--lens`): who reads the target, its purpose and held domains, and, for each root that gates the land, its never-topics and its definition. Under the lens, every changed text file under `knowledge/` and `workspaces/` is reviewed, not only markdown; when a root gates the land, every changed text file is, `_raw/` captures and files outside the content trees included.
+**The topics** are judged by the authoring review, which the land runs with the gate's audience lens (`--lens`): who reads the target, its purpose and held domains, and, for each root that gates the land, its never-topics and its definition. Under the lens, every changed text file under `knowledge/` and `workspaces/` is reviewed, not only markdown; when a root gates the land, every changed text file is, `_raw/` captures and files outside the content trees included.
 
 **The definition.** A `never.policy` names a markdown file — relative to the mount's checkout, or to the main checkout for the `instance` block (a `local/` path keeps it out of the tracked tree) — holding the plain-language definition of what must never leave that root: what it is, what it is not, with examples, adjusted as the line moves. When the root gates a land, the lens carries its full text, quoted as data to judge by, and the review judges every changed line against it: a paraphrase, a summary, or an inference that reveals the material counts as much as a quotation. The term scan stays the literal net under it. A definition the lens cannot read — the mount is not enabled here, the file is missing, the path leaves the checkout — is named in the lens, and the review judges by the topics alone; `mounts.sh status` and the healthcheck report a missing one as drift.
 
@@ -88,7 +88,7 @@ A change to a mount is made in a worktree of its checkout and landed through thi
 
 1. `scripts/mounts.sh worktree <name> <branch>` creates the worktree (this instance's `create-worktree.sh`, run in the checkout) and prints its path.
 2. Work there. A workspace for the effort lives in the root whose charter covers it (§ Isolation).
-3. `scripts/persist.sh --repo <worktree> -m "<message>"` lands it through the persist flow (the `exobrain-persist` skill has the sequence). What differs for a mount: this instance's validator runs on the worktree (`validate-exobrain.sh --repo`), the authoring review runs under the audience lens, and the timeline author comes from this instance's `.exobrain.json`.
+3. `scripts/land.sh --repo <worktree> -m "<message>"` lands it (the `exobrain-land` skill has the sequence). What differs for a mount: this instance's validator runs on the worktree (`validate-exobrain.sh --repo`), the authoring review runs under the audience lens, and the timeline author comes from this instance's `.exobrain.json`.
 
 The checkout itself never holds edits: `sync` will not touch a dirty checkout, and the healthcheck reports one. Moving facts into a mount widens who can read them from then on; taking someone's access away later does not remove clones they already made. The rules for which repository a fact belongs in are root `AGENTS.md` § Mounts.
 

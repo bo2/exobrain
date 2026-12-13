@@ -14,7 +14,7 @@ Three layers, cheapest first, each scoped to what only it can check:
 
 **Anti-reflexive clearing — for blocking gates.** The flag that clears a *blocking* gate is documented only inside the gate's own failure message, so it cannot be passed without reading what it asserts. An advisory gate may document its skip openly — the distinction is whether bypass must be a read-and-understood act. Either way, audit for silent waivers — and close the audit: a gate that can be waived silently isn't a gate, and an audit finding without a landed resolution is just a note.
 
-*Resident stack: `scripts/validate-exobrain.sh` → `scripts/authoring-review.sh` → the behavioral suites, read by `scripts/persist.sh`'s verification gate, with the land guard in the `pre-push` hook; the map is [`../exobrain/machinery.md`](../exobrain/machinery.md) § Validation & quality gates.*
+*Resident stack: `scripts/validate-exobrain.sh` → `scripts/authoring-review.sh` → the behavioral suites, read by `scripts/land.sh`'s verification gate, with the land guard in the `pre-push` hook; the map is [`../exobrain/machinery.md`](../exobrain/machinery.md) § Validation & quality gates.*
 
 ## Prove or narrow
 

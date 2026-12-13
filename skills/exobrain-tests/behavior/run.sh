@@ -9,7 +9,7 @@
 # instance by building one and running *that* instance's copy of this suite.)
 #
 #   run.sh                              # all cases, all available agents (HEAD)
-#   run.sh --working-tree              # test uncommitted local changes (pre-persist)
+#   run.sh --working-tree              # test uncommitted local changes (pre-land)
 #   run.sh --agents claude             # claude only
 #   run.sh --smoke                     # the trivial 'smoke' case, N=1
 #   run.sh --cases a,b --runs 3        # selected cases, override N
@@ -20,7 +20,7 @@
 #
 # By default the suite snapshots HEAD (committed state). Pass --working-tree to snapshot
 # the current working tree instead — committed + uncommitted (new, modified, deleted),
-# honoring .gitignore — so you can verify a change before persisting it.
+# honoring .gitignore — so you can verify a change before landing it.
 #
 # A run copy loads only the global scope unless --scope wires a scope leaf into it
 # (repeatable), the way a checkout connected to that leaf loads it — the leaf, its
@@ -33,7 +33,7 @@
 # summary.json records what the run tested — the snapshot's git tree, the agents run,
 # the scopes wired, the model each agent ran on by default, each case's profile,
 # directory, and the paths a pass of it covers (the specs beside it, plus its meta.json
-# `covers` globs) — so persist.sh can tell whether a passing run covers what a change
+# `covers` globs) — so land.sh can tell whether a passing run covers what a change
 # edits.
 #
 # A case runs on the production model models.json declares for the agent unless its
@@ -102,7 +102,7 @@ meta_field() { jq -r --arg k "$2" --arg d "$3" '.[$k] // $d' "$1"; }
 
 # ---- resolve scopes -------------------------------------------------------
 # Normalized as the connector normalizes --scope, so the recorded leaves match the
-# paths persist.sh compares them with.
+# paths land.sh compares them with.
 _scopes=(${SCOPES[@]+"${SCOPES[@]}"}); SCOPES=()
 for _s in ${_scopes[@]+"${_scopes[@]}"}; do
     _s="${_s#./}"; _s="${_s#/}"; _s="${_s%/}"
@@ -148,7 +148,7 @@ done
 case_dir() { awk -F'|' -v n="$1" '$1 == n { d = $2 } END { if (d != "") print d }' <<<"$CASE_INDEX"; }
 
 # case_covers <case dir, repo-relative> <meta.json> — the paths a pass of the case
-# vouches for, as a JSON list of globs, read by persist.sh's gate: the specs of what
+# vouches for, as a JSON list of globs, read by land.sh's gate: the specs of what
 # the case sits beside — a skill's SKILL.md; a scope's AGENTS.md and Claude and Codex
 # sidecars; the root's for a case in this suite's cases/ — plus whatever meta.json
 # `covers` names.

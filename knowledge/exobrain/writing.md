@@ -21,7 +21,7 @@ Auto-loaded specs — the root `AGENTS.md`, each connected scope's `AGENTS.md`, 
 - **Apply coding discipline.** DRY, single-responsibility, low coupling. Each rule states its own scope rather than pointing at a neighbor ("as above"), so it survives being moved.
 - **Write for every agent.** The universal `AGENTS.md` names no agent's tools; a sidecar maps the generic wording to its agent's ([`agents.md`](agents.md)).
 
-What a spec change needs before it lands: the `exobrain-persist` skill, step 3.
+What a spec change needs before it lands: the `exobrain-land` skill, step 3.
 
 ## Names
 

@@ -837,7 +837,7 @@ mount_fetched_age() {
 }
 
 # ---------------------------------------------------------------------------
-# Verification — what persist.sh's gate reads to decide whether a recorded
+# Verification — what land.sh's gate reads to decide whether a recorded
 # behavioral run still covers a file
 # ---------------------------------------------------------------------------
 

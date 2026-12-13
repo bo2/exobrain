@@ -1,7 +1,7 @@
 title = "Gitleaks configuration for exobrain"
 
 # Run by scripts/validate-exobrain.sh over the commits a branch adds against the
-# default branch — the pre-push hook and every persist land — so what the history
+# default branch — the pre-push hook and every land — so what the history
 # already holds is grandfathered. A line that is secret-shaped by design (a planted
 # test canary, a public client identifier) carries an inline `gitleaks:allow`.
 

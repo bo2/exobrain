@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# covers: skills/exobrain-tests/behavior/run.sh (the record of what a run tested and what each case covers, which the persist gate reads, skill cases beside their skill, --scope wiring, per-case env.sh and permission mode, the stub PATH under codex, the model each case runs on, --parallel, a failed setup or agent session reported as ERROR, and the authoring review run first)
+# covers: skills/exobrain-tests/behavior/run.sh (the record of what a run tested and what each case covers, which the land's gate reads, skill cases beside their skill, --scope wiring, per-case env.sh and permission mode, the stub PATH under codex, the model each case runs on, --parallel, a failed setup or agent session reported as ERROR, and the authoring review run first)
 # test-behavior-runner.sh — tests for the behavior suite's runner
 # (skills/exobrain-tests/behavior/run.sh): the record of what a run tested, which
-# persist.sh reads to decide whether a spec change is verified, --scope wiring, a
+# land.sh reads to decide whether a spec change is verified, --scope wiring, a
 # case's own env.sh and permission mode, the model and --parallel, and ERROR for a
 # failed setup or agent session.
 #
@@ -167,7 +167,7 @@ test_scope_adds_its_chain_cases_innermost_wins() {
     assert_contains "$(cat "$TEST_DIR/checks")" "people/p/hosts/h/tests/behavior/shadowed wired=yes"
 }
 
-# Each case records its directory and the paths a pass of it covers, which persist.sh
+# Each case records its directory and the paths a pass of it covers, which land.sh
 # matches a gated path against: the specs beside the case — the root's for a case in
 # the suite's cases/, a scope's own, a skill's SKILL.md — plus its meta.json covers.
 test_each_case_records_what_it_covers() {

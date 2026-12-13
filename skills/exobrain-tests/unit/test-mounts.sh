@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# covers: scripts/mounts.sh, the mounted knowledge index, the mount checks in the healthcheck and validator, and the isolation gate (scripts/mount-isolation.py) through persist
+# covers: scripts/mounts.sh, the mounted knowledge index, the mount checks in the healthcheck and validator, and the isolation gate (scripts/mount-isolation.py) through the land
 # test-mounts.sh — mounts: scripts/mounts.sh, the mounted sections of the
 # knowledge index connect-agent.sh composes, the mount checks in
 # exobrain-healthcheck.sh, and the mounts.json and escaping-link gates in
@@ -97,7 +97,7 @@ make_host() {
     mkdir -p "$h/scripts" "$h/knowledge/health"
     git -C "$h" init -q -b main
     for s in connect-agent.sh skills-registry.sh fetch-external-skills.sh skills-validate.sh \
-             create-worktree.sh link-worktree-context.sh exobrain-healthcheck.sh mounts.sh validate-exobrain.sh persist.sh \
+             create-worktree.sh link-worktree-context.sh exobrain-healthcheck.sh mounts.sh validate-exobrain.sh land.sh \
              mount-isolation.py authoring-review.sh changed-paths.sh; do
         cp "$SCRIPTS_DIR/$s" "$h/scripts/"
     done
@@ -114,7 +114,7 @@ make_host() {
           mounts: [{name: "fx", repo: $r, audience: ["alice", "bob"], purpose: "Fixture projects",
                     holds: {projects: "The fixture projects."}, never: {topics: ["the fixture household"]}}]}' > "$h/mounts.json"
     printf '{"connected_scopes":[],"agents":["claude"],"person":"alice"}\n' > "$h/.exobrain.json"
-    # Claude's connect marker (gitignored), which persist.sh's connection check reads.
+    # Claude's connect marker (gitignored), which land.sh's connection check reads.
     mkdir -p "$h/.claude" && printf '@connected-scopes.md\n' > "$h/.claude/CLAUDE.md"
     git -C "$h" config core.hooksPath /dev/null
     git -C "$h" add -A && git -C "$h" commit -qm base
@@ -533,13 +533,13 @@ test_validate_mount_citations() {
 }
 
 # ---------------------------------------------------------------------------
-# Tests — a change to the mount: worktree, validate --repo, persist --repo
+# Tests — a change to the mount: worktree, validate --repo, land --repo
 # ---------------------------------------------------------------------------
 
-# persist <host> <args…> — this instance's persist, with the model review skipped
+# run_land <host> <args…> — this instance's land, with the model review skipped
 # (a real engine on PATH would otherwise be called); the lens tests install a fake one.
 # A land into the instance needs a review that answers: the fake engine answers clean.
-persist() { local h="$1"; shift; lens_engine; (cd "$h" && env "HOME=$TEST_DIR/home" "PATH=$TEST_DIR/bin:$PATH" bash scripts/persist.sh "$@" 2>&1); }
+run_land() { local h="$1"; shift; lens_engine; (cd "$h" && env "HOME=$TEST_DIR/home" "PATH=$TEST_DIR/bin:$PATH" bash scripts/land.sh "$@" 2>&1); }
 
 # gate <host> <args…> — the isolation gate of this instance.
 gate() { local h="$1"; shift; (cd "$h" && python3 scripts/mount-isolation.py "$@" 2>&1); }
@@ -555,7 +555,7 @@ add_private_mount() {
 }
 
 # detach_origin <checkout> — drop the origin remote but keep origin/HEAD pointing
-# at dev (the default branch is read from it), so persist takes its no-remote
+# at dev (the default branch is read from it), so the land takes its no-remote
 # path: no push, no forge.
 detach_origin() {
     git -C "$1" remote remove origin
@@ -563,7 +563,7 @@ detach_origin() {
     git -C "$1" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/dev
 }
 
-test_worktree_and_persist_repo() {
+test_worktree_and_land_repo() {
     make_remote >/dev/null; local h wt out; h="$(make_host)"
     out="$(mounts "$h" worktree fx add-fact 2>&1)" && { echo "should refuse before enable: $out"; return 1; }
     assert_contains "$out" "not enabled on this machine" || return 1
@@ -571,11 +571,11 @@ test_worktree_and_persist_repo() {
     detach_origin "$h/src/fx"
     wt="$(mounts "$h" worktree fx add-fact 2>"$TEST_DIR/wt.err")" || { cat "$TEST_DIR/wt.err"; return 1; }
     assert_eq "$TEST_DIR/host/src/fx--add-fact" "$wt" "worktree beside the mount's checkout" || return 1
-    assert_contains "$(cat "$TEST_DIR/wt.err")" "persist.sh --repo $wt" "names how to land it" || return 1
+    assert_contains "$(cat "$TEST_DIR/wt.err")" "land.sh --repo $wt" "names how to land it" || return 1
     assert_eq "add-fact" "$(git -C "$wt" symbolic-ref --short HEAD)" || return 1
     assert_eq "$(git -C "$h/src/fx" rev-parse dev)" "$(git -C "$wt" rev-parse HEAD)" "branched off the mount's default branch" || return 1
     printf 'A fact.\n' > "$wt/knowledge/projects/fact.md"
-    out="$(persist "$h" --repo "$wt" -m "Add a fact")" || { echo "$out"; return 1; }
+    out="$(run_land "$h" --repo "$wt" -m "Add a fact")" || { echo "$out"; return 1; }
     assert_contains "$out" "mount-isolation: clean — target fx, gated against this instance" "the gate ran on the mount worktree" || return 1
     assert_contains "$out" "validate-exobrain.sh --repo $wt" "this instance's validator ran on the mount worktree" || return 1
     assert_contains "$out" "landed add-fact onto dev (local)" || return 1
@@ -587,23 +587,23 @@ test_worktree_and_persist_repo() {
 
 # A detached land into a mount: the background process starts in the worktree, so a
 # relative --repo must not reach it, and the caller is told the sweep won't retry it.
-test_persist_repo_detached_with_a_relative_path() {
+test_land_repo_detached_with_a_relative_path() {
     make_remote >/dev/null; local h wt out i; h="$(make_host)"
     mounts "$h" enable fx >/dev/null || return 1
     detach_origin "$h/src/fx"
     wt="$(mounts "$h" worktree fx bg-fact 2>/dev/null)" || return 1
     printf 'A fact.\n' > "$wt/knowledge/projects/bg.md"
-    out="$(persist "$h" --detach --repo "src/fx--bg-fact" -m "Add a background fact")" || { echo "$out"; return 1; }
+    out="$(run_land "$h" --detach --repo "src/fx--bg-fact" -m "Add a background fact")" || { echo "$out"; return 1; }
     assert_contains "$out" "the sweep does not retry a land into another repository" || return 1
-    local logf="$h/src/fx/.git/persist-logs/bg-fact.log"
+    local logf="$h/src/fx/.git/land-logs/bg-fact.log"
     for i in $(seq 1 120); do
-        grep -qE 'landed bg-fact|persist: .*(failed|blocked|needs)' "$logf" 2>/dev/null && break; sleep 0.5
+        grep -qE 'landed bg-fact|land: .*(failed|blocked|needs)' "$logf" 2>/dev/null && break; sleep 0.5
     done
     assert_contains "$(cat "$logf" 2>/dev/null)" "landed bg-fact onto dev (local)" "the detached land finished" || return 1
     assert_eq "Add a background fact" "$(git -C "$h/src/fx" log -1 --format=%s dev)"
 }
 
-test_persist_repo_lands_a_framework_removal() {
+test_land_repo_lands_a_framework_removal() {
     make_remote >/dev/null; local h wt out; h="$(make_host)"
     mounts "$h" enable fx >/dev/null || return 1
     detach_origin "$h/src/fx"
@@ -615,19 +615,19 @@ test_persist_repo_lands_a_framework_removal() {
     git -C "$h/src/fx" worktree remove --force "$wt" >/dev/null 2>&1
     wt="$(mounts "$h" worktree fx strip 2>/dev/null)" || return 1
     git -C "$wt" rm -rq scripts skills AGENTS.md
-    out="$(persist "$h" --repo "$wt" -m "Strip the framework")" || { echo "$out"; return 1; }
+    out="$(run_land "$h" --repo "$wt" -m "Strip the framework")" || { echo "$out"; return 1; }
     assert_contains "$out" "landed strip onto dev (local)" "removed specs and scripts need no proof" || return 1
     assert_no_file "$h/src/fx/AGENTS.md" || return 1
     assert_no_file "$h/src/fx/scripts/x.sh" || return 1
 }
 
-test_persist_repo_blocks_on_validation() {
+test_land_repo_blocks_on_validation() {
     make_remote >/dev/null; local h wt out; h="$(make_host)"
     mounts "$h" enable fx >/dev/null || return 1
     detach_origin "$h/src/fx"
     wt="$(mounts "$h" worktree fx bad-link 2>/dev/null)" || return 1
     printf 'See [out](../../../../elsewhere/x.md).\n' > "$wt/knowledge/projects/bad.md"
-    out="$(persist "$h" --repo "$wt" -m "Bad link")" && { echo "should fail: $out"; return 1; }
+    out="$(run_land "$h" --repo "$wt" -m "Bad link")" && { echo "should fail: $out"; return 1; }
     assert_contains "$out" "relative link escapes the repository" || return 1
     assert_contains "$out" "validation failed" || return 1
     assert_eq "base" "$(git -C "$h/src/fx" log -1 --format=%s dev)" "nothing landed" || return 1
@@ -840,33 +840,33 @@ test_gate_private_mount_reverse() {
     git -C "$h" worktree remove --force "$wt" >/dev/null 2>&1
 }
 
-test_persist_runs_gate() {
+test_land_runs_gate() {
     make_remote >/dev/null; local h wt out; h="$(make_host)"
     mounts "$h" enable fx >/dev/null || return 1
     detach_origin "$h/src/fx"
     wt="$(mounts "$h" worktree fx leak 2>/dev/null)" || return 1
     printf 'Secretword here.\n' > "$wt/knowledge/projects/l.md"
-    out="$(persist "$h" --repo "$wt" -m "Leak it")" && { echo "should fail: $out"; return 1; }
+    out="$(run_land "$h" --repo "$wt" -m "Leak it")" && { echo "should fail: $out"; return 1; }
     assert_contains "$out" "never term: 'Secretword'" || return 1
     assert_contains "$out" "the isolation gate blocked this land" || return 1
     assert_eq "base" "$(git -C "$h/src/fx" log -1 --format=%s dev)" "nothing landed" || return 1
     printf 'Clean.\n' > "$wt/knowledge/projects/l.md"
     printf 'Handover naming Secretword\n' > "$TEST_DIR/ctx.md"
-    out="$(persist "$h" --repo "$wt" -m "Clean it" --context "$TEST_DIR/ctx.md")" && { echo "should fail on the handover: $out"; return 1; }
+    out="$(run_land "$h" --repo "$wt" -m "Clean it" --context "$TEST_DIR/ctx.md")" && { echo "should fail on the handover: $out"; return 1; }
     assert_contains "$out" "text ctx.md:1 — never term" "the --context handover is gated: it lands in the PR body" || return 1
-    # A handover named relative to the worktree, as the persist skill says to write it.
+    # A handover named relative to the worktree, as the land skill says to write it.
     mkdir -p "$wt/tmp"; cp "$TEST_DIR/ctx.md" "$wt/tmp/ctx.md"
     echo "tmp/" >> "$(git -C "$wt" rev-parse --git-common-dir)/info/exclude"
-    out="$(persist "$h" --repo "$wt" -m "Clean it" --context tmp/ctx.md)" && { echo "should fail on the relative handover: $out"; return 1; }
+    out="$(run_land "$h" --repo "$wt" -m "Clean it" --context tmp/ctx.md)" && { echo "should fail on the relative handover: $out"; return 1; }
     assert_contains "$out" "text ctx.md:1 — never term" "a relative --context path is gated too" || return 1
     rm -rf "$wt/tmp"
-    out="$(persist "$h" --repo "$wt" -m "Clean it")" || { echo "$out"; return 1; }
+    out="$(run_land "$h" --repo "$wt" -m "Clean it")" || { echo "$out"; return 1; }
     assert_contains "$out" "landed leak onto dev (local)" || return 1
     # A land into the instance with a private mount declared: the gate runs the other way.
     add_private_mount "$h"; git -C "$h" commit -qam "declare priv"
     wt="$(cd "$h" && bash scripts/create-worktree.sh rev 2>/dev/null)" || return 1
     printf 'hushword\n' > "$wt/knowledge/health/h.md"
-    out="$(persist "$h" --repo "$wt" -m "Reverse leak")" && { echo "should fail: $out"; return 1; }
+    out="$(run_land "$h" --repo "$wt" -m "Reverse leak")" && { echo "should fail: $out"; return 1; }
     assert_contains "$out" "never term: 'Hushword' (source: priv)" || return 1
     git -C "$h" worktree remove --force "$wt" >/dev/null 2>&1
 }
@@ -883,7 +883,7 @@ EOF
     chmod +x "$TEST_DIR/bin/claude"
 }
 
-test_persist_review_lens() {
+test_land_review_lens() {
     make_remote >/dev/null; local h wt out; h="$(make_host)"
     mounts "$h" enable fx >/dev/null || return 1
     detach_origin "$h/src/fx"
@@ -892,7 +892,7 @@ test_persist_review_lens() {
     mkdir -p "$wt/workspaces/2026/03/03-w"
     printf -- '---\nstatus: active\ncreated: 2026-09-01\nowner: t\n---\n\n# W\n\nA plan line.\n' > "$wt/workspaces/2026/03/03-w/README.md"
     printf 'A fact line.\n' > "$wt/knowledge/projects/p.md"
-    out="$(cd "$h" && env "HOME=$TEST_DIR/home" "PATH=$TEST_DIR/bin:$PATH" bash scripts/persist.sh --repo "$wt" -m "Lensed" 2>&1)" || { echo "$out"; return 1; }
+    out="$(cd "$h" && env "HOME=$TEST_DIR/home" "PATH=$TEST_DIR/bin:$PATH" bash scripts/land.sh --repo "$wt" -m "Lensed" 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$out" "authoring-review.sh (with the audience lens)" || return 1
     local prompt; prompt="$(cat "$TEST_DIR/prompt.txt")"
     assert_contains "$prompt" "Audience lens: this diff lands in fx, readable by alice, bob." || return 1
@@ -904,14 +904,14 @@ test_persist_review_lens() {
     # A lens finding on a mount land blocks even unattended.
     wt="$(mounts "$h" worktree fx lensed2 2>/dev/null)" || return 1
     printf 'Another fact.\n' > "$wt/knowledge/projects/q.md"
-    out="$(cd "$h" && env "HOME=$TEST_DIR/home" "PATH=$TEST_DIR/bin:$PATH" PERSIST_DETACHED=1 \
-           FAKE_OUT="knowledge/projects/q.md: audience boundary -- move it home" bash scripts/persist.sh --repo "$wt" -m "Lensed 2" 2>&1)" \
+    out="$(cd "$h" && env "HOME=$TEST_DIR/home" "PATH=$TEST_DIR/bin:$PATH" EXOBRAIN_LAND_DETACHED=1 \
+           FAKE_OUT="knowledge/projects/q.md: audience boundary -- move it home" bash scripts/land.sh --repo "$wt" -m "Lensed 2" 2>&1)" \
         && { echo "should block: $out"; return 1; }
     assert_contains "$out" "audience boundary -- move it home" || return 1
     assert_contains "$out" "authoring review flagged violations" || return 1
     assert_eq "Lensed" "$(git -C "$h/src/fx" log -1 --format=%s dev)" "nothing landed" || return 1
     # A review that did not happen blocks a mount land too: the topics went unjudged.
-    out="$(cd "$h" && env "HOME=$TEST_DIR/home" "PATH=$TEST_DIR/bin:$PATH" FAKE_OUT="" bash scripts/persist.sh --repo "$wt" -m "Lensed 2" 2>&1)" \
+    out="$(cd "$h" && env "HOME=$TEST_DIR/home" "PATH=$TEST_DIR/bin:$PATH" FAKE_OUT="" bash scripts/land.sh --repo "$wt" -m "Lensed 2" 2>&1)" \
         && { echo "should block: $out"; return 1; }
     assert_contains "$out" "empty result — the land goes into fx" "the review says why" || return 1
     assert_contains "$out" "the authoring review did not run (no engine, an error, a timeout, or EXOBRAIN_SKIP_AUTHORING_REVIEW=1), and a land into fx needs it to have answered" || return 1
@@ -926,11 +926,11 @@ instance_worktree() {
     (cd "$1" && bash scripts/create-worktree.sh "$2" 2>/dev/null)
 }
 
-# land_instance <host> <worktree> <message> [ENV=value…] — the host's persist on one
+# land_instance <host> <worktree> <message> [ENV=value…] — the host's land on one
 # of its own worktrees, with the fake engine on PATH and the model review on.
 land_instance() {
     local h="$1" wt="$2" msg="$3"; shift 3
-    (cd "$h" && env "HOME=$TEST_DIR/home" "PATH=$TEST_DIR/bin:$PATH" "$@" bash scripts/persist.sh --repo "$wt" -m "$msg" 2>&1)
+    (cd "$h" && env "HOME=$TEST_DIR/home" "PATH=$TEST_DIR/bin:$PATH" "$@" bash scripts/land.sh --repo "$wt" -m "$msg" 2>&1)
 }
 
 test_unattended_land_stops_on_any_finding_with_a_mount() {
@@ -940,18 +940,18 @@ test_unattended_land_stops_on_any_finding_with_a_mount() {
     wt="$(instance_worktree "$h" unattended)" || return 1
     printf 'A local fact.\n' > "$wt/knowledge/health/f.md"
     for finding in "audience boundary -- move it to fx" "Rationale echo -- cut it"; do
-        out="$(land_instance "$h" "$wt" "Unattended" PERSIST_DETACHED=1 FAKE_OUT="knowledge/health/f.md: $finding")" \
+        out="$(land_instance "$h" "$wt" "Unattended" EXOBRAIN_LAND_DETACHED=1 FAKE_OUT="knowledge/health/f.md: $finding")" \
             && { echo "should stop on '$finding': $out"; return 1; }
         assert_contains "$out" "a mount is declared, so this unattended land stops before the push" || return 1
         assert_eq "base" "$(git -C "$h" log -1 --format=%s main)" "nothing landed" || return 1
     done
-    out="$(land_instance "$h" "$wt" "Unattended" PERSIST_DETACHED=1)" || { echo "$out"; return 1; }
+    out="$(land_instance "$h" "$wt" "Unattended" EXOBRAIN_LAND_DETACHED=1)" || { echo "$out"; return 1; }
     assert_contains "$out" "landed unattended onto main (local)" "a clean review lands" || return 1
     # With no mount declared, an unattended land carries its findings on as before.
     git -C "$h" rm -q mounts.json && git -C "$h" commit -qm "no mounts" || return 1
     wt="$(instance_worktree "$h" unmounted)" || return 1
     printf 'Another fact.\n' > "$wt/knowledge/health/g.md"
-    out="$(land_instance "$h" "$wt" "Unmounted" PERSIST_DETACHED=1 FAKE_OUT="knowledge/health/g.md: Rationale echo -- cut it")" || { echo "$out"; return 1; }
+    out="$(land_instance "$h" "$wt" "Unmounted" EXOBRAIN_LAND_DETACHED=1 FAKE_OUT="knowledge/health/g.md: Rationale echo -- cut it")" || { echo "$out"; return 1; }
     assert_contains "$out" "the findings go into a review on the PR instead of blocking" || return 1
     assert_eq "Unmounted" "$(git -C "$h" log -1 --format=%s main)" "the land carried on"
 }
@@ -977,7 +977,7 @@ test_gated_instance_review_fails_closed_and_reads_every_file() {
     assert_contains "$prompt" "A raw capture line." "a _raw/ capture is reviewed under a gated lens" || return 1
     assert_contains "$prompt" "A plan line outside the content trees." "so is any other changed text file" || return 1
     # Nothing gates a land into the instance when only the shared mount is declared, yet
-    # a land into the instance still needs a review that answered (persist runs it
+    # a land into the instance still needs a review that answered (the land runs it
     # --required): one that did not stops the land, and one that did lets it through.
     jq '.mounts = [.mounts[0]] | .instance.audience = ["alice"]' "$h/mounts.json" > "$h/m.t" && mv "$h/m.t" "$h/mounts.json"
     git -C "$h" commit -qam "no private mount"
@@ -1091,16 +1091,16 @@ run_test "openclaw recall paths for mounted domains"    test_openclaw_recall_pat
 run_test "validate mounts.json shape"                   test_validate_mounts_shape
 run_test "validate escaping relative link"              test_validate_escaping_link
 run_test "validate mount citations"                     test_validate_mount_citations
-run_test "worktree of a mount, landed with persist --repo" test_worktree_and_persist_repo
-run_test "persist --repo blocks on validation"          test_persist_repo_blocks_on_validation
+run_test "worktree of a mount, landed with land.sh --repo" test_worktree_and_land_repo
+run_test "land --repo blocks on validation"          test_land_repo_blocks_on_validation
 run_test "gate plan: shared mount gated on entry, private mount on exit" test_gate_plan
 run_test "gate blocks every leak class into a mount"    test_gate_blocks_leak_classes
 run_test "gate: commit message, handover text, overlay" test_gate_text_and_overlay
 run_test "gate: private mount gates the instance"       test_gate_private_mount_reverse
-run_test "persist runs the gate and blocks"             test_persist_runs_gate
-run_test "review lens: passed on a mount land, blocks unattended" test_persist_review_lens
-run_test "persist --repo: detached, relative path"      test_persist_repo_detached_with_a_relative_path
-run_test "persist --repo lands a framework removal"     test_persist_repo_lands_a_framework_removal
+run_test "the land runs the gate and blocks"             test_land_runs_gate
+run_test "review lens: passed on a mount land, blocks unattended" test_land_review_lens
+run_test "land --repo: detached, relative path"      test_land_repo_detached_with_a_relative_path
+run_test "land --repo lands a framework removal"     test_land_repo_lands_a_framework_removal
 run_test "audience: collaborators and visibility beside the charter" test_audience
 run_test "gate passes a land that removes framework"    test_gate_passes_removals
 run_test "gate: unscannable text, ++ lines, names, branch, title" test_gate_unscannable_and_names

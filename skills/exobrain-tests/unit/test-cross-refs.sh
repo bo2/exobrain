@@ -3,7 +3,7 @@
 # test-cross-refs.sh — the added-line checks in validate-exobrain.sh that keep a
 # markdown file's references current: a `§ Heading` after a file's name that names
 # no heading or bold label of that file (scripts/section-refs.py), a knob's numeric
-# default beside its EXOBRAIN_* / PERSIST_* name, a TIMELINE.md row carrying a merge
+# default beside its EXOBRAIN_* name, a TIMELINE.md row carrying a merge
 # commit's subject, and a link from a surface that must stay current into a dated
 # workspace. A line already on the default branch is grandfathered.
 #
@@ -110,8 +110,8 @@ test_knob_default_beside_its_name_is_refused() {
     make_repo || return 1
     {
         printf 'The window is `EXOBRAIN_SCRATCH_DAYS` (30) by default.\n'
-        printf 'Stale: PERSIST_STALE_DAYS, 2, days.\n'
-        printf 'Quiet: `PERSIST_QUIET_MINUTES` defaults to 60.\n'
+        printf 'Stale: EXOBRAIN_LAND_STALE_DAYS, 2, days.\n'
+        printf 'Quiet: `EXOBRAIN_LAND_QUIET_MINUTES` defaults to 60.\n'
         printf 'Window: `EXOBRAIN_SCRATCH_DAYS` (default 30).\n'
         printf 'Skip with `EXOBRAIN_SKIP_AUTHORING_REVIEW=1`; past `EXOBRAIN_SCRATCH_DAYS` the healthcheck names it, 2 ways.\n'
     } > knowledge/health/notes.md

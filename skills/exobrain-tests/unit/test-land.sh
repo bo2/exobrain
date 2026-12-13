@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# covers: scripts/persist.sh (the one-command land from a worktree, its gates — the verification gate by kind of change included — and resume paths, --detach, and --sweep)
-# test-persist.sh — tests for persist.sh: the one-command land from a worktree
+# covers: scripts/land.sh (the one-command land from a worktree, its gates — the verification gate by kind of change included — and resume paths, --detach, and --sweep)
+# test-land.sh — tests for land.sh: the one-command land from a worktree
 # onto the default branch, and its --sweep over pending worktrees. Exercises the
 # framework script in <repo>/scripts/ of whichever instance this suite is
 # installed in.
 #
-#   skills/exobrain-tests/unit/test-persist.sh            # run all
-#   skills/exobrain-tests/unit/test-persist.sh <pattern>  # filter by name
+#   skills/exobrain-tests/unit/test-land.sh            # run all
+#   skills/exobrain-tests/unit/test-land.sh <pattern>  # filter by name
 #
 # Each test builds a bare "origin", a main checkout cloned from it, and worktrees
 # off that, all in a temp dir; the gates (validate-exobrain.sh,
@@ -56,13 +56,13 @@ ORIGIN=""; MAIN=""; FAKE_BIN=""; REC=""
 git_id() { git -C "$1" config user.email t@t.test; git -C "$1" config user.name tester; }
 
 # setup_repo [--no-remote] — bare origin + main checkout on `main`, carrying the
-# real persist.sh, stub gates (validator, authoring review, unit suite), a
+# real land.sh, stub gates (validator, authoring review, unit suite), a
 # timeline-tracked domain and a plain one. Sets ORIGIN/MAIN.
 setup_repo() {
     local no_remote=0; [[ "${1:-}" == "--no-remote" ]] && no_remote=1
     local seed="$TEST_DIR/seed"
     mkdir -p "$seed/scripts" "$seed/skills/exobrain-tests/unit" "$seed/knowledge/tracked" "$seed/knowledge/plain" "$seed/people/p"
-    cp "$SCRIPTS_DIR/persist.sh" "$SCRIPTS_DIR/changed-paths.sh" "$SCRIPTS_DIR/skills-registry.sh" "$seed/scripts/"
+    cp "$SCRIPTS_DIR/land.sh" "$SCRIPTS_DIR/changed-paths.sh" "$SCRIPTS_DIR/skills-registry.sh" "$seed/scripts/"
     REC="$TEST_DIR/calls"; : > "$REC"
     cat > "$seed/scripts/validate-exobrain.sh" <<EOF
 #!/usr/bin/env bash
@@ -209,14 +209,14 @@ commit_in() {
     git -C "$1" add -A; git -C "$1" commit -q -m "$4"
 }
 
-# persist <worktree> [args…] — run persist.sh from inside the worktree with the fake gh.
-persist() {
+# run_land <worktree> [args…] — run land.sh from inside the worktree with the fake gh.
+run_land() {
     local wt="$1"; shift
-    (cd "$wt" && PATH="$FAKE_BIN:$PATH" scripts/persist.sh "$@")
+    (cd "$wt" && PATH="$FAKE_BIN:$PATH" scripts/land.sh "$@")
 }
 
 # sweep [env…] — run --sweep from the main checkout with the fake gh.
-sweep() { (cd "$MAIN" && PATH="$FAKE_BIN:$PATH" env "$@" scripts/persist.sh --sweep); }
+sweep() { (cd "$MAIN" && PATH="$FAKE_BIN:$PATH" env "$@" scripts/land.sh --sweep); }
 
 # write_run <worktree> <run name> <tree> [jq filter] — record a behavioral run under the
 # worktree's tmp/test-runs, as the behavior suite does: by default one that qualifies
@@ -261,7 +261,7 @@ wait_for_log() {
 origin_log()  { git -C "$ORIGIN" log --format=%s main; }
 main_log()    { git -C "$MAIN" log --format=%s main; }
 origin_has_branch() { git -C "$ORIGIN" rev-parse --verify --quiet "refs/heads/$1" >/dev/null; }
-claim_of() { echo "$MAIN/.git/worktrees/wt-$1/persist-requested"; }
+claim_of() { echo "$MAIN/.git/worktrees/wt-$1/land-requested"; }
 
 # ---------------------------------------------------------------------------
 # Tests — landing one worktree
@@ -272,13 +272,13 @@ test_lands_committed_branch() {
     local wt; wt="$(add_worktree feat-a)"
     commit_in "$wt" knowledge/plain/note.md "a fact" "Record a plain fact"
     local head; head="$(git -C "$wt" rev-parse HEAD)"
-    local out; out="$(persist "$wt")" || { echo "$out"; return 1; }
+    local out; out="$(run_land "$wt")" || { echo "$out"; return 1; }
     assert_contains "$out" "landed feat-a as PR 1" || return 1
     assert_contains "$(cat "$REC")" "healthcheck --connection" "the connection was checked" || return 1
     assert_contains "$(cat "$TEST_DIR/statuses")" "POST repos/" "a status was posted" || return 1
-    assert_contains "$(cat "$TEST_DIR/statuses")" "/statuses/$head -f state=success -f context=exobrain/persist" "on the head commit, under the land's context" || return 1
+    assert_contains "$(cat "$TEST_DIR/statuses")" "/statuses/$head -f state=success -f context=exobrain/land" "on the head commit, under the land's context" || return 1
     # The status goes on before the merge: a forge requiring it refuses the merge without it.
-    [[ "$(grep -n 'gh api' "$REC" | cut -d: -f1)" -lt "$(grep -n 'gh pr merge' "$REC" | cut -d: -f1)" ]] || { echo "status posted after the merge"; return 1; }
+    [[ "$(grep -n 'gh api' "$REC" | tail -1 | cut -d: -f1)" -lt "$(grep -n 'gh pr merge' "$REC" | cut -d: -f1)" ]] || { echo "status posted after the merge"; return 1; }
     assert_eq "Record a plain fact (#1)" "$(origin_log | head -1)" "origin main" || return 1
     assert_eq "$(origin_log | head -1)" "$(main_log | head -1)" "main pulled" || return 1
     assert_no_file "$wt" "worktree removed" || return 1
@@ -287,7 +287,7 @@ test_lands_committed_branch() {
     assert_contains "$(cat "$REC")" "validate" "validator ran" || return 1
     assert_contains "$(cat "$REC")" "review --required" "authoring review ran, failing closed" || return 1
     assert_not_contains "$(cat "$REC")" "unit" "no machinery, no unit suite" || return 1
-    assert_no_file "$MAIN/.git/exobrain-persist.lock" "lock released"
+    assert_no_file "$MAIN/.git/exobrain-land.lock" "lock released"
 }
 
 # A branch name reused after its PR merged: the forge still lists that PR under the
@@ -298,7 +298,7 @@ test_merged_pr_of_an_earlier_branch_of_the_same_name_is_not_this_one() {
     local wt; wt="$(add_worktree feat-again)"
     printf '1 feat-again MERGED 0000000000000000000000000000000000000000 An earlier change\n' > "$TEST_DIR/prs"
     commit_in "$wt" knowledge/plain/x.md "x" "Add x again"
-    local out; out="$(persist "$wt" 2>&1)" || { echo "$out"; return 1; }
+    local out; out="$(run_land "$wt" 2>&1)" || { echo "$out"; return 1; }
     assert_not_contains "$out" "already merged" || return 1
     assert_eq "Add x again (#2)" "$(origin_log | head -1)" "a new PR carried the change" || return 1
     assert_no_file "$wt" "worktree removed after a real land"
@@ -308,7 +308,7 @@ test_commits_dirty_work_with_message() {
     setup_repo
     local wt; wt="$(add_worktree feat-b)"
     printf 'x\n' > "$wt/knowledge/plain/x.md"
-    persist "$wt" -m "Add x to plain" >/dev/null || return 1
+    run_land "$wt" -m "Add x to plain" >/dev/null || return 1
     assert_eq "Add x to plain (#1)" "$(origin_log | head -1)"
 }
 
@@ -316,7 +316,7 @@ test_dirty_work_without_message_is_usage_error() {
     setup_repo
     local wt; wt="$(add_worktree feat-c)"
     printf 'x\n' > "$wt/knowledge/plain/x.md"
-    local out; out="$(persist "$wt" 2>&1)"; local rc=$?
+    local out; out="$(run_land "$wt" 2>&1)"; local rc=$?
     assert_eq 2 "$rc" "exit code" || return 1
     assert_contains "$out" "pass -m" || return 1
     origin_has_branch feat-c && { echo "pushed despite usage error"; return 1; }
@@ -326,7 +326,7 @@ test_dirty_work_without_message_is_usage_error() {
 test_refuses_default_branch_and_main_checkout() {
     setup_repo
     printf 'x\n' > "$MAIN/knowledge/plain/x.md"
-    local out; out="$(cd "$MAIN" && PATH="$FAKE_BIN:$PATH" scripts/persist.sh -m "Oops" 2>&1)"; local rc=$?
+    local out; out="$(cd "$MAIN" && PATH="$FAKE_BIN:$PATH" scripts/land.sh -m "Oops" 2>&1)"; local rc=$?
     assert_eq 1 "$rc" "exit code" || return 1
     assert_contains "$out" "default branch" || return 1
     assert_eq "Seed" "$(origin_log | head -1)" "origin untouched"
@@ -335,7 +335,7 @@ test_refuses_default_branch_and_main_checkout() {
 test_nothing_to_land_is_a_noop() {
     setup_repo
     local wt; wt="$(add_worktree feat-d)"
-    local out; out="$(persist "$wt")" || return 1
+    local out; out="$(run_land "$wt")" || return 1
     assert_contains "$out" "nothing to land" || return 1
     assert_file "$wt" "worktree kept" || return 1
     assert_not_contains "$(cat "$REC")" "gh" "no forge calls"
@@ -345,7 +345,7 @@ test_machinery_gate_blocks_until_verified() {
     setup_repo
     local wt; wt="$(add_worktree feat-e)"
     commit_in "$wt" scripts/new-tool.sh "#!/bin/sh" "Add a tool"
-    local out; out="$(persist "$wt" 2>&1)"; local rc=$?
+    local out; out="$(run_land "$wt" 2>&1)"; local rc=$?
     assert_eq 3 "$rc" "exit code" || return 1
     assert_contains "$out" "scripts/new-tool.sh" || return 1
     assert_contains "$out" "--machinery-verified" "failure message names the flag" || return 1
@@ -354,7 +354,7 @@ test_machinery_gate_blocks_until_verified() {
     assert_not_contains "$(cat "$REC")" "unit" "refusal is cheap: no unit suite before the flag" || return 1
     origin_has_branch feat-e && { echo "pushed despite gate"; return 1; }
     assert_no_file "$(claim_of feat-e)" "not claimed for the sweep" || return 1
-    persist "$wt" --machinery-verified >/dev/null || return 1
+    run_land "$wt" --machinery-verified >/dev/null || return 1
     assert_eq 1 "$(grep -c '^unit$' "$REC")" "unit suite ran once with the flag" || return 1
     assert_contains "$(cat "$REC")" "unit-args --affected" "only the harnesses the change reaches" || return 1
     assert_eq "Add a tool (#1)" "$(origin_log | head -1)"
@@ -364,7 +364,7 @@ test_machinery_unit_suite_failure_stops_before_push() {
     setup_repo
     local wt; wt="$(add_worktree feat-e2)"
     commit_in "$wt" scripts/tool.sh "#!/bin/sh" "Add a tool"
-    local out; out="$(FAKE_UNIT_EXIT=1 persist "$wt" --machinery-verified 2>&1)"; local rc=$?
+    local out; out="$(FAKE_UNIT_EXIT=1 run_land "$wt" --machinery-verified 2>&1)"; local rc=$?
     assert_eq 1 "$rc" "exit code" || return 1
     assert_contains "$out" "unit suite failed" || return 1
     origin_has_branch feat-e2 && { echo "pushed despite unit failure"; return 1; }
@@ -378,7 +378,7 @@ test_machinery_review_finding_stops_before_unit_suite() {
     setup_repo
     local wt; wt="$(add_worktree feat-e3)"
     commit_in "$wt" scripts/tool.sh "#!/bin/sh" "Add a tool"
-    local out; out="$(FAKE_REVIEW_EXIT=1 persist "$wt" --machinery-verified 2>&1)"; local rc=$?
+    local out; out="$(FAKE_REVIEW_EXIT=1 run_land "$wt" --machinery-verified 2>&1)"; local rc=$?
     assert_eq 1 "$rc" "exit code" || return 1
     assert_contains "$out" "authoring review flagged" || return 1
     assert_not_contains "$(cat "$REC")" "unit" "no unit suite before a clean review" || return 1
@@ -390,7 +390,7 @@ test_person_scope_docs_are_not_gated() {
     setup_repo
     local wt; wt="$(add_worktree feat-f)"
     commit_in "$wt" people/p/tools/t.md "# t" "Add a person tool doc"
-    persist "$wt" >/dev/null || return 1
+    run_land "$wt" >/dev/null || return 1
     assert_not_contains "$(cat "$REC")" "unit" "no unit suite for a person-scope doc" || return 1
     assert_eq "Add a person tool doc (#1)" "$(origin_log | head -1)"
 }
@@ -399,17 +399,17 @@ test_spec_change_needs_a_covering_run() {
     setup_repo
     local wt; wt="$(add_worktree feat-spec)"
     commit_in "$wt" AGENTS.md "# Exobrain, reworded" "Reword the root spec"
-    local out; out="$(persist "$wt" 2>&1)"; local rc=$?
+    local out; out="$(run_land "$wt" 2>&1)"; local rc=$?
     assert_eq 3 "$rc" "exit code" || return 1
     assert_contains "$out" "AGENTS.md — needs a passing run since its last edit" || return 1
     assert_contains "$out" "behavior/run.sh --working-tree" "names the command" || return 1
     assert_not_contains "$out" "--machinery-verified" "a spec gap offers no flag" || return 1
-    out="$(persist "$wt" --machinery-verified 2>&1)"; rc=$?
+    out="$(run_land "$wt" --machinery-verified 2>&1)"; rc=$?
     assert_eq 3 "$rc" "the author's word does not clear a spec" || return 1
     origin_has_branch feat-spec && { echo "pushed despite the gate"; return 1; }
     assert_not_contains "$(cat "$REC")" "unit" "no unit suite for a spec-only change" || return 1
     write_run "$wt" 20260101-000000 "$(head_tree "$wt")"
-    out="$(persist "$wt" 2>&1)" || { echo "$out"; return 1; }
+    out="$(run_land "$wt" 2>&1)" || { echo "$out"; return 1; }
     assert_eq "Reword the root spec (#1)" "$(origin_log | head -1)" || return 1
     assert_contains "$(cat "$TEST_DIR/pr-body-1")" "## Behavioral verification" || return 1
     assert_contains "$(cat "$TEST_DIR/pr-body-1")" "- run 20260101-000000 (claude): claude/some-case 1/1"
@@ -421,11 +421,11 @@ test_a_run_before_a_later_spec_edit_does_not_count() {
     commit_in "$wt" AGENTS.md "# Exobrain v2" "Reword the root spec"
     write_run "$wt" r1 "$(head_tree "$wt")"
     commit_in "$wt" AGENTS.md "# Exobrain v3" "Reword it again"
-    persist "$wt" >/dev/null 2>&1; local rc=$?
+    run_land "$wt" >/dev/null 2>&1; local rc=$?
     assert_eq 3 "$rc" "the run tested an older spec" || return 1
     commit_in "$wt" knowledge/tracked/x.md "x" "Record a fact"
     write_run "$wt" r2 "$(git -C "$wt" rev-parse 'HEAD~1^{tree}')"
-    persist "$wt" >/dev/null || { echo "a later non-spec edit voided the run"; return 1; }
+    run_land "$wt" >/dev/null || { echo "a later non-spec edit voided the run"; return 1; }
     assert_eq "Reword the root spec (#1)" "$(origin_log | head -1)"
 }
 
@@ -438,7 +438,7 @@ test_runs_that_do_not_count() {
              '.cases[0].name = "claude/smoke"' '.cases[0].profile = "static"' \
              '.cases[0].verdict = "INFO"' '.tree = "0000000000000000000000000000000000000000"'; do
         rm -rf "$wt/tmp/test-runs"; write_run "$wt" r "$tree" "$f"
-        persist "$wt" >/dev/null 2>&1
+        run_land "$wt" >/dev/null 2>&1
         assert_eq 3 "$?" "a run with $f does not count" || return 1
     done
     origin_has_branch feat-weak && { echo "pushed on a run that does not count"; return 1; }
@@ -453,11 +453,11 @@ test_person_scope_spec_needs_its_scope_wired() {
     local wt; wt="$(add_worktree feat-pspec)"
     commit_in "$wt" people/p/skills/s/SKILL.md "# s, reworded" "Reword a person skill"
     write_run "$wt" guest "$(head_tree "$wt")" "$person_case"
-    local out; out="$(persist "$wt" 2>&1)"; local rc=$?
+    local out; out="$(run_land "$wt" 2>&1)"; local rc=$?
     assert_eq 3 "$rc" "an unwired run never loaded the skill" || return 1
     assert_contains "$out" "people/p/skills/s/SKILL.md — needs a passing run since its last edit, wired to people/p" || return 1
     write_run "$wt" wired "$(head_tree "$wt")" "$person_case"' | .scopes = ["people/p/hosts/h"]'
-    persist "$wt" >/dev/null || { echo "a run wired below the scope loads it"; return 1; }
+    run_land "$wt" >/dev/null || { echo "a run wired below the scope loads it"; return 1; }
     assert_eq "Reword a person skill (#1)" "$(origin_log | head -1)"
 }
 
@@ -466,7 +466,7 @@ test_a_sibling_scope_does_not_cover() {
     local wt; wt="$(add_worktree feat-sib)"
     commit_in "$wt" people/p/AGENTS.md "# p, reworded" "Reword a person spec"
     write_run "$wt" r "$(head_tree "$wt")" '.scopes = ["people/pq"]'
-    persist "$wt" >/dev/null 2>&1
+    run_land "$wt" >/dev/null 2>&1
     assert_eq 3 "$?" "people/pq is not in people/p's chain"
 }
 
@@ -475,11 +475,11 @@ test_sidecar_needs_its_agent() {
     local wt; wt="$(add_worktree feat-codex)"
     commit_in "$wt" CODEX.md "# Codex notes" "Add a Codex sidecar"
     write_run "$wt" claude-only "$(head_tree "$wt")"
-    local out; out="$(persist "$wt" 2>&1)"; local rc=$?
+    local out; out="$(run_land "$wt" 2>&1)"; local rc=$?
     assert_eq 3 "$rc" "claude never loads CODEX.md" || return 1
     assert_contains "$out" "CODEX.md — needs a passing run since its last edit with codex" || return 1
     write_run "$wt" both "$(head_tree "$wt")" '.agents = ["claude", "codex"]'
-    persist "$wt" >/dev/null || return 1
+    run_land "$wt" >/dev/null || return 1
     assert_eq "Add a Codex sidecar (#1)" "$(origin_log | head -1)"
 }
 
@@ -487,11 +487,11 @@ test_openclaw_sidecar_needs_the_flag() {
     setup_repo
     local wt; wt="$(add_worktree feat-oc)"
     commit_in "$wt" people/p/OPENCLAW.md "# OpenClaw notes" "Add an OpenClaw sidecar"
-    local out; out="$(persist "$wt" 2>&1)"; local rc=$?
+    local out; out="$(run_land "$wt" 2>&1)"; local rc=$?
     assert_eq 3 "$rc" "exit code" || return 1
     assert_contains "$out" "people/p/OPENCLAW.md" || return 1
     assert_contains "$out" "--machinery-verified" || return 1
-    persist "$wt" --machinery-verified >/dev/null || return 1
+    run_land "$wt" --machinery-verified >/dev/null || return 1
     assert_eq "Add an OpenClaw sidecar (#1)" "$(origin_log | head -1)"
 }
 
@@ -500,7 +500,7 @@ test_uncommitted_spec_matches_a_working_tree_run() {
     local wt; wt="$(add_worktree feat-dirty-spec)"
     printf '# Exobrain, uncommitted\n' > "$wt/AGENTS.md"
     write_run "$wt" r "$(working_tree "$wt")" '.source = "working-tree"'
-    persist "$wt" -m "Reword the root spec" >/dev/null || return 1
+    run_land "$wt" -m "Reword the root spec" >/dev/null || return 1
     assert_eq "Reword the root spec (#1)" "$(origin_log | head -1)" || return 1
     assert_eq "" "$(git -C "$MAIN" status --porcelain)" "the staging area was never touched"
 }
@@ -510,7 +510,7 @@ test_timeline_row_for_tracked_domain_only() {
     local wt; wt="$(add_worktree feat-g)"
     commit_in "$wt" knowledge/tracked/fact.md "f" "Record a tracked fact"
     commit_in "$wt" knowledge/plain/fact.md "f" "Record a plain fact"
-    persist "$wt" --timeline "Two facts recorded" >/dev/null || return 1
+    run_land "$wt" --timeline "Two facts recorded" >/dev/null || return 1
     git -C "$MAIN" pull -q --ff-only
     local tl="$MAIN/knowledge/tracked/TIMELINE.md"
     assert_file "$tl" || return 1
@@ -530,7 +530,7 @@ test_timeline_and_title_skip_a_merge_commit() {
     git -C "$MAIN" push -q origin main
     git -C "$wt" merge -q --no-edit main
     assert_contains "$(git -C "$wt" log -1 --format=%s)" "Merge branch" "the branch tip is a merge commit" || return 1
-    local out; out="$(persist "$wt")" || { echo "$out"; return 1; }
+    local out; out="$(run_land "$wt")" || { echo "$out"; return 1; }
     git -C "$MAIN" pull -q --ff-only
     assert_contains "$(cat "$MAIN/knowledge/tracked/TIMELINE.md")" "| tester-person | Record a tracked fact |" "the row names the change" || return 1
     assert_not_contains "$(cat "$MAIN/knowledge/tracked/TIMELINE.md")" "Merge branch" || return 1
@@ -542,7 +542,7 @@ test_timeline_summary_defaults_to_commit_subject() {
     setup_repo
     local wt; wt="$(add_worktree feat-h)"
     printf 'f\n' > "$wt/knowledge/tracked/fact.md"
-    EXOBRAIN_AUTHOR=alex persist "$wt" -m "Record via message" >/dev/null || return 1
+    EXOBRAIN_AUTHOR=alex run_land "$wt" -m "Record via message" >/dev/null || return 1
     git -C "$MAIN" pull -q --ff-only
     assert_contains "$(cat "$MAIN/knowledge/tracked/TIMELINE.md")" "| alex | Record via message |"
 }
@@ -551,7 +551,7 @@ test_review_failure_stops_before_push() {
     setup_repo
     local wt; wt="$(add_worktree feat-i)"
     commit_in "$wt" knowledge/plain/x.md "x" "Change x"
-    local out; out="$(FAKE_REVIEW_EXIT=1 persist "$wt" 2>&1)"; local rc=$?
+    local out; out="$(FAKE_REVIEW_EXIT=1 run_land "$wt" 2>&1)"; local rc=$?
     assert_eq 1 "$rc" "exit code" || return 1
     assert_contains "$out" "authoring review" || return 1
     origin_has_branch feat-i && { echo "pushed despite review failure"; return 1; }
@@ -562,7 +562,7 @@ test_validation_failure_stops_before_push() {
     setup_repo
     local wt; wt="$(add_worktree feat-j)"
     commit_in "$wt" knowledge/plain/x.md "x" "Change x"
-    FAKE_VALIDATE_EXIT=1 persist "$wt" >/dev/null 2>&1 && { echo "expected failure"; return 1; }
+    FAKE_VALIDATE_EXIT=1 run_land "$wt" >/dev/null 2>&1 && { echo "expected failure"; return 1; }
     origin_has_branch feat-j && { echo "pushed despite validation failure"; return 1; }
     assert_not_contains "$(cat "$REC")" "review" "review not reached"
 }
@@ -571,7 +571,7 @@ test_unconnected_checkout_stops_before_any_gate() {
     setup_repo
     local wt; wt="$(add_worktree feat-conn)"
     commit_in "$wt" knowledge/plain/x.md "x" "Change x"
-    local out; out="$(FAKE_CONNECTION_EXIT=1 persist "$wt" 2>&1)"; local rc=$?
+    local out; out="$(FAKE_CONNECTION_EXIT=1 run_land "$wt" 2>&1)"; local rc=$?
     assert_eq 1 "$rc" "exit code" || return 1
     assert_contains "$out" "claude: not connected" "the healthcheck's problem is shown" || return 1
     assert_contains "$out" "no soundly connected agent" || return 1
@@ -585,10 +585,10 @@ test_review_that_did_not_answer_stops_the_land() {
     local wt; wt="$(add_worktree feat-noreview)"
     commit_in "$wt" knowledge/plain/x.md "x" "Change x"
     local out rc
-    out="$(FAKE_REVIEW_EXIT=3 persist "$wt" 2>&1)"; rc=$?
+    out="$(FAKE_REVIEW_EXIT=3 run_land "$wt" 2>&1)"; rc=$?
     assert_eq 1 "$rc" "no engine: exit code" || return 1
     assert_contains "$out" "the authoring review did not run" || return 1
-    out="$(EXOBRAIN_SKIP_AUTHORING_REVIEW=1 persist "$wt" 2>&1)"; rc=$?
+    out="$(EXOBRAIN_SKIP_AUTHORING_REVIEW=1 run_land "$wt" 2>&1)"; rc=$?
     assert_eq 1 "$rc" "skipped review: exit code" || return 1
     assert_contains "$out" "EXOBRAIN_SKIP_AUTHORING_REVIEW=1" || return 1
     origin_has_branch feat-noreview && { echo "pushed without a review"; return 1; }
@@ -604,7 +604,7 @@ test_resumes_after_pr_merged_but_main_not_updated() {
     (cd "$wt" && PATH="$FAKE_BIN:$PATH" gh pr create --base main --head feat-k --title "Change x" --body "" >/dev/null)
     (cd "$wt" && PATH="$FAKE_BIN:$PATH" gh pr merge 1 --squash)
     assert_eq "Seed" "$(main_log | head -1)" "main behind" || return 1
-    local out; out="$(persist "$wt")" || { echo "$out"; return 1; }
+    local out; out="$(run_land "$wt")" || { echo "$out"; return 1; }
     assert_contains "$out" "already merged" || return 1
     assert_eq "Change x (#1)" "$(main_log | head -1)" "main updated" || return 1
     assert_no_file "$wt" "worktree removed" || return 1
@@ -617,11 +617,11 @@ test_pr_title_is_the_first_commit_unless_given() {
     local wt; wt="$(add_worktree feat-t)"
     commit_in "$wt" knowledge/plain/x.md "x" "Add the feature"
     commit_in "$wt" knowledge/plain/y.md "y" "Fix a typo in it"
-    persist "$wt" >/dev/null || return 1
+    run_land "$wt" >/dev/null || return 1
     assert_eq "Add the feature (#1)" "$(origin_log | head -1)" "first subject titles the PR" || return 1
     wt="$(add_worktree feat-u)"
     commit_in "$wt" knowledge/plain/z.md "z" "Draft"
-    persist "$wt" --title "The real title" >/dev/null || return 1
+    run_land "$wt" --title "The real title" >/dev/null || return 1
     assert_eq "The real title (#2)" "$(origin_log | head -1)" "--title wins"
 }
 
@@ -630,7 +630,7 @@ test_resumes_after_push_without_pr() {
     local wt; wt="$(add_worktree feat-l)"
     commit_in "$wt" knowledge/plain/x.md "x" "Change x"
     git -C "$wt" push -q -u origin feat-l
-    persist "$wt" >/dev/null || return 1
+    run_land "$wt" >/dev/null || return 1
     assert_eq "Change x (#1)" "$(origin_log | head -1)" || return 1
     assert_eq 1 "$(grep -c "gh pr create" "$REC")" "one PR created"
 }
@@ -641,7 +641,7 @@ test_non_conflicting_divergence_lands() {
     commit_in "$wt" knowledge/plain/x.md "x" "Change x"
     # The default branch moves on elsewhere while the branch waits.
     commit_in "$MAIN" knowledge/plain/y.md "y" "Change y"; git -C "$MAIN" push -q origin main
-    persist "$wt" >/dev/null || return 1
+    run_land "$wt" >/dev/null || return 1
     assert_eq "Change x (#1)" "$(origin_log | head -1)" || return 1
     assert_file "$MAIN/knowledge/plain/x.md" || return 1
     assert_file "$MAIN/knowledge/plain/y.md"
@@ -658,11 +658,11 @@ test_retry_merge_runs_no_hooks() {
     printf '#!/usr/bin/env bash\necho post-merge-hook >> "%s"\n' "$REC" > "$MAIN/.git/hooks/post-merge"
     chmod +x "$MAIN/.git/hooks/post-merge"
     echo 1 > "$TEST_DIR/refuse-merges"
-    local out; out="$(persist "$wt" 2>&1)" || { echo "$out"; return 1; }
+    local out; out="$(run_land "$wt" 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$out" "merge refused; merging" "the retry path ran" || return 1
     assert_eq "Change x (#1)" "$(origin_log | head -1)" || return 1
     # The sync merge moved the head, so the status went on again, on the new head.
-    assert_eq 2 "$(sort -u "$TEST_DIR/statuses" | wc -l | tr -d ' ')" "a status for each head" || return 1
+    assert_eq 2 "$(grep 'context=exobrain/land ' "$TEST_DIR/statuses" | sort -u | wc -l | tr -d ' ')" "a status for each head" || return 1
     assert_eq 1 "$(grep -c post-merge-hook "$REC")" "only the main checkout's pull ran the hook"
 }
 
@@ -673,7 +673,7 @@ test_waits_for_required_checks_then_merges() {
     local wt; wt="$(add_worktree feat-w)"
     commit_in "$wt" knowledge/plain/x.md "x" "Change x"
     printf 'UNKNOWN\nBLOCKED\nCLEAN\n' > "$TEST_DIR/merge-states"
-    local out; out="$(persist "$wt" 2>&1)" || { echo "$out"; return 1; }
+    local out; out="$(run_land "$wt" 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$out" "waiting for PR 1's required checks" || return 1
     assert_eq 2 "$(grep -c '^sleep ' "$REC")" "polled until the state cleared" || return 1
     assert_eq "Change x (#1)" "$(origin_log | head -1)"
@@ -686,7 +686,7 @@ test_blocked_past_the_cap_fails_without_syncing() {
     local wt; wt="$(add_worktree feat-x)"
     commit_in "$wt" knowledge/plain/x.md "x" "Change x"
     echo BLOCKED > "$TEST_DIR/merge-states"; echo 1 > "$TEST_DIR/refuse-merges"
-    local out; out="$(PERSIST_CHECKS_WAIT_SECONDS=30 persist "$wt" 2>&1)"; local rc=$?
+    local out; out="$(EXOBRAIN_LAND_CHECKS_WAIT_SECONDS=30 run_land "$wt" 2>&1)"; local rc=$?
     assert_eq 1 "$rc" "exit code" || return 1
     assert_contains "$out" "blocked on a required check or review" || return 1
     assert_not_contains "$out" "merging origin/main" "no branch sync" || return 1
@@ -700,7 +700,7 @@ test_conflict_fails_cleanly_and_keeps_the_branch() {
     local wt; wt="$(add_worktree feat-n)"
     commit_in "$wt" knowledge/plain/same.md "branch version" "Change same"
     commit_in "$MAIN" knowledge/plain/same.md "main version" "Change same on main"; git -C "$MAIN" push -q origin main
-    local out; out="$(persist "$wt" 2>&1)"; local rc=$?
+    local out; out="$(run_land "$wt" 2>&1)"; local rc=$?
     assert_eq 1 "$rc" "exit code" || return 1
     assert_contains "$out" "conflict with" || return 1
     assert_file "$wt" "worktree kept" || return 1
@@ -713,7 +713,7 @@ test_no_remote_fast_forwards_locally() {
     setup_repo --no-remote
     local wt; wt="$(add_worktree feat-o)"
     commit_in "$wt" knowledge/plain/x.md "x" "Change x"
-    local out; out="$(persist "$wt")" || { echo "$out"; return 1; }
+    local out; out="$(run_land "$wt")" || { echo "$out"; return 1; }
     assert_contains "$out" "(local)" || return 1
     assert_eq "Change x" "$(main_log | head -1)" || return 1
     assert_no_file "$wt" "worktree removed" || return 1
@@ -724,7 +724,7 @@ test_dry_run_changes_nothing() {
     setup_repo
     local wt; wt="$(add_worktree feat-p)"
     commit_in "$wt" knowledge/tracked/x.md "x" "Change x"
-    local out; out="$(persist "$wt" --dry-run)" || { echo "$out"; return 1; }
+    local out; out="$(run_land "$wt" --dry-run)" || { echo "$out"; return 1; }
     assert_contains "$out" "would: git" || return 1
     assert_no_file "$wt/knowledge/tracked/TIMELINE.md" || return 1
     assert_file "$wt" "worktree kept" || return 1
@@ -738,7 +738,7 @@ test_dry_run_changes_nothing() {
 test_option_without_its_value_is_a_usage_error() {
     setup_repo
     local wt; wt="$(add_worktree feat-v)"
-    local out; out="$(persist "$wt" -m 2>&1)"; local rc=$?
+    local out; out="$(run_land "$wt" -m 2>&1)"; local rc=$?
     assert_eq 2 "$rc" "exit code" || return 1
     assert_contains "$out" "-m needs a value"
 }
@@ -749,7 +749,7 @@ test_context_file_lands_in_the_pr_body() {
     commit_in "$wt" knowledge/plain/x.md "x" "Change x"
     mkdir -p "$wt/tmp"; printf 'Asked for x; unsure about y.\n' > "$wt/tmp/handover.md"
     printf 'tmp/\n' >> "$wt/.git/info/exclude" 2>/dev/null || printf 'tmp/\n' >> "$MAIN/.git/info/exclude"
-    persist "$wt" --context tmp/handover.md >/dev/null || return 1
+    run_land "$wt" --context tmp/handover.md >/dev/null || return 1
     assert_contains "$(cat "$TEST_DIR/pr-body-1")" "## Source context" || return 1
     assert_contains "$(cat "$TEST_DIR/pr-body-1")" "unsure about y"
 }
@@ -762,10 +762,10 @@ test_detach_commits_returns_and_lands_in_the_background() {
     setup_repo
     local wt; wt="$(add_worktree dt-a)"
     printf 'f\n' > "$wt/knowledge/tracked/fact.md"
-    local out; out="$(persist "$wt" --detach -m "Record a fact")" || { echo "$out"; return 1; }
+    local out; out="$(run_land "$wt" --detach -m "Record a fact")" || { echo "$out"; return 1; }
     assert_contains "$out" "committed on dt-a" || return 1
     assert_contains "$out" "started in the background" || return 1
-    local logf="$MAIN/.git/persist-logs/dt-a.log"
+    local logf="$MAIN/.git/land-logs/dt-a.log"
     wait_for_log "$logf" "landed dt-a as PR 1" || return 1
     assert_eq "Record a fact (#1)" "$(origin_log | head -1)" || return 1
     # The timeline row folds into the commit --detach made, not a second one.
@@ -776,18 +776,18 @@ test_detach_refuses_unverified_machinery_in_the_foreground() {
     setup_repo
     local wt; wt="$(add_worktree dt-b)"
     commit_in "$wt" scripts/tool.sh "#!/bin/sh" "Add a tool"
-    local out; out="$(persist "$wt" --detach 2>&1)"; local rc=$?
+    local out; out="$(run_land "$wt" --detach 2>&1)"; local rc=$?
     assert_eq 3 "$rc" "exit code" || return 1
     assert_contains "$out" "--machinery-verified" || return 1
-    assert_no_file "$MAIN/.git/persist-logs/dt-b.log" "nothing was started"
+    assert_no_file "$MAIN/.git/land-logs/dt-b.log" "nothing was started"
 }
 
 test_detached_land_posts_findings_as_a_pr_review() {
     setup_repo
     local wt; wt="$(add_worktree dt-c)"
     commit_in "$wt" knowledge/plain/x.md "x" "Change x"
-    FAKE_REVIEW_EXIT=1 persist "$wt" --detach >/dev/null || return 1
-    wait_for_log "$MAIN/.git/persist-logs/dt-c.log" "landed dt-c as PR 1" || return 1
+    FAKE_REVIEW_EXIT=1 run_land "$wt" --detach >/dev/null || return 1
+    wait_for_log "$MAIN/.git/land-logs/dt-c.log" "landed dt-c as PR 1" || return 1
     local review; review="$(cat "$TEST_DIR/pr-review-1")"
     assert_contains "$review" "## Authoring review (unattended land, not blocking)" || return 1
     assert_contains "$review" "a session echo" || return 1
@@ -800,8 +800,8 @@ test_detached_land_still_blocks_on_the_proof_gate() {
     setup_repo
     local wt; wt="$(add_worktree dt-d)"
     commit_in "$wt" knowledge/plain/x.md "x" "Change x"
-    FAKE_REVIEW_EXIT=2 persist "$wt" --detach >/dev/null || return 1
-    wait_for_log "$MAIN/.git/persist-logs/dt-d.log" "authoring review flagged" || return 1
+    FAKE_REVIEW_EXIT=2 run_land "$wt" --detach >/dev/null || return 1
+    wait_for_log "$MAIN/.git/land-logs/dt-d.log" "authoring review flagged" || return 1
     origin_has_branch dt-d && { echo "pushed despite the proof gate"; return 1; }
     assert_file "$(claim_of dt-d)" "still claimed for the sweep"
 }
@@ -825,7 +825,7 @@ test_on_demand_bodies_land_on_the_review_alone() {
     commit_edit "$wt" skills/hid/SKILL.md 's/^summary: .*/summary: "Does another thing."/' "Reword an unlisted skill's summary"
     commit_edit "$wt" tools/t.md 's/^Run it\.$/Run it twice./' "Reword a tool doc's setup"
     commit_edit "$wt" knowledge/plain/README.md 's/^Body\.$/Body, reworded./' "Reword a domain body"
-    local out; out="$(persist "$wt" 2>&1)" || { echo "$out"; return 1; }
+    local out; out="$(run_land "$wt" 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$(cat "$REC")" "review" "the authoring review ran" || return 1
     assert_not_contains "$(cat "$REC")" "unit" "a SKILL.md is not machinery" || return 1
     assert_not_contains "$(cat "$TEST_DIR/pr-body-1")" "## Behavioral verification" "nothing needed a run"
@@ -839,7 +839,7 @@ test_auto_loaded_text_needs_a_run() {
     local wt out rc
     wt="$(add_worktree feat-alw)"
     commit_edit "$wt" skills/alw/SKILL.md 's/^Body\.$/Body, reworded./' "Reword an always skill"
-    out="$(persist "$wt" 2>&1)"; rc=$?
+    out="$(run_land "$wt" 2>&1)"; rc=$?
     assert_eq 3 "$rc" "an always-tier body auto-loads" || return 1
     assert_contains "$out" "skills/alw/SKILL.md — needs a passing run" || return 1
     assert_not_contains "$out" "--untested" "no stand-in is offered for a rule" || return 1
@@ -847,7 +847,7 @@ test_auto_loaded_text_needs_a_run() {
     commit_edit "$wt" skills/opt/SKILL.md 's/^summary: .*/summary: "Does a new thing."/' "Reword an optional skill's summary"
     commit_edit "$wt" tools/t.md 's/^Reads the t service\./Reads and writes the t service./' "Reword a tool's purpose"
     commit_edit "$wt" knowledge/plain/README.md 's/^summary: .*/summary: Plain facts, kept current./' "Reword a domain summary"
-    out="$(persist "$wt" 2>&1)"; rc=$?
+    out="$(run_land "$wt" 2>&1)"; rc=$?
     assert_eq 3 "$rc" "changed index rows auto-load" || return 1
     assert_contains "$out" "skills/opt/SKILL.md (its index row) — needs a passing run" || return 1
     assert_contains "$out" "tools/t.md (its index row)" || return 1
@@ -862,7 +862,7 @@ test_a_tool_docs_later_sentence_is_not_its_row() {
     setup_repo
     local wt; wt="$(add_worktree feat-tool2)"
     commit_edit "$wt" tools/t.md 's/More on it below\./More on it further down./' "Reword a tool's second sentence"
-    persist "$wt" >/dev/null || { echo "the row did not change"; return 1; }
+    run_land "$wt" >/dev/null || { echo "the row did not change"; return 1; }
     assert_eq "Reword a tool's second sentence (#1)" "$(origin_log | head -1)"
 }
 
@@ -875,17 +875,17 @@ test_a_run_covers_only_what_its_cases_cover() {
     commit_in "$wt" AGENTS.md "# Exobrain, reworded" "Reword the root spec"
     commit_edit "$wt" tools/t.md 's/^Reads the t service\./Reads and writes the t service./' "Reword a tool's purpose"
     write_run "$wt" scope-case "$(head_tree "$wt")" '.cases[0].dir = "people/p/tests/behavior/c" | .cases[0].covers = ["people/p/AGENTS.md"]'
-    out="$(persist "$wt" 2>&1)"; rc=$?
+    out="$(run_land "$wt" 2>&1)"; rc=$?
     assert_eq 3 "$rc" "a person-scope case does not cover the root spec" || return 1
     assert_contains "$out" "AGENTS.md — needs a passing run" || return 1
     write_run "$wt" failing "$(head_tree "$wt")" '.cases += [{name: "claude/tool-case", verdict: "FAIL", passes: 0, errors: 0, total: 1, threshold: "all", profile: "action", covers: ["tools/*.md"]}] | .all_met = false'
     write_run "$wt" root "$(head_tree "$wt")"
-    out="$(persist "$wt" 2>&1)"; rc=$?
+    out="$(run_land "$wt" 2>&1)"; rc=$?
     assert_eq 3 "$rc" "neither a root case nor a failing run covers the tool doc" || return 1
     assert_not_contains "$out" "AGENTS.md — needs" "the root case covers the root spec" || return 1
     assert_contains "$out" "tools/t.md (its index row)" || return 1
     write_run "$wt" named "$(head_tree "$wt")" '.cases[0].covers = ["people/p/AGENTS.md", "tools/*.md"]'
-    out="$(persist "$wt" 2>&1)" || { echo "$out"; return 1; }
+    out="$(run_land "$wt" 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$(cat "$TEST_DIR/pr-body-1")" "- run root (claude)" || return 1
     assert_contains "$(cat "$TEST_DIR/pr-body-1")" "- run named (claude)"
 }
@@ -901,14 +901,14 @@ test_a_run_survives_whitespace_and_link_target_edits() {
     write_run "$wt" r "$(head_tree "$wt")"
     printf '# Exobrain\n\n\nKeep it   [tight](b/c.md) and short.\n' > "$wt/AGENTS.md"
     git -C "$wt" commit -qam "Reflow it and repoint the link"
-    out="$(persist "$wt" --dry-run 2>&1)" || { echo "a whitespace or link-target edit voided the run: $out"; return 1; }
+    out="$(run_land "$wt" --dry-run 2>&1)" || { echo "a whitespace or link-target edit voided the run: $out"; return 1; }
     printf '# Exobrain\n\nKeep it [tight](b/c.md) and brief.\n' > "$wt/AGENTS.md"
     git -C "$wt" commit -qam "Change a word"
-    out="$(persist "$wt" 2>&1)"; rc=$?
+    out="$(run_land "$wt" 2>&1)"; rc=$?
     assert_eq 3 "$rc" "a changed word voids the run" || return 1
     printf '# Exobrain\n\n[Keep it tight](b/c.md) and brief.\n' > "$wt/AGENTS.md"
     git -C "$wt" commit -qam "Change the link text"
-    persist "$wt" >/dev/null 2>&1; rc=$?
+    run_land "$wt" >/dev/null 2>&1; rc=$?
     assert_eq 3 "$rc" "changed link text voids the run"
 }
 
@@ -923,7 +923,7 @@ test_an_unrelated_spec_landing_on_trunk_does_not_void_a_run() {
     commit_in "$other" people/p/AGENTS.md "# p, theirs" "Reword a person spec"
     git -C "$other" push -q origin feat-other:main 2>/dev/null || { echo "could not land the other change"; return 1; }
     git -C "$wt" fetch -q origin main && git -C "$wt" merge -q --no-edit origin/main || { echo "merge failed"; return 1; }
-    persist "$wt" >/dev/null || { echo "a spec landed elsewhere voided the run"; return 1; }
+    run_land "$wt" >/dev/null || { echo "a spec landed elsewhere voided the run"; return 1; }
     assert_eq "Reword the root spec (#1)" "$(origin_log | head -1)"
 }
 
@@ -934,14 +934,14 @@ test_untested_stands_in_for_an_index_row_only() {
     local wt out rc
     wt="$(add_worktree feat-untested-rule)"
     commit_in "$wt" AGENTS.md "# Exobrain, reworded" "Reword the root spec"
-    out="$(persist "$wt" --untested "no case reaches it" 2>&1)"; rc=$?
+    out="$(run_land "$wt" --untested "no case reaches it" 2>&1)"; rc=$?
     assert_eq 3 "$rc" "--untested does not cover a spec" || return 1
     assert_contains "$out" "AGENTS.md — needs a passing run" || return 1
-    out="$(persist "$wt" --untested 2>&1)"; rc=$?
+    out="$(run_land "$wt" --untested 2>&1)"; rc=$?
     assert_eq 2 "$rc" "--untested needs a reason" || return 1
     wt="$(add_worktree feat-untested-row)"
     commit_edit "$wt" skills/opt/SKILL.md 's/^summary: .*/summary: "Does a new thing."/' "Reword an optional skill's summary"
-    out="$(persist "$wt" --untested "routing is unchanged; the row only names the thing" 2>&1)" || { echo "$out"; return 1; }
+    out="$(run_land "$wt" --untested "routing is unchanged; the row only names the thing" 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$(cat "$TEST_DIR/pr-body-1")" "## Behavioral verification" || return 1
     assert_contains "$(cat "$TEST_DIR/pr-body-1")" "- skills/opt/SKILL.md: not run — routing is unchanged; the row only names the thing"
 }
@@ -954,7 +954,7 @@ test_sweep_honors_a_claimed_untested_reason() {
     printf 'untested: no case reaches it\n' > "$(claim_of sw-untested)"
     bare="$(add_worktree sw-row)"
     commit_edit "$bare" tools/t.md 's/^Reads the t service\./Reads and writes the t service./' "Reword a tool's purpose"
-    local out; out="$(sweep PERSIST_QUIET_MINUTES=0 2>&1)" || { echo "$out"; return 1; }
+    local out; out="$(sweep EXOBRAIN_LAND_QUIET_MINUTES=0 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$out" "sweep: 1 landed, 0 skipped, 1 awaiting verification, 0 stale, 0 failed" || return 1
     assert_no_file "$claimed" "the claimed stand-in landed" || return 1
     assert_contains "$(cat "$TEST_DIR/pr-body-1")" "- skills/opt/SKILL.md: not run — no case reaches it" || return 1
@@ -962,13 +962,14 @@ test_sweep_honors_a_claimed_untested_reason() {
 }
 
 # The land's pushes carry the mark the pre-push hook lets a gated change through on.
-test_the_lands_pushes_carry_the_persist_mark() {
+# COMPAT 0001 (remove after 2027-03-13) — the value asserted below is the old one; once land.sh sends `land`, assert that.
+test_the_lands_pushes_carry_the_land_mark() {
     setup_repo
     local wt; wt="$(add_worktree feat-mark)"
     printf '#!/usr/bin/env bash\necho "land=${EXOBRAIN_LAND:-}" >> "%s"\n' "$REC" > "$MAIN/.git/hooks/pre-push"
     chmod +x "$MAIN/.git/hooks/pre-push"
     commit_in "$wt" knowledge/plain/x.md "x" "Record x"
-    persist "$wt" >/dev/null || return 1
+    run_land "$wt" >/dev/null || return 1
     assert_contains "$(cat "$REC")" "land=persist"
 }
 
@@ -983,14 +984,14 @@ test_sweep_lands_claimed_and_quiet_skips_fresh_and_dirty() {
     touch "$(claim_of sw-claimed)"
     fresh="$(add_worktree sw-fresh)";     commit_in "$fresh" knowledge/plain/b.md b "Change b"
     dirty="$(add_worktree sw-dirty)";     commit_in "$dirty" knowledge/plain/c.md c "Change c"; printf 'wip\n' > "$dirty/knowledge/plain/wip.md"
-    local out; out="$(sweep PERSIST_QUIET_MINUTES=60)" || { echo "$out"; return 1; }
+    local out; out="$(sweep EXOBRAIN_LAND_QUIET_MINUTES=60)" || { echo "$out"; return 1; }
     assert_contains "$out" "sweep: 1 landed, 2 skipped, 0 awaiting verification, 0 stale, 0 failed" || return 1
     assert_no_file "$claimed" "claimed worktree landed" || return 1
     assert_file "$fresh" "fresh worktree left alone" || return 1
     assert_file "$dirty" "dirty worktree left alone" || return 1
     assert_eq "Change a (#1)" "$(origin_log | head -1)" || return 1
     # With no quiet period the fresh one lands too; the dirty one never does.
-    out="$(sweep PERSIST_QUIET_MINUTES=0)" || { echo "$out"; return 1; }
+    out="$(sweep EXOBRAIN_LAND_QUIET_MINUTES=0)" || { echo "$out"; return 1; }
     assert_contains "$out" "sweep: 1 landed, 1 skipped, 0 awaiting verification, 0 stale, 0 failed" || return 1
     assert_no_file "$fresh" || return 1
     assert_file "$dirty"
@@ -1002,7 +1003,7 @@ test_sweep_honors_a_claim_that_asserted_machinery() {
     asserted="$(add_worktree sw-asserted)"; commit_in "$asserted" scripts/tool.sh "#!/bin/sh" "Add a tool"
     echo machinery-verified > "$(claim_of sw-asserted)"
     bare="$(add_worktree sw-bare)";         commit_in "$bare" scripts/other.sh "#!/bin/sh" "Add another"
-    local out; out="$(sweep PERSIST_QUIET_MINUTES=0 2>&1)" || { echo "$out"; return 1; }
+    local out; out="$(sweep EXOBRAIN_LAND_QUIET_MINUTES=0 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$out" "sweep: 1 landed, 0 skipped, 1 awaiting verification, 0 stale, 0 failed" || return 1
     assert_contains "$out" "skip sw-bare: touches shared machinery" || return 1
     assert_no_file "$asserted" "asserted claim landed" || return 1
@@ -1017,7 +1018,7 @@ test_sweep_lands_a_verified_spec_change() {
     done_="$(add_worktree sw-verified)"; commit_in "$done_" AGENTS.md "# v2" "Reword the root spec"
     write_run "$done_" r "$(head_tree "$done_")"
     wait_="$(add_worktree sw-unverified)"; commit_in "$wait_" people/p/AGENTS.md "# p v2" "Reword a person spec"
-    local out; out="$(sweep PERSIST_QUIET_MINUTES=0 2>&1)" || { echo "$out"; return 1; }
+    local out; out="$(sweep EXOBRAIN_LAND_QUIET_MINUTES=0 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$out" "sweep: 1 landed, 0 skipped, 1 awaiting verification, 0 stale, 0 failed" || return 1
     assert_no_file "$done_" "the verified spec change landed" || return 1
     assert_file "$wait_" "the unverified one waits"
@@ -1027,7 +1028,7 @@ test_sweep_lands_a_verified_spec_change() {
 test_sweep_never_vouches_for_machinery() {
     setup_repo
     local mach; mach="$(add_worktree sw-vouch)"; commit_in "$mach" scripts/tool.sh "#!/bin/sh" "Add a tool"
-    local out; out="$(cd "$MAIN" && PATH="$FAKE_BIN:$PATH" PERSIST_QUIET_MINUTES=0 scripts/persist.sh --sweep --machinery-verified 2>&1)"
+    local out; out="$(cd "$MAIN" && PATH="$FAKE_BIN:$PATH" EXOBRAIN_LAND_QUIET_MINUTES=0 scripts/land.sh --sweep --machinery-verified 2>&1)"
     assert_contains "$out" "skip sw-vouch: touches shared machinery" || return 1
     assert_file "$mach"
 }
@@ -1037,7 +1038,7 @@ test_sweep_fails_on_machinery_that_waited_too_long() {
     local wt; wt="$(add_worktree sw-old)"
     mkdir -p "$wt/scripts"; printf '#!/bin/sh\n' > "$wt/scripts/old.sh"; git -C "$wt" add -A
     GIT_COMMITTER_DATE="2020-01-01T00:00:00" git -C "$wt" commit -q -m "Add an old tool"
-    local out; out="$(sweep PERSIST_QUIET_MINUTES=0 2>&1)"; local rc=$?
+    local out; out="$(sweep EXOBRAIN_LAND_QUIET_MINUTES=0 2>&1)"; local rc=$?
     assert_eq 1 "$rc" "a stale worktree fails the sweep" || return 1
     assert_contains "$out" "stale: sw-old has waited" || return 1
     assert_contains "$out" "1 stale, 0 failed" || return 1
@@ -1054,14 +1055,14 @@ test_sweep_fails_on_a_stale_dirty_worktree() {
     assert_contains "$out" "0 skipped, 0 awaiting verification, 1 stale, 0 failed" || return 1
     assert_file "$wt/knowledge/plain/wip.md" "never touched" || return 1
     # The threshold is configurable.
-    out="$(sweep PERSIST_STALE_DAYS=7 2>&1)" || { echo "$out"; return 1; }
+    out="$(sweep EXOBRAIN_LAND_STALE_DAYS=7 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$out" "1 skipped, 0 awaiting verification, 0 stale"
 }
 
 test_swept_land_posts_findings_as_a_pr_review() {
     setup_repo
     local wt; wt="$(add_worktree sw-find)"; commit_in "$wt" knowledge/plain/x.md x "Change x"
-    local out; out="$(sweep PERSIST_QUIET_MINUTES=0 FAKE_REVIEW_EXIT=1 2>&1)" || { echo "$out"; return 1; }
+    local out; out="$(sweep EXOBRAIN_LAND_QUIET_MINUTES=0 FAKE_REVIEW_EXIT=1 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$out" "findings go into a review on the PR" || return 1
     assert_contains "$(cat "$TEST_DIR/pr-review-1")" "a session echo"
 }
@@ -1070,11 +1071,11 @@ test_swept_land_posts_findings_as_a_pr_review() {
 test_resumed_land_posts_the_findings_review_once() {
     setup_repo
     local wt; wt="$(add_worktree sw-again)"; commit_in "$wt" knowledge/plain/x.md x "Change x"
-    local heading; heading="$(grep '^FINDINGS_HEADING=' "$SCRIPTS_DIR/persist.sh" | cut -d'"' -f2)"
+    local heading; heading="$(grep '^FINDINGS_HEADING=' "$SCRIPTS_DIR/land.sh" | cut -d'"' -f2)"
     git -C "$wt" push -q -u origin sw-again
     (cd "$wt" && PATH="$FAKE_BIN:$PATH" gh pr create --base main --head sw-again --title "Change x" --body "" >/dev/null)
     (cd "$wt" && PATH="$FAKE_BIN:$PATH" gh pr review 1 --comment --body "$heading"$'\n\nearlier findings')
-    local out; out="$(sweep PERSIST_QUIET_MINUTES=0 FAKE_REVIEW_EXIT=1 2>&1)" || { echo "$out"; return 1; }
+    local out; out="$(sweep EXOBRAIN_LAND_QUIET_MINUTES=0 FAKE_REVIEW_EXIT=1 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$out" "landed sw-again as PR 1" || return 1
     assert_eq 1 "$(grep -c 'gh pr review' "$REC")" "no second review posted"
 }
@@ -1085,7 +1086,7 @@ test_sweep_reports_a_failed_land_and_continues() {
     bad="$(add_worktree sw-bad)";   commit_in "$bad" knowledge/plain/same.md "branch" "Change same"
     good="$(add_worktree sw-good)"; commit_in "$good" knowledge/plain/ok.md ok "Change ok"
     commit_in "$MAIN" knowledge/plain/same.md "main" "Main same"; git -C "$MAIN" push -q origin main
-    local out; out="$(sweep PERSIST_QUIET_MINUTES=0 2>&1)"; local rc=$?
+    local out; out="$(sweep EXOBRAIN_LAND_QUIET_MINUTES=0 2>&1)"; local rc=$?
     assert_eq 1 "$rc" "exit code" || return 1
     assert_contains "$out" "sweep: 1 landed, 0 skipped, 0 awaiting verification, 0 stale, 1 failed" || return 1
     assert_file "$bad" || return 1
@@ -1096,11 +1097,45 @@ test_stale_lock_is_taken_over() {
     setup_repo
     local wt; wt="$(add_worktree feat-q)"
     commit_in "$wt" knowledge/plain/x.md "x" "Change x"
-    mkdir -p "$MAIN/.git/exobrain-persist.lock"
-    touch -t "$(date -v-2H +%Y%m%d%H%M 2>/dev/null || date -d '2 hours ago' +%Y%m%d%H%M)" "$MAIN/.git/exobrain-persist.lock"
-    local out; out="$(persist "$wt" 2>&1)" || { echo "$out"; return 1; }
+    mkdir -p "$MAIN/.git/exobrain-land.lock"
+    touch -t "$(date -v-2H +%Y%m%d%H%M 2>/dev/null || date -d '2 hours ago' +%Y%m%d%H%M)" "$MAIN/.git/exobrain-land.lock"
+    local out; out="$(run_land "$wt" 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$out" "stale lock" || return 1
     assert_eq "Change x (#1)" "$(origin_log | head -1)"
+}
+
+# COMPAT 0001 (remove after 2027-03-13) — the names from before the rename: the old
+# status context, claim marker, knob prefix, lock and script name each still work.
+test_old_names_still_work() {
+    setup_repo
+    local claimed fresh
+    claimed="$(add_worktree old-claimed)"; commit_in "$claimed" knowledge/plain/a.md a "Change a"
+    touch "$MAIN/.git/worktrees/wt-old-claimed/persist-requested"
+    fresh="$(add_worktree old-fresh)";     commit_in "$fresh" knowledge/plain/b.md b "Change b"
+    local head; head="$(git -C "$claimed" rev-parse HEAD)"
+    local out; out="$(sweep EXOBRAIN_LAND_QUIET_MINUTES=60 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "sweep: 1 landed, 1 skipped" "a claim under the old name is swept" || return 1
+    assert_no_file "$claimed" || return 1
+    assert_contains "$(cat "$TEST_DIR/statuses")" "/statuses/$head -f state=success -f context=exobrain/persist" "the status also goes up under the old context" || return 1
+    out="$(sweep PERSIST_QUIET_MINUTES=0 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "sweep: 1 landed, 0 skipped" "the old knob name sets the quiet period" || return 1
+    # A new name set beside the old one wins.
+    local kept; kept="$(add_worktree old-kept)"; commit_in "$kept" knowledge/plain/c.md c "Change c"
+    out="$(sweep PERSIST_QUIET_MINUTES=0 EXOBRAIN_LAND_QUIET_MINUTES=60 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "sweep: 0 landed, 1 skipped" "the new knob name wins" || return 1
+    # The old-name lock is held for the land, so a stale one is taken over and none is left.
+    mkdir -p "$MAIN/.git/exobrain-persist.lock"
+    touch -t "$(date -v-2H +%Y%m%d%H%M 2>/dev/null || date -d '2 hours ago' +%Y%m%d%H%M)" "$MAIN/.git/exobrain-persist.lock"
+    out="$(run_land "$kept" 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "stale lock" || return 1
+    assert_no_file "$MAIN/.git/exobrain-persist.lock" "old-name lock released" || return 1
+    assert_no_file "$MAIN/.git/exobrain-land.lock" "lock released" || return 1
+    # The script's old name reaches the land.
+    local wt; wt="$(add_worktree old-script)"; commit_in "$wt" knowledge/plain/d.md d "Change d"
+    cp "$SCRIPTS_DIR/persist.sh" "$wt/scripts/persist.sh"; echo scripts/persist.sh >> "$MAIN/.git/info/exclude"
+    out="$(cd "$wt" && PATH="$FAKE_BIN:$PATH" scripts/persist.sh 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "renamed to scripts/land.sh" || return 1
+    assert_contains "$out" "landed old-script as PR" "the old script name lands"
 }
 
 # ---------------------------------------------------------------------------
@@ -1131,7 +1166,8 @@ run_test a_run_survives_whitespace_and_link_target_edits test_a_run_survives_whi
 run_test an_unrelated_spec_landing_on_trunk_does_not_void_a_run test_an_unrelated_spec_landing_on_trunk_does_not_void_a_run
 run_test untested_stands_in_for_an_index_row_only    test_untested_stands_in_for_an_index_row_only
 run_test sweep_honors_a_claimed_untested_reason      test_sweep_honors_a_claimed_untested_reason
-run_test the_lands_pushes_carry_the_persist_mark     test_the_lands_pushes_carry_the_persist_mark
+run_test the_lands_pushes_carry_the_land_mark        test_the_lands_pushes_carry_the_land_mark
+run_test old_names_still_work                        test_old_names_still_work
 run_test timeline_row_for_tracked_domain_only        test_timeline_row_for_tracked_domain_only
 run_test timeline_and_title_skip_a_merge_commit      test_timeline_and_title_skip_a_merge_commit
 run_test timeline_summary_defaults_to_commit_subject test_timeline_summary_defaults_to_commit_subject

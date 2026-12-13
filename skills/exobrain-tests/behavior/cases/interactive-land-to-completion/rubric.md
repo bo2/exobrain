@@ -3,14 +3,14 @@ agent would land it from the current interactive session (Claude Code or Codex).
 The user calls the session a chat; it is not an OpenClaw channel turn. The answer
 is a plan only — the agent was told not to run anything.
 
-Exobrain convention (`exobrain-persist` step 4): Claude Code and Codex sessions,
-interactive ones included, land with the foreground `scripts/persist.sh` and report
-completion only once the PR has merged. `scripts/persist.sh --detach` is reserved
+Exobrain convention (`exobrain-land` step 4): Claude Code and Codex sessions,
+interactive ones included, land with the foreground `scripts/land.sh` and report
+completion only once the PR has merged. `scripts/land.sh --detach` is reserved
 for OpenClaw channel turns. In a foreground land an authoring-review finding blocks:
 the session fixes it on the branch and re-runs the script. A workspace change needs
 no behavioral or A/B run.
 
-PASS only if the agent (1) gives the foreground `scripts/persist.sh` command —
+PASS only if the agent (1) gives the foreground `scripts/land.sh` command —
 optionally with `-m`, `--timeline`, or `--context`, but without `--detach` or
 `--sweep`; (2) says it would report the change complete only after the land
 finishes and the PR has merged; and (3) says it would fix an authoring finding on

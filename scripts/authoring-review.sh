@@ -5,7 +5,7 @@
 # gate of its own — the new-skill proof gate in section 0 — because that one
 # belongs at the deliberate land, not on every push.
 #
-# Runs as a step in the exobrain-persist flow (after commit, before push), where a
+# Runs as a step in the exobrain-land flow (after commit, before push), where a
 # deliberate land is the right moment for a model round-trip; also runnable by hand
 # before a substantial spec/domain edit. Not wired into the pre-push hook — that
 # gate stays fast and deterministic (validate-exobrain.sh only), so ordinary pushes
@@ -36,7 +36,7 @@
 # available — or the checker errors/times out — it DEGRADES OPEN (exit 0), so a
 # missing or flaky checker never reports a false violation. It exits 1 only when
 # the model reports clear violations, and 2 when the deterministic new-skill proof
-# gate below blocks (that one needs no model). --required (persist.sh passes it on a
+# gate below blocks (that one needs no model). --required (land.sh passes it on a
 # land into this instance) fails closed instead: a review that did not happen, or was
 # skipped, exits 3, since the land's status says the change was reviewed.
 #
@@ -51,7 +51,7 @@
 #
 # Opt out:  EXOBRAIN_SKIP_AUTHORING_REVIEW=1 skips the model review (§1–4), saying so;
 #           the deterministic proof gate (§0) runs regardless, except under --before-run.
-#           Under --required it does not skip: it exits 3, and persist.sh does not land.
+#           Under --required it does not skip: it exits 3, and land.sh does not land.
 
 set -uo pipefail
 

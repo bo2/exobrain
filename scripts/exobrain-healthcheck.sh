@@ -32,7 +32,7 @@
 # With no agent argument it checks every connected agent (or reports none).
 # Always exits 0 — advisory, safe to wire into a session-start hook where a
 # non-zero exit could block the session — except under --connection, which
-# persist.sh runs before a land: only the setup and connection checks (steps 1–3),
+# land.sh runs before a land: only the setup and connection checks (steps 1–3),
 # their problems printed, exit 1 when exobrain is not set up, no agent is
 # connected, or an agent's links are stale.
 
@@ -444,7 +444,7 @@ if [[ -f "$here/scripts/skills-registry.sh" ]] && command -v jq >/dev/null 2>&1 
             continue
         fi
         if [[ -n "$(git -C "$m_dir" status --porcelain --untracked-files=no 2>/dev/null)" ]]; then
-            mount_notes+=("$m_name: uncommitted changes in $m_dir — change a mount through its own worktree and persist flow")
+            mount_notes+=("$m_name: uncommitted changes in $m_dir — change a mount through its own worktree and land")
             continue
         fi
         read -r m_ahead m_behind < <(git -C "$m_dir" rev-list --left-right --count "HEAD...origin/$m_def" 2>/dev/null || echo "0 0")

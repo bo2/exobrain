@@ -1,7 +1,7 @@
 ---
 name: exobrain-mounts
 summary: "Decide which repository a workspace or fact belongs in; declare, enable, or check a mount; land work across roots through the isolation gate."
-description: "Work with this exobrain's mounts — the shared knowledge repositories it reads and writes beside its own content, each with a charter (audience, purpose, the domains it holds, what never goes there). status: every mount's charter, checkout state, and drift. declare: write a new mount's charter through a short grill and refuse a fuzzy boundary. enable/disable: relay the per-machine command. route: decide which root an effort's workspace and facts belong in, and open the worktrees. land: persist every open worktree through its own root, with the isolation gate. audit: run the gate on a worktree or a whole checkout. audience: compare a charter's audience with the repository's collaborators. Use when a task touches a mounted project, when asked to declare, mount, enable, or check a shared repository, when unsure which repository a workspace or fact goes in, or before landing anything that crosses an audience boundary."
+description: "Work with this exobrain's mounts — the shared knowledge repositories it reads and writes beside its own content, each with a charter (audience, purpose, the domains it holds, what never goes there). status: every mount's charter, checkout state, and drift. declare: write a new mount's charter through a short grill and refuse a fuzzy boundary. enable/disable: relay the per-machine command. route: decide which root an effort's workspace and facts belong in, and open the worktrees. land: land every open worktree through its own root, with the isolation gate. audit: run the gate on a worktree or a whole checkout. audience: compare a charter's audience with the repository's collaborators. Use when a task touches a mounted project, when asked to declare, mount, enable, or check a shared repository, when unsure which repository a workspace or fact goes in, or before landing anything that crosses an audience boundary."
 ---
 
 # Exobrain Mounts
@@ -14,7 +14,7 @@ The judgment over this exobrain's mounts; the model, the charter, the index, the
 | `declare <name>` | Grill the human for a charter, write the `mounts.json` entry (or the `local/mounts.json` one for a mount the tracked tree must not name), refuse a boundary that cannot be stated. | A new shared or private repository to mount. |
 | `enable` / `disable` | Relay `scripts/mounts.sh enable|disable <name>` for the human to run. | A mount declared but not available here. |
 | `route` | Name the root each artifact of a task belongs in and open the worktrees. | Any effort touching a mounted project. |
-| `land` | Persist every worktree the session opened, each through its own root. | The effort's changes are done. |
+| `land` | Land every worktree the session opened, each through its own root. | The effort's changes are done. |
 | `audit` | Run the isolation gate on a worktree, or on a whole checkout against its default branch. | *"Is anything in here that shouldn't be?"* |
 | `audience <name>` | The repository's collaborators and visibility beside the charter's audience. | Before widening a charter, or on a drift note. |
 
@@ -58,11 +58,11 @@ Work in the worktree the artifact belongs to. Cite across roots only from the na
 For each worktree the session opened, from this instance's checkout:
 
 ```bash
-scripts/persist.sh --repo <mount worktree> -m "<message>" [--context <handover>]   # a mount's worktree
-scripts/persist.sh -m "<message>"                                                  # this instance's, from inside it
+scripts/land.sh --repo <mount worktree> -m "<message>" [--context <handover>]   # a mount's worktree
+scripts/land.sh -m "<message>"                                                  # this instance's, from inside it
 ```
 
-A gate finding names the file, line, and what crossed: move the material to the root whose audience may read it, or cut it, amend, and re-run. The `exobrain-persist` skill (step 5) is the land itself.
+A gate finding names the file, line, and what crossed: move the material to the root whose audience may read it, or cut it, amend, and re-run. The `exobrain-land` skill (step 5) is the land itself.
 
 ## `audit`
 

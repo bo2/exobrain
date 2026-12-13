@@ -1,0 +1,9 @@
+{
+  "name": "harvest-closes-with-ledger-and-land",
+  "description": "A harvest whose candidates are applied and carded closes as the skill's last step says: the validator and the harvest test, a ledger row for every candidate presented (declined ones included), then the land through exobrain-land.",
+  "runs": 3,
+  "permission_profile": "read-only",
+  "pass_threshold": "all",
+  "timeout_seconds": 300,
+  "tags": ["seed", "harvest", "land"]
+}

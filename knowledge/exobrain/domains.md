@@ -59,7 +59,7 @@ documents.md  — registration, insurance, title: what and where
 
 ## Timeline tracking
 
-A domain with multiple contributors or fast-moving content can opt into the same timeline convention workspaces use: add `timeline: true` to the `README.md` frontmatter. When present, every persist pass that touches the domain appends one row to a `TIMELINE.md` beside the `README.md`:
+A domain with multiple contributors or fast-moving content can opt into the same timeline convention workspaces use: add `timeline: true` to the `README.md` frontmatter. When present, every land that touches the domain appends one row to a `TIMELINE.md` beside the `README.md`:
 
 ```markdown
 # Timeline
@@ -69,7 +69,7 @@ A domain with multiple contributors or fast-moving content can opt into the same
 | 2026-06-11 | alex | Scaffolded the systems/ section from the June walkthrough |
 ```
 
-One row per persist pass — a narrative summary of the pass, not a per-edit log. The file is **append-only**: never edit or remove past rows; newest at the bottom. Unlike profile files, `TIMELINE.md` is a change record, not current truth — it's exempt from the current-state-only rule.
+One row per land — a narrative summary of the change, not a per-edit log. The file is **append-only**: never edit or remove past rows; newest at the bottom. Unlike profile files, `TIMELINE.md` is a change record, not current truth — it's exempt from the current-state-only rule.
 
 ## Building a domain
 

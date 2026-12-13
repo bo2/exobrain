@@ -63,7 +63,7 @@ $SUITE/run.sh --affected main                    # the harnesses this branch's c
 $SUITE/run.sh --list --affected main             # which those are, without running them
 ```
 
-`persist.sh` runs the suite itself with `--affected` (when: the `exobrain-persist`
+`land.sh` runs the suite itself with `--affected` (when: the `exobrain-land`
 skill); which harnesses that picks, and when it runs them all: `run.sh --help`.
 
 Exit: `0` all passed · `1` some failed · `2` harness error (including an unknown
@@ -79,7 +79,7 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   fetcher following a branch ref and keeping a tag pinned, and a hard-wrapped tool-doc
   purpose joined whole in the tools index, the relink hooks doing nothing in a
   linked worktree, and the `pre-push` hook refusing a by-hand push of a gated path —
-  naming `persist.sh` — while a push from the land, a plain change, and a branch
+  naming `land.sh` — while a push from the land, a plain change, and a branch
   deletion pass to the validator, which still blocks a violation. Worktree cases cover both agents' skill discovery, Codex's marker
   in either form, and paths the branch does not ignore left out. Codex regressions
   cover personal-home isolation, context rewiring, missing-surface healthchecks, and
@@ -89,7 +89,7 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   name, the mounted sections of each agent's knowledge index (held domains only, no
   foreign summary), charter drift, worktree resolution, sync leaving
   dirty/off-branch/diverged checkouts untouched, offline staleness, the charter and
-  citation checks in the validator, a mount worktree landed with `persist.sh --repo`,
+  citation checks in the validator, a mount worktree landed with `land.sh --repo`,
   and the isolation gate: its plan in both directions, every leak class, the local
   overlay, a non-ASCII filename reached verbatim, what the gate must not skip (a file in
   another encoding as a finding, UTF-16 decoded, an added `++` line, a term in a filename,
@@ -174,7 +174,7 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
 - **`findings-pending`** (`skills/exobrain-repair-findings/tests/unit/test-findings-pending.sh`)
   — the repair skill's detector against a fake `gh`: only merged PRs with a review opening
   with the findings heading qualify, the repaired label excludes one, the list comes out
-  oldest first, and the heading matches the one `persist.sh` writes.
+  oldest first, and the heading matches the one `land.sh` writes.
 - **`test-authoring-review.sh`** — `authoring-review.sh`: inherited proxy env is
   stripped from the engine call (else a proxied push silently skips the review), a
   reported violation exits non-zero, `AUTHORING-OK` counts only as a whole line, the
@@ -225,10 +225,10 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   `openclaw` binary that answers `cron list --json` from a fixture — foreign jobs
   spared, `{ROOT}` expanded, the linked-worktree refusal, `--scopes` limiting the
   registries, `OPENCLAW_BIN` naming the binary.
-- **`test-persist.sh`** — `persist.sh`: the full land against a bare origin and a fake
+- **`test-land.sh`** — `land.sh`: the full land against a bare origin and a fake
   `gh` (commit, gates, push, PR, squash-merge, main fast-forward, cleanup), the
   connection check stopping an unconnected checkout before any gate, the review run
-  `--required` so one that did not answer stops the land, the `exobrain/persist` status
+  `--required` so one that did not answer stops the land, the `exobrain/land` status
   posted on the head before the merge (and again after a sync merge moves the head),
   the unit suite run `--affected` after the cheaper gates, the
   verification gate (which paths need a run — specs, always-tier skills, changed index
@@ -242,10 +242,11 @@ Exit: `0` all passed · `1` some failed · `2` harness error (including an unkno
   rows, resume after an interrupted run, conflict handling, the retry's branch sync
   running no hooks, the wait for required checks and its cap, the no-remote fast-forward,
   `--detach` (foreground commit and gate refusal, background land), findings an
-  unattended land posts as a PR review (once, across a resume), `--context`, and
-  `--sweep`'s claimed / quiet / dirty / unverified / stale rules.
+  unattended land posts as a PR review (once, across a resume), `--context`,
+  `--sweep`'s claimed / quiet / dirty / unverified / stale rules, and the names the
+  compat ledger keeps working.
 - **`test-behavior-runner.sh`** — `behavior/run.sh` against a fake instance and a fake
-  `claude`: the run record `persist.sh` reads (tested tree for HEAD and working-tree
+  `claude`: the run record `land.sh` reads (tested tree for HEAD and working-tree
   snapshots, agents, scopes, models, case profiles, harness errors, and each case's
   directory and the paths it covers — the specs beside it plus its `meta.json`
   `covers`); skill cases discovered beside their skill; `--scope` (every run copy wired,
@@ -336,7 +337,7 @@ It doesn't ask a new skill for its proof; the land does.
    tracked files at HEAD (`git archive`, no `.git`/`src`/`tmp` bloat) — or, with
    `--working-tree`, snapshot the live working tree (committed + uncommitted, via a
    temporary git index that never touches your real staging area) so you can test a
-   change *before* persisting it. The template is then validated, committed onto a
+   change *before* landing it. The template is then validated, committed onto a
    `main` base branch (so worktree cases have a base), hook-neutralized, and asserted
    free of any github origin. Behavior cases run against cheap `cp -r` copies of it.
 2. **Run each case** (`run.sh`): for each agent, copy the template, run optional
@@ -362,8 +363,8 @@ the chain's own cases (below).
 `tree`, its `source` (`head` / `working-tree`), the `agents` run, the `scopes` wired,
 the default `models` each agent ran on, each case's verdict, `profile`, `dir`, and
 `covers` (the path globs a pass of it vouches for), and `harness_error`.
-`scripts/persist.sh` reads it to decide whether a change to what auto-loads is
-verified — the `exobrain-persist` skill, step 3.
+`scripts/land.sh` reads it to decide whether a change to what auto-loads is
+verified — the `exobrain-land` skill, step 3.
 
 ### Permission profiles
 
@@ -439,7 +440,7 @@ of the same name (innermost wins).
 own for a case under `<scope>/tests/behavior/`, the skill's `SKILL.md` for one under
 `<skill>/tests/behavior/` — plus each repo-relative path glob its `meta.json` `covers`
 lists (a `*` also crosses `/`): a tool doc, a domain README, an optional skill whose
-index row the case exercises. The persist gate counts a run toward a path only through
+index row the case exercises. The land's verification gate counts a run toward a path only through
 such a case.
 
 ## onboarding/ — the real-environment suite

@@ -24,3 +24,4 @@ Delete the marked block, the tests that cover it, and the row — in one change.
 
 | id | Heals | Files | Added | Remove after |
 |---|---|---|---|---|
+| 0001 | Names from before `persist` became `land`: the script `scripts/persist.sh`, the `PERSIST_*` knobs, the `exobrain/persist` commit status, a `persist-requested` claim, the `exobrain-persist.lock` lock, and the push mark's value `persist`. On removal, `land.sh` sends the mark `land` and the hook accepts nothing else. | `scripts/persist.sh`, `scripts/land.sh`, `scripts/connect-agent.sh`, `skills/exobrain-tests/unit/test-land.sh`, `skills/exobrain-tests/unit/test-connect-agent.sh` | 2026-12-13 | 2027-03-13 |
