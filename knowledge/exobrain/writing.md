@@ -4,12 +4,13 @@ What holds for anything an agent writes here or on the exobrain's behalf: a spec
 
 ## Reader lens
 
-Before writing anything, name who reads it, what they need, and how it helps them. Keep what serves that reader; cut the rest. A line that serves no nameable reader doesn't belong, however true — above all prose that explains or defends the author's choices ("why we did X", "note that…"), which serves the author, not the reader. When a line's necessity is unclear, trace it to the reader need it presupposes and confirm that need is real before keeping it; by default, cut. Two shapes to catch before they land:
+Before writing anything, name who reads it, what they need, and how it helps them. Keep what serves that reader; cut the rest. A line that serves no nameable reader doesn't belong, however true — above all prose that explains or defends the author's choices ("why we did X", "note that…"), which serves the author, not the reader. When a line's necessity is unclear, trace it to the reader need it presupposes and confirm that need is real before keeping it; by default, cut. Three shapes to catch before they land:
 
 - **Rationale echo** — a why restated at every mention of a thing. State it once where the thing is defined; everywhere else state only the fact.
 - **Session echo** — prose that only makes sense as a reply to the conversation or incident behind the change. A cold reader gets the present rule, not the story.
+- **Absence statement** — a line saying something is absent ("X has no Y", "Z is not used"), which usually records what the change removed or ruled out. Cut it, unless a cold reader would otherwise assume the thing exists: a common default, or something the file or a page it links describes as existing or expected.
 
-For a new or substantial doc, or one heavy with justification, scope it by its readers first with the `exobrain-authoring-audit` skill. `scripts/authoring-review.sh` checks both shapes at the land.
+For a new or substantial doc, or one heavy with justification, scope it by its readers first with the `exobrain-authoring-audit` skill. `scripts/authoring-review.sh` checks these shapes at the land.
 
 ## Specs
 

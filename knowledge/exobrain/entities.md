@@ -48,6 +48,7 @@ A domain or workspace holds what was made from data — facts, decisions, analys
 | Raw data with a native home — a photo in a synced photo library, a document in a documents tree, a statement at the bank | Its own system; the citing file links it |
 | Raw data with no native home — a photo sent in chat, a PDF from a site that won't keep it | A file store: the raw-data folder a connected scope names, in a subfolder mirroring the citing file's repo path; the citing file links it |
 | Working copies for processing | A gitignored `_cache/` or `tmp/` |
+| State a tool keeps on the machine between sessions — a downloaded export, a lookup cache, marks it spends later | The gitignored `local/<tool>/` in the main checkout |
 
 A working copy dies with the work: a dump or a document copied in for a session is deleted when the session ends, and the healthcheck deletes a `tmp/` entry left untouched past its window and names a stale `_cache/`.
 

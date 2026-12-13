@@ -45,6 +45,8 @@ Every word an agent auto-loads costs tokens in every session, so the spec rules 
 
 `validate-exobrain.sh` refuses a branch that changes a spec past its budget and names the budget and the key that set it; the healthcheck names an agent's total once it passes `context_words`. An unset key takes the reading script's default.
 
+The total depends on the scopes a machine connects, so a machine can set its own: `budgets.context_words` in its `.exobrain.json` wins over this file's on that machine, and a value that is not a positive whole number is named and ignored. The spec budgets have no such override.
+
 ```json
 { "scopes": [ { "type": "person", "collection": "people" } ],
   "budgets": { "spec_words_for": { "groups/acme/AGENTS.md": 600 } } }

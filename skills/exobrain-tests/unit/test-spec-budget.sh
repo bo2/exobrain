@@ -182,7 +182,31 @@ test_context_default_applies() {
     local r o; r="$(hc_repo 4500)"
     o="$(healthcheck "$r")"
     assert_contains "$o" "auto-loads 4544 words" || return 1
-    assert_contains "$o" "(the default; scopes.json's budgets.context_words sets another)"
+    assert_contains "$o" "(the default; budgets.context_words in scopes.json, or in this machine's .exobrain.json, sets another)"
+}
+
+# The machine's own budget wins over the repository's, in both directions.
+test_a_machine_sets_its_own_context_budget() {
+    local r o; r="$(hc_repo 100)"
+    printf '{"scopes": [], "budgets": {"context_words": 50}}\n' > "$r/scopes.json"
+    printf '{"connected_scopes": ["people/alex"], "budgets": {"context_words": 200}}\n' > "$r/.exobrain.json"
+    o="$(healthcheck "$r")"
+    assert_not_contains "$o" "context:" || { echo "a machine budget above the total must silence the repository's lower one"; return 1; }
+    printf '{"scopes": [], "budgets": {"context_words": 500}}\n' > "$r/scopes.json"
+    printf '{"connected_scopes": ["people/alex"], "budgets": {"context_words": 60}}\n' > "$r/.exobrain.json"
+    o="$(healthcheck "$r")"
+    assert_contains "$o" "past the budget of 60 (budgets.context_words in this machine's .exobrain.json)"
+}
+
+test_a_malformed_machine_budget_is_named_and_ignored() {
+    local r o bad; r="$(hc_repo 100)"
+    printf '{"scopes": [], "budgets": {"context_words": 50}}\n' > "$r/scopes.json"
+    for bad in '"many"' 0 -5 1.5; do
+        printf '{"connected_scopes": ["people/alex"], "budgets": {"context_words": %s}}\n' "$bad" > "$r/.exobrain.json"
+        o="$(healthcheck "$r")"
+        assert_contains "$o" "budgets.context_words in this machine's .exobrain.json is not a positive whole number — ignored" || { echo "value: $bad"; return 1; }
+        assert_contains "$o" "past the budget of 50 (budgets.context_words in scopes.json)" || { echo "value: $bad"; return 1; }
+    done
 }
 
 run_test "root spec over the default is refused"          test_root_spec_over_the_default_is_refused
@@ -194,6 +218,8 @@ run_test "a malformed budgets block is refused"           test_a_malformed_budge
 run_test "context past its budget is named"               test_context_past_its_budget_is_named
 run_test "context under its budget is silent"             test_context_under_its_budget_is_silent
 run_test "the context default applies"                    test_context_default_applies
+run_test "a machine sets its own context budget"          test_a_machine_sets_its_own_context_budget
+run_test "a malformed machine budget is named and ignored" test_a_malformed_machine_budget_is_named_and_ignored
 
 echo ""
 printf "Ran %d  ${GREEN}passed %d${RESET}  ${RED}failed %d${RESET}\n" "$TESTS_RUN" "$TESTS_PASSED" "$TESTS_FAILED"
