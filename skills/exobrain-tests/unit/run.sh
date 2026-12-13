@@ -30,7 +30,7 @@
 # Exit: 0 all passed | 1 some failed | 2 harness error.
 set -uo pipefail
 
-# A caller's opt-out (persist.sh run with the review skipped) must not reach the
+# A caller's opt-out (land.sh run with the review skipped) must not reach the
 # harnesses that test the review gate itself.
 unset EXOBRAIN_SKIP_AUTHORING_REVIEW
 # A harness that runs the real exobrain-healthcheck.sh resolves the main checkout from a

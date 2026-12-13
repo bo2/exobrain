@@ -13,7 +13,7 @@
 # real repo or ~/. Function-level checks source skills-registry.sh directly.
 
 set -uo pipefail
-# persist.sh runs this suite with its land marker exported; a hand push in these
+# land.sh runs this suite with its land marker exported; a hand push in these
 # tests must not inherit it.
 unset EXOBRAIN_LAND
 
@@ -1016,7 +1016,7 @@ branch_with() {
     git -C "$1" -c user.email=t@t -c user.name=t -c core.hooksPath=/dev/null commit -q -m "Change $3"
 }
 
-# A push of what the verification gate judges goes through persist.sh, whose pushes
+# A push of what the verification gate judges goes through land.sh, whose pushes
 # carry the mark; the refusal names how to land it, and the validator still runs on
 # a push the guard lets through.
 test_pre_push_refuses_a_gated_change_pushed_by_hand() {
@@ -1026,15 +1026,18 @@ test_pre_push_refuses_a_gated_change_pushed_by_hand() {
     assert_eq 1 "$((rc != 0))" "the push was refused" || return 1
     assert_contains "$out" "Push refused" || return 1
     assert_contains "$out" "  - AGENTS.md" "names the gated path" || return 1
-    assert_contains "$out" "scripts/persist.sh" "names how to land it" || return 1
+    assert_contains "$out" "scripts/land.sh" "names how to land it" || return 1
     git -C "$TEST_DIR/origin.git" rev-parse --verify --quiet refs/heads/spec >/dev/null && { echo "the branch reached origin"; return 1; }
     assert_no_file "$TEST_DIR/validated" "a refused push stops before the validator" || return 1
     for f in scripts/tool.sh skills/x/SKILL.md tools/t.md knowledge/notes/README.md people/alice/skills.json; do
         branch_with "$r" "b-${f//\//-}" "$f"
         git -C "$r" push -q origin "b-${f//\//-}" >/dev/null 2>&1 && { echo "a push of $f went through"; return 1; }
     done
-    EXOBRAIN_LAND=persist git -C "$r" push -q origin spec >/dev/null 2>&1 || { echo "the land's push was refused"; return 1; }
-    assert_file "$TEST_DIR/validated" "the validator ran on the land's push"
+    EXOBRAIN_LAND=land git -C "$r" push -q origin spec >/dev/null 2>&1 || { echo "the land's push was refused"; return 1; }
+    assert_file "$TEST_DIR/validated" "the validator ran on the land's push" || return 1
+    # COMPAT 0001 (remove after 2027-03-13) — the mark's old value passes too.
+    branch_with "$r" spec-old-mark AGENTS.md
+    EXOBRAIN_LAND=persist git -C "$r" push -q origin spec-old-mark >/dev/null 2>&1 || { echo "a push under the old mark was refused"; return 1; }
 }
 
 # Anything else pushes as before: the guard is silent, and the validator still runs
@@ -1050,7 +1053,7 @@ test_pre_push_lets_other_changes_through_to_the_validator() {
     return 0
 }
 
-# The persist gate's reading of "the same text": whitespace and link targets aside,
+# The land gate's reading of "the same text": whitespace and link targets aside,
 # a word changed, added, or dropped — link text included — is a different text.
 test_rule_text_hash_ignores_only_whitespace_and_link_targets() {
     local a="$TEST_DIR/a.md" h

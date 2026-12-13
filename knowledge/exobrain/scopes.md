@@ -32,7 +32,7 @@ people/alex/hosts/laptop/             # independent: alex connects teams/ads, te
 - **Nested** — a person scope inside a shared scope's directory picks that scope up as an ancestor, with no connection to manage.
 - **Independent** — person and shared scopes sit side by side, and a person joins any shared scope by connecting it: many-to-many, and nothing in the person's directory names the scopes they join.
 
-Only the connector reads a scope's type: it name-matches your handle and host to a person and a host scope, and takes your self id for skill owner-match from the person scope (`connect-agent.sh`, `skills-registry.sh`). Every gate — the validator, the authoring review's new-skill proof gate, persist — holds every scope alike.
+Only the connector reads a scope's type: it name-matches your handle and host to a person and a host scope, and takes your self id for skill owner-match from the person scope (`connect-agent.sh`, `skills-registry.sh`). Every gate — the validator, the authoring review's new-skill proof gate, the land — holds every scope alike.
 
 ## Budgets
 

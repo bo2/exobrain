@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# covers: exobrain-healthcheck.sh --connection (the check persist.sh runs before a land: set up, an agent connected, its links current)
+# covers: exobrain-healthcheck.sh --connection (the check land.sh runs before a land: set up, an agent connected, its links current)
 # test-healthcheck-connection.sh — under --connection the healthcheck runs only its
 # setup and connection checks and, unlike its advisory run, exits 1 on a problem:
 # no .exobrain.json, no agent connected, or an agent's links stale. A sound

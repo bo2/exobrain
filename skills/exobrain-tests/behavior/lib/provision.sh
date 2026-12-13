@@ -21,7 +21,7 @@ provision_self() {
 
 # provision_working_tree <dest> — snapshot the CURRENT working tree (committed +
 # uncommitted: new, modified, deleted, renamed), honoring .gitignore (so src/, tmp/,
-# .claude, .exobrain.json are excluded). Lets you test local changes before persisting
+# .claude, .exobrain.json are excluded). Lets you test local changes before landing
 # them. Built by staging the working tree into a TEMPORARY index (GIT_INDEX_FILE), so
 # the user's real staging area is never touched, then archiving that tree.
 provision_working_tree() {

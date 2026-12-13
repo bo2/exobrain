@@ -30,4 +30,4 @@ Run the two `grill.md` gates — read-back and spot-check quiz — probing the c
 
 ## Phase 6 — Deliver
 
-Move register leftovers the user explicitly consented to park into `open-questions.md` (nothing parked without consent). The source workspace stays untouched as the historical record; note the promotion in its `README.md` and append its `TIMELINE.md` row if it has `timeline: true`. Persist (shared foundation).
+Move register leftovers the user explicitly consented to park into `open-questions.md` (nothing parked without consent). The source workspace stays untouched as the historical record; note the promotion in its `README.md` and append its `TIMELINE.md` row if it has `timeline: true`. Land (shared foundation).

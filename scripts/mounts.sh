@@ -19,7 +19,7 @@
 # branches: a checkout that is dirty, off its default branch, ahead, or diverged
 # is reported and left as it is. Each repository's default branch is resolved
 # from its origin. A change to a mount is made in a worktree of its checkout
-# and landed with scripts/persist.sh --repo <worktree>; the checkout itself never
+# and landed with scripts/land.sh --repo <worktree>; the checkout itself never
 # holds edits.
 #
 # Exit: 0 ok | 1 a mount needs attention | 2 usage error.
@@ -261,7 +261,7 @@ cmd_disable() {
 
 # cmd_worktree <name> <branch> — a worktree of the mount's checkout, made with this
 # instance's create-worktree.sh (the mount has no scripts of its own), for a change
-# to the mount. Prints the worktree path; land it with persist.sh --repo <path>.
+# to the mount. Prints the worktree path; land it with land.sh --repo <path>.
 cmd_worktree() {
     local name="${1:-}" branch="${2:-}" dir wt
     [[ -n "$name" && -n "$branch" ]] || die_usage "worktree needs a mount name and a branch"
@@ -273,7 +273,7 @@ cmd_worktree() {
     [[ -x "$SCRIPT_DIR/create-worktree.sh" ]] || { echo "✗ scripts/create-worktree.sh is missing" >&2; return 1; }
     git -C "$dir" fetch --quiet origin 2>/dev/null || echo "  (could not fetch origin — branching off the checkout as it is)" >&2
     wt="$(cd "$dir" && bash "$SCRIPT_DIR/create-worktree.sh" "$branch")" || return 1
-    echo "  Land it with: scripts/persist.sh --repo $wt -m \"<message>\"" >&2
+    echo "  Land it with: scripts/land.sh --repo $wt -m \"<message>\"" >&2
     echo "$wt"
 }
 

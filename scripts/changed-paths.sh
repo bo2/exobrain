@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # changed-paths.sh — the one reading of "which paths does this branch change" shared by
 # the gates that scope themselves to a change: mount-isolation.py, validate-exobrain.sh,
-# persist.sh. Git quotes a path holding a byte outside ASCII ("\320\272…") unless
+# land.sh. Git quotes a path holding a byte outside ASCII ("\320\272…") unless
 # core.quotePath is off, and a gate that looks the quoted form up in the tree finds no
 # such file and skips it. This prints every path verbatim, NUL-terminated, each once.
 #

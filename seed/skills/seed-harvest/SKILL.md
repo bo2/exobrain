@@ -188,7 +188,7 @@ a feed card under `seed/feed/` — one per durable pattern, describing the probl
 the pattern, never the instance it came from (`seed/feed/README.md`). That card is
 how the *other* instances get it.
 
-## 9. Validate, record, persist
+## 9. Validate, record, land
 
 ```bash
 scripts/validate-exobrain.sh
@@ -198,7 +198,7 @@ seed/skills/seed-harvest/tests/test-seed-harvest.sh
 Append a row to the ledger (§4) for every candidate you **presented** — date,
 instance, candidate, outcome, and a one-line reason.
 
-Then land it the normal way (`exobrain-persist`).
+Then land it the normal way (`exobrain-land`).
 
 ## Notes
 

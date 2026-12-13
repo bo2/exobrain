@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # findings-pending.sh — list merged PRs carrying authoring-review findings that
 # nobody has acted on yet: the ones an unattended land posted as a review on the
-# PR instead of blocking on (scripts/persist.sh § authoring review).
+# PR instead of blocking on (scripts/land.sh § authoring review).
 #
 #   skills/exobrain-repair-findings/scripts/findings-pending.sh [--limit <n>]
 #

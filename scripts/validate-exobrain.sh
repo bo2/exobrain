@@ -37,7 +37,7 @@
 #     `budgets`, else the defaults in the check).
 #   - In the lines a branch adds to markdown: a `§` reference after a file's name
 #     that names no heading of it (scripts/section-refs.py), a knob's numeric
-#     default beside its EXOBRAIN_* / PERSIST_* name, a TIMELINE.md row carrying a
+#     default beside its EXOBRAIN_* name, a TIMELINE.md row carrying a
 #     merge commit's subject.
 #   - More distinct email addresses added to one file than
 #     EXOBRAIN_OUTSIDE_ADDRESS_MAX allows — reserved example domains, role
@@ -900,7 +900,7 @@ fi
 #   - a `§ Heading` right after a file's name that names no heading or bold label
 #     of that file (scripts/section-refs.py reads the forms and resolves the path;
 #     one that resolves to no file is left unchecked);
-#   - a knob's numeric default beside its EXOBRAIN_* / PERSIST_* name — the script
+#   - a knob's numeric default beside its EXOBRAIN_* name — the script
 #     that reads the variable owns the number, and a copy in a doc drifts from it
 #     (knowledge/exobrain/authoring.md § Don't duplicate drift-prone facts);
 #     NAME=value, a usage, passes;
@@ -913,7 +913,7 @@ fi
 if [[ -n "$default_ref" ]]; then
     _section_refs=0
     command -v python3 >/dev/null 2>&1 && [[ -f "$INSTANCE_DIR/scripts/section-refs.py" ]] && _section_refs=1
-    _knob_re='(EXOBRAIN|PERSIST)_[A-Z0-9_]+`? ?(\( ?(defaults?:? (to |of |is )?)?[0-9]+|, [0-9]+[,) ]|,? defaults? (to |of |is )?[0-9]+)'
+    _knob_re='EXOBRAIN_[A-Z0-9_]+`? ?(\( ?(defaults?:? (to |of |is )?)?[0-9]+|, [0-9]+[,) ]|,? defaults? (to |of |is )?[0-9]+)'
     _merge_row_re='^[0-9]+:\| [0-9]{4}-[0-9]{2}-[0-9]{2} \| [^|]* \| Merge (branch|pull request|remote-tracking branch) '
     while IFS= read -r f; do
         [[ "$f" == *.md ]] || continue

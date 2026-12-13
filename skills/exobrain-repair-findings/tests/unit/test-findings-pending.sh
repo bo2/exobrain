@@ -124,9 +124,9 @@ test_nothing_pending_is_empty_and_ok() {
     assert_eq "" "$out" "no output"
 }
 
-# persist.sh writes the heading this script looks for; the two must not drift.
-test_heading_matches_the_one_persist_writes() {
-    assert_contains "$(cat "$REPO_DIR/scripts/persist.sh")" "FINDINGS_HEADING=\"$HEADING\""
+# land.sh writes the heading this script looks for; the two must not drift.
+test_heading_matches_the_one_the_land_writes() {
+    assert_contains "$(cat "$REPO_DIR/scripts/land.sh")" "FINDINGS_HEADING=\"$HEADING\""
 }
 
 test_unknown_argument_is_a_usage_error() {
@@ -162,7 +162,7 @@ run_test repaired_label_excludes_a_pr         test_repaired_label_excludes_a_pr
 run_test other_labels_do_not_exclude          test_other_labels_do_not_exclude
 run_test oldest_first                         test_oldest_first
 run_test nothing_pending_is_empty_and_ok      test_nothing_pending_is_empty_and_ok
-run_test heading_matches_the_one_persist_writes test_heading_matches_the_one_persist_writes
+run_test heading_matches_the_one_the_land_writes test_heading_matches_the_one_the_land_writes
 run_test unknown_argument_is_a_usage_error    test_unknown_argument_is_a_usage_error
 run_test query_is_scoped_to_merged_unrepaired_prs test_query_is_scoped_to_merged_unrepaired_prs
 run_test a_failed_listing_fails               test_a_failed_listing_fails

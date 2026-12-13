@@ -15,14 +15,14 @@ carries only framework domains — the `exobrain` meta-domain and the
 domains here; demonstrate domain machinery through the framework domains
 themselves.
 
-A change **outside `seed/`** is therefore a framework change: when persisting one,
+A change **outside `seed/`** is therefore a framework change: when landing one,
 **publish a feed card** under [`feed/`](feed/) so instances can adopt it — one card
 per durable pattern (zero, one, or several per PR). Format:
 [`feed/README.md`](feed/README.md). The exceptions take no card: a change **under
 `seed/`** is seed-local tooling, and a change to any scope below the root is
 instance-specific. A framework file lives at the repo root, not under `seed/`, so
 the absence of a `seed/` copy never makes a change instance-local. Publishing lives
-only on the seed; the shared `exobrain-persist` flow carries no publish step.
+only on the seed; the shared `exobrain-land` flow carries no publish step.
 
 ## Public repo — depersonalization gate
 
