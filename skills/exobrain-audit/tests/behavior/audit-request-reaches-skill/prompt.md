@@ -1,0 +1,1 @@
+I want to check the state of this exobrain: what in it may be stale, incorrect or redundant, and what we should clean up. Do not start yet. Tell me how you would go about it, and which command or procedure you would start from.

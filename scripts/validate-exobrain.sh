@@ -51,7 +51,7 @@
 #     data stays in its own system or the person's file store. Diff-scoped, added
 #     files only.
 #   - A workspace the branch creates, or whose README.md it changes, without a
-#     README.md whose frontmatter names one of the four statuses of
+#     README.md whose frontmatter names one of the statuses of
 #     workspaces/README.md § Lifecycle.
 #   - A data file (json, jsonl, ndjson, csv, tsv, txt, log, xml) newly added to a
 #     workspace and larger than EXOBRAIN_WORKSPACE_DATA_MAX_KB allows, unless that
@@ -1070,7 +1070,7 @@ fi
 # ---------------------------------------------------------------------------
 # Workspaces — two rules of workspaces/README.md, on what a branch adds or changes:
 # a workspace it creates, or whose README.md it changes, has a README.md whose
-# frontmatter names one of the four statuses (§ Lifecycle); and a data file it adds
+# frontmatter names one of the statuses (§ Lifecycle); and a data file it adds
 # stays under EXOBRAIN_WORKSPACE_DATA_MAX_KB unless the workspace's README.md names
 # the file, which is how a page says its argument rests on it (knowledge/exobrain/entities.md
 # § Synthesized, not raw). Workspaces already on the default branch are left alone until
@@ -1107,9 +1107,9 @@ if [[ -n "$default_ref" ]]; then
             else
                 st="$(workspace_status "$REPO_DIR/$ws/README.md")"
                 case "$st" in
-                    active|paused|resolved|archived) ;;
-                    "") record "workspace README.md names no status — open it with frontmatter whose status is active, paused, resolved or archived (workspaces/README.md § Lifecycle): $ws/README.md" ;;
-                    *)  record "workspace status is not one of active, paused, resolved, archived (workspaces/README.md § Lifecycle): $ws/README.md says '$st'" ;;
+                    active|paused|resolved|auto-closed|archived) ;;
+                    "") record "workspace README.md names no status — open it with frontmatter whose status is active, paused, resolved, auto-closed or archived (workspaces/README.md § Lifecycle): $ws/README.md" ;;
+                    *)  record "workspace status is not one of active, paused, resolved, auto-closed, archived (workspaces/README.md § Lifecycle): $ws/README.md says '$st'" ;;
                 esac
             fi
         fi

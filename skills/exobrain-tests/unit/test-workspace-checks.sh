@@ -3,7 +3,7 @@
 # test-workspace-checks.sh — the two workspace checks in validate-exobrain.sh
 # (workspaces/README.md § Lifecycle and § Synthesized, not raw): a workspace
 # a branch creates, or whose README.md it edits, needs frontmatter naming one of the
-# four statuses; a data file a branch adds above the size knob is refused unless the
+# statuses; a data file a branch adds above the size knob is refused unless the
 # workspace's README.md names it. A workspace already on the default branch whose
 # README.md the branch leaves alone is not checked.
 #
@@ -92,20 +92,20 @@ test_new_workspace_without_frontmatter_is_refused() {
     assert_contains "$out" "workspaces/2026/12/01-new/README.md"
 }
 
-test_status_outside_the_four_is_refused() {
+test_status_outside_the_list_is_refused() {
     make_repo || return 1
     mkdir -p workspaces/2026/12/01-new
     readme completed > workspaces/2026/12/01-new/README.md
     commit_all
     local out; out="$(check)" && { echo "should fail: $out"; return 1; }
-    assert_contains "$out" "is not one of active, paused, resolved, archived" || return 1
+    assert_contains "$out" "is not one of active, paused, resolved, auto-closed, archived" || return 1
     assert_contains "$out" "says 'completed'"
 }
 
-test_each_of_the_four_statuses_passes() {
+test_each_listed_status_passes() {
     make_repo || return 1
     local s
-    for s in active paused resolved archived; do
+    for s in active paused resolved auto-closed archived; do
         mkdir -p "workspaces/2026/12/0-$s"
         readme "$s" > "workspaces/2026/12/0-$s/README.md"
     done
@@ -193,8 +193,8 @@ test_data_file_already_on_the_default_branch_is_left_alone() {
 run_test "new workspace with a valid status passes"             test_new_workspace_with_a_valid_status_passes
 run_test "new workspace without a README is refused"            test_new_workspace_without_a_readme_is_refused
 run_test "new workspace without frontmatter is refused"         test_new_workspace_without_frontmatter_is_refused
-run_test "status outside the four is refused"                   test_status_outside_the_four_is_refused
-run_test "each of the four statuses passes"                     test_each_of_the_four_statuses_passes
+run_test "status outside the list is refused"                   test_status_outside_the_list_is_refused
+run_test "each listed status passes"                            test_each_listed_status_passes
 run_test "old workspace left alone is not checked"              test_old_workspace_left_alone_is_not_checked
 run_test "old workspace whose README is edited is checked"      test_old_workspace_whose_readme_is_edited_is_checked
 run_test "large data file is refused, small one passes"         test_large_data_file_is_refused_small_one_passes
