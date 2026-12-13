@@ -49,6 +49,7 @@ The `connect-agent.sh` ecosystem wires repo content into each agent's context �
 | `skills/exobrain-tests/unit/test-authoring-review.sh` | Harness for `scripts/authoring-review.sh` against a fake engine. Coverage: the `exobrain-tests` SKILL.md § `unit/`. |
 | `skills/exobrain-tests/unit/test-agent-attribution.sh` | Harness for `scripts/strip-agent-attribution.sh` and the validator's attribution check. Coverage: the `exobrain-tests` SKILL.md § `unit/`. |
 | `skills/exobrain-tests/unit/test-compat-ledger.sh` | Harness for the compat-shim gates. Coverage: the `exobrain-tests` SKILL.md § `unit/`. |
+| `skills/exobrain-tests/unit/test-judge.sh` | Harness for the behavior suite's rubric judge, `behavior/lib/judge.sh`. Coverage: the `exobrain-tests` SKILL.md § `unit/`. |
 | `skills/exobrain-tests/unit/test-openclaw-cron-sync.sh` | Harness for `scripts/openclaw-cron-sync.py` against a fake gateway. Coverage: the `exobrain-tests` SKILL.md § `unit/`. |
 | `skills/exobrain-tests/unit/test-secret-scan.sh` | Harness for `validate-exobrain.sh`'s secret scan. Coverage: the `exobrain-tests` SKILL.md § `unit/`. |
 | `skills/exobrain-tests/unit/test-healthcheck-clock.sh` | Harness for the healthcheck's clock line. Coverage: the `exobrain-tests` SKILL.md § `unit/`. |

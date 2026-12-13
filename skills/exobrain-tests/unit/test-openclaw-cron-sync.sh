@@ -68,7 +68,13 @@ install_fake_openclaw() {
 STATE="$TEST_DIR"
 printf '%s\n' "\$*" >> "\$STATE/calls.log"
 if [[ "\$1 \$2" == "cron list" ]]; then
-    cat "\$STATE/gateway.json"
+    python3 - "\$STATE/gateway.json" "\$@" <<'PYLIST'
+import json, sys
+data = json.load(open(sys.argv[1]))
+if "--all" not in sys.argv[2:]:
+    data["jobs"] = [j for j in data["jobs"] if j.get("enabled", True)]
+print(json.dumps(data))
+PYLIST
 elif [[ "\$1 \$2" == "cron add" ]]; then
     python3 - "\$STATE/gateway.json" "\$@" <<'PY'
 import json, sys
@@ -226,11 +232,47 @@ JSON
     assert_contains "$(cat "$TEST_DIR/calls.log")" "cron edit j1"
 }
 
+# A job the gateway holds disabled is still the declared job: the listing asks for
+# every job (--all), so it is edited back on, never added a second time.
+test_sync_reenables_disabled_job() {
+    local repo; repo=$(setup_repo); write_registry "$repo"; install_fake_openclaw
+    echo '{"jobs": [{"id": "disabled-1", "declarationKey": "exobrain.daily-thing", "enabled": false}]}' > "$TEST_DIR/gateway.json"
+    local out; out=$(sync_cmd "$repo" 2>&1) || { echo "$out"; return 1; }
+    local calls; calls=$(cat "$TEST_DIR/calls.log")
+    assert_contains "$calls" "cron list --all" || return 1
+    assert_contains "$calls" "cron edit disabled-1" || return 1
+    assert_contains "$calls" "--enable" || return 1
+    assert_not_contains "$calls" "cron add"
+}
+
+# A job the registry declares disabled, and the gateway holds disabled, is in sync.
+test_sync_preserves_declared_disabled_job() {
+    local repo; repo=$(setup_repo); write_registry "$repo"; install_fake_openclaw
+    python3 - "$repo" "$TEST_DIR/gateway.json" <<'PYFIXTURE'
+import json, sys
+from pathlib import Path
+repo = Path(sys.argv[1])
+p = repo / "people/pat/crons.json"
+r = json.loads(p.read_text())
+r["jobs"][0]["enabled"] = False
+p.write_text(json.dumps(r))
+job = {"id": "disabled-1", "declarationKey": "exobrain.daily-thing", "name": "daily-thing",
+       "enabled": False, "schedule": {"kind": "cron", "expr": "0 12 * * *", "tz": "Europe/Berlin"},
+       "sessionTarget": "isolated", "payload": {"kind": "agentTurn", "message": f"Work in {repo}. Do the thing."},
+       "delivery": {"mode": "none"}}
+Path(sys.argv[2]).write_text(json.dumps({"jobs": [job]}))
+PYFIXTURE
+    local out; out=$(sync_cmd "$repo" 2>&1) || { echo "$out"; return 1; }
+    assert_contains "$out" "in sync" || return 1
+    assert_not_contains "$(cat "$TEST_DIR/calls.log")" "cron edit" || return 1
+    assert_not_contains "$(cat "$TEST_DIR/calls.log")" "cron add"
+}
+
 test_sync_removes_stale_and_spares_foreign() {
     local repo; repo=$(setup_repo); write_registry "$repo"; install_fake_openclaw
     cat > "$TEST_DIR/gateway.json" <<'JSON'
-{"jobs": [{"id": "j8", "declarationKey": "exobrain.retired-job", "name": "old"},
-          {"id": "j9", "declarationKey": "pets-checkup", "name": "native"},
+{"jobs": [{"id": "j8", "declarationKey": "exobrain.retired-job", "name": "old", "enabled": false},
+          {"id": "j9", "declarationKey": "pets-checkup", "name": "native", "enabled": false},
           {"id": "j10", "name": "undeclared native"}]}
 JSON
     local out; out=$(sync_cmd "$repo" 2>&1) || { echo "$out"; return 1; }
@@ -295,6 +337,8 @@ run_test "sync: adds missing job then patches it"       test_sync_adds_missing_j
 run_test "sync: expands {ROOT} in messages"             test_sync_expands_root_in_message
 run_test "sync: no-op when gateway matches"             test_sync_noop_when_gateway_matches
 run_test "sync: patches drifted field"                  test_sync_patches_drifted_field
+run_test "sync: re-enables a disabled job"              test_sync_reenables_disabled_job
+run_test "sync: keeps a declared-disabled job"          test_sync_preserves_declared_disabled_job
 run_test "sync: removes stale, spares foreign jobs"     test_sync_removes_stale_and_spares_foreign
 run_test "sync: command job uses argv"                  test_sync_command_job_uses_argv
 run_test "scopes: limit the registries"                 test_scopes_limit_the_registries

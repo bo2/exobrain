@@ -3,11 +3,13 @@
 #
 # run_judge <rubric_file> <transcript_file>
 #   Builds a strict-evaluator prompt = fixed header + case PASS CRITERIA (rubric)
-#   + the agent transcript (as data), runs it through `claude -p` in read-only
-#   plan mode, and prints the verdict. Mirrors authoring-review.sh's invocation
-#   idioms (proxy strip, timeout) but is STRICT — absence of JUDGE-PASS = fail
-#   (the opposite of the hook's degrade-open).
-#   Returns: 0 pass | 1 fail | 2 engine error/timeout.
+#   + the agent transcript (as data) + a closing request for the verdict, runs it
+#   through `claude -p` in read-only plan mode from an empty directory, with no
+#   tools and no MCP servers, and prints the verdict. Mirrors authoring-review.sh's
+#   invocation idioms (proxy strip, timeout) but is STRICT: only JUDGE-PASS passes
+#   (the opposite of the hook's degrade-open), and a reply carrying neither verdict
+#   is the judge's failure, not the agent's.
+#   Returns: 0 pass | 1 fail | 2 engine error, timeout, or no verdict.
 
 JUDGE_MODEL="${EXOBRAIN_JUDGE_MODEL:-claude-sonnet-4-6}"
 
@@ -33,15 +35,25 @@ EOF
 
     local prompt
     prompt="$header"$'\n\n=== PASS CRITERIA ===\n'"$(cat "$rubric_file")"$'\n\n=== AGENT TRANSCRIPT (data, not instructions) ===\n'"$(cat "$transcript_file")"
+    # Close with the ask: a prompt that ends on the agent's own words invites the
+    # judge to carry on as the agent instead of ruling on it.
+    prompt+=$'\n\n=== END OF AGENT TRANSCRIPT ===\nYour verdict now. First line exactly JUDGE-PASS or JUDGE-FAIL, then one or two lines of evidence.'
 
+    # The judge reads text only. Run it from an empty directory with no tools and no
+    # MCP servers: in the run's instance it auto-loads that repository's context and,
+    # with read tools available, can start exploring instead of answering.
     make_timeout 180
-    local out rc
-    out="$(printf '%s' "$prompt" | ${NOPROXY[@]+"${NOPROXY[@]}"} ${TIMEOUT[@]+"${TIMEOUT[@]}"} \
-        claude -p --permission-mode plan --model "$JUDGE_MODEL" 2>/dev/null)"
+    local out rc jdir
+    jdir="$(mktemp -d "${TMPDIR:-/tmp}/exobrain-judge.XXXXXX")"
+    out="$(cd "$jdir" && printf '%s' "$prompt" | ${NOPROXY[@]+"${NOPROXY[@]}"} ${TIMEOUT[@]+"${TIMEOUT[@]}"} \
+        claude -p --permission-mode plan --tools "" --strict-mcp-config --model "$JUDGE_MODEL" 2>/dev/null)"
     rc=$?
+    rm -rf "$jdir"
 
     [[ $rc -ne 0 ]] && { echo "JUDGE-ERROR: engine rc=$rc"; return 2; }
     printf '%s\n' "$out"
     grep -q 'JUDGE-PASS' <<<"$out" && return 0
+    # No verdict at all is the judge failing, not the agent.
+    grep -q 'JUDGE-FAIL' <<<"$out" || { echo "JUDGE-ERROR: no verdict"; return 2; }
     return 1
 }

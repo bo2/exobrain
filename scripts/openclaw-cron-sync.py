@@ -295,7 +295,9 @@ def openclaw(*args, capture=False):
 
 
 def gateway_jobs():
-    listing = json.loads(openclaw("cron", "list", "--json", capture=True))
+    # --all: the default listing leaves out a job the gateway holds disabled, which
+    # would then be added a second time instead of edited.
+    listing = json.loads(openclaw("cron", "list", "--all", "--json", capture=True))
     return {j["declarationKey"]: j for j in listing.get("jobs", [])
             if str(j.get("declarationKey") or "").startswith(KEY_PREFIX)}
 

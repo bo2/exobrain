@@ -35,7 +35,8 @@
 #      SANDBOX_ROOT (default: a directory of this run's own under
 #      tmp/exobrain-ab/sandboxes/, removed at exit unless BUILD_ONLY; set it to share
 #      or keep one), OUTDIR (default tmp/exobrain-ab/results/),
-#      MAX_TURNS (14), TIMEOUT (240), BUILD_ONLY (stop after building+wiring).
+#      MAX_TURNS (14), TIMEOUT (240), BUILD_ONLY (stop after building+wiring),
+#      KEEP_OUTPUT (keep each run's stdout beside its CSV, to audit output grades).
 #
 # Sandboxes wire as guest (global scope only) — root AGENTS.md/CLAUDE.md + global skills
 # and tool docs, which is what most framework changes touch. Deeper-scope changes need a
@@ -75,7 +76,18 @@ export SANDBOX_ROOT
 OUTDIR="${OUTDIR:-$REPO/tmp/exobrain-ab/results}"; mkdir -p "$OUTDIR" "$SANDBOX_ROOT"; export OUTDIR
 
 # --- Preflight -------------------------------------------------------------------
-command -v "$AGENT" >/dev/null || { echo "$AGENT CLI not found on PATH" >&2; exit 1; }
+# Resolve the agent binary before any run puts $STUBS first on PATH: the stubs shadow
+# `claude` and `codex` too, so a sandbox agent cannot start nested agent runs, and the
+# harness must call the real binary by its path.
+AGENT_BIN="$(command -v "$AGENT")" || { echo "$AGENT CLI not found on PATH" >&2; exit 1; }
+export AGENT_BIN
+# Runs inherit this shell's environment, CLAUDE_CONFIG_DIR included, so they bill and
+# load settings as the session that started them. Print the account so a run on the
+# wrong one is visible before any agent time is spent.
+if [ "$AGENT" = claude ]; then
+  echo "Agent account: $("$AGENT_BIN" auth status 2>/dev/null \
+    | sed -nE 's/^ *"(email|configDirectory)": "([^"]*)".*/\2/p' | paste -sd ' ' -)"
+fi
 [ "$AGENT" = codex ] && { [ -e "$HOME/.codex/auth.json" ] || { echo "codex not logged in (~/.codex/auth.json missing)" >&2; exit 1; }; }
 [ -f "$TASKS_FILE" ] || { echo "tasks file not found: $TASKS_FILE" >&2; exit 1; }
 git -C "$REPO" rev-parse --verify -q "$BASE_REF" >/dev/null || { echo "BASE_REF '$BASE_REF' is not a valid ref" >&2; exit 1; }
