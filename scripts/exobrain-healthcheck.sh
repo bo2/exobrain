@@ -14,8 +14,8 @@
 #   - scratch (tmp/ entries, _cache/ dirs) untouched for 30 days → delete a tmp/ entry
 #     (EXOBRAIN_SCRATCH_PRUNE=0 keeps it) and name it; name a _cache/ dir — a working
 #     copy is deleted with the work that needed it
-#   - an agent's auto-loaded context past its word budget (scopes.json's
-#     budgets.context_words) → name its size
+#   - an agent's auto-loaded context past its word budget (budgets.context_words in
+#     this machine's .exobrain.json, else in scopes.json) → name its size
 #
 # On every run, first, it prints one line with the machine's local date, time, and
 # zone and the UTC time beside it. Output that reports anything closes with one line
@@ -184,9 +184,10 @@ scratch_report() {
 # words a connected agent loads into every session before its first turn — for
 # Claude every file the root CLAUDE.md and the generated .claude/CLAUDE.md reach by
 # @-import, each counted once; for Codex the generated AGENTS.override.md. Named
-# when past scopes.json's budgets.context_words (knowledge/exobrain/scopes.md §
-# Budgets), else the default below; the validator holds each spec file to its own
-# budget at push.
+# when past the budget: budgets.context_words in this machine's .exobrain.json, else
+# in scopes.json, else the default below (knowledge/exobrain/scopes.md § Budgets).
+# The total depends on the scopes a machine connects, so a machine may set its own.
+# The validator holds each spec file to its own budget at push.
 CONTEXT_WORDS_DEFAULT=4000
 _ctx_seen=$'\n'; _ctx_total=0
 # ctx_walk <file> — add the file's words, then every file its @-import lines reach.
@@ -206,10 +207,18 @@ ctx_walk() {
     done < "$f"
 }
 context_report() {
-    local budget where a
-    budget="$(jq -r '.budgets.context_words // empty | numbers' "$MAIN/scopes.json" 2>/dev/null)"
-    if [[ -n "$budget" ]]; then where="budgets.context_words in scopes.json"
-    else budget=$CONTEXT_WORDS_DEFAULT; where="the default; scopes.json's budgets.context_words sets another"; fi
+    local budget="" where a config="$here/.exobrain.json"
+    [[ -f "$config" ]] || config="$MAIN/.exobrain.json"
+    if jq -e '.budgets.context_words != null' "$config" >/dev/null 2>&1; then
+        budget="$(jq -r '.budgets.context_words | numbers | select(. >= 1 and . == floor)' "$config" 2>/dev/null)"
+        if [[ -n "$budget" ]]; then where="budgets.context_words in this machine's .exobrain.json"
+        else echo "⚠ context: budgets.context_words in this machine's .exobrain.json is not a positive whole number — ignored"; fi
+    fi
+    if [[ -z "$budget" ]]; then
+        budget="$(jq -r '.budgets.context_words // empty | numbers' "$MAIN/scopes.json" 2>/dev/null)"
+        if [[ -n "$budget" ]]; then where="budgets.context_words in scopes.json"
+        else budget=$CONTEXT_WORDS_DEFAULT; where="the default; budgets.context_words in scopes.json, or in this machine's .exobrain.json, sets another"; fi
+    fi
     for a in ${agents[@]+"${agents[@]}"}; do
         _ctx_seen=$'\n'; _ctx_total=0
         case "$a" in

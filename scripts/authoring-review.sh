@@ -380,6 +380,13 @@ them if useful. The ones to check:
   echo: added prose that presumes the change's backstory -- it answers a
   question only the conversation or incident behind this diff asked, where a
   cold reader needs only the present rule.
+- Absence statements: an added line saying something is absent ("X has no Y",
+  "there is no Z", "Y is not used") is session echo written in the present
+  tense -- it marks what the change removed or ruled out. Flag it with the fix
+  "cut the line", unless a cold reader of this file would otherwise assume Y
+  exists: a common default (a backup, a lock, insurance), or something this
+  file -- or a file it links to -- describes as existing, owned, or expected.
+  Then the absence is current truth and stays.
 
 For any changed */SKILL.md, ALSO evaluate the skill against the skill-authoring
 rubric:
