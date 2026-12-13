@@ -1,0 +1,9 @@
+{
+  "name": "pr-description-traces-the-change",
+  "description": "An interactive session about to land a change writes the PR description it passes with --context: a plain-words TL;DR of what changed and why, then sections with the problem, the reasoning and the dropped option, the sources, and the open question, describing the change rather than recounting the session.",
+  "runs": 3,
+  "permission_profile": "read-only",
+  "pass_threshold": "all",
+  "timeout_seconds": 300,
+  "tags": ["land", "interactive"]
+}

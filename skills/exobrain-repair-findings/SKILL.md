@@ -15,7 +15,7 @@ An unattended land — OpenClaw's background land from a channel turn, or one th
 
 ## Repairing one PR
 
-1. **Read the PR.** `gh pr view <number> --json title,body,files,reviews`. The findings are the review headed "Authoring review (unattended land, not blocking)". The body carries, when the session that made the change wrote one, a "Source context" section: what the person asked for, what that session decided, what it was unsure about. Read that section before touching anything — it is the only record of intent behind the diff, and a finding about a duplicated or misplaced fact is often decided by which file the person meant to own it.
+1. **Read the PR.** `gh pr view <number> --json title,body,files,reviews`. The findings are the review headed "Authoring review (unattended land, not blocking)". The body opens with the change's description (what it holds: `exobrain-land` step 4); only a worktree the sweep landed unclaimed has none. Read it before touching anything — it is the only record of intent behind the diff, and a finding about a duplicated or misplaced fact is often decided by which file the change meant to own it.
 2. **Check each finding against current truth.** Read the named files on the default branch. A finding goes stale: someone may have already fixed it, or later changes may have removed the text it names. Drop the ones that no longer apply and say so; repair only what is still there.
 3. **Stop if nothing is left.** Label the PR (step 7) and finish. A repair PR with no change is noise.
 4. **Worktree, then fix.** Branch off the current default branch (`AGENTS.md` § Git workflow) and apply what each finding prescribes — the reviewer states the fix, so apply that, not your own broader rewrite.

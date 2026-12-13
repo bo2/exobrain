@@ -61,7 +61,7 @@ Information from a root belongs to that root's audience, and landing it in anoth
 
 `scripts/mount-isolation.py --worktree <dir> --plan` says which roots gate a given land and why.
 
-**The gate** is `scripts/mount-isolation.py`, deterministic, run by `land.sh` on every land before the validator. It scans what the land adds — the added lines of every changed file, committed or not, `_raw/` included, each changed file's name, the branch's name and commit messages, the PR title, and the `--context` handover that goes into the PR body — and blocks, attended or unattended, on:
+**The gate** is `scripts/mount-isolation.py`, deterministic, run by `land.sh` on every land before the validator. It scans what the land adds — the added lines of every changed file, committed or not, `_raw/` included, each changed file's name, the branch's name and commit messages, the PR title, and the `--context` description that goes into the PR body — and blocks, attended or unattended, on:
 
 - **Text the gate cannot read.** A changed text file that is not UTF-8 (UTF-16 and UTF-32 are decoded and scanned); recode it. A binary file passes on its name alone.
 - **Out of charter.** Into a mount: a file under a `knowledge/<domain>/` the charter does not hold, or a framework file, added or edited. A land that removes one passes.

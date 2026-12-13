@@ -209,8 +209,16 @@ commit_in() {
     git -C "$1" add -A; git -C "$1" commit -q -m "$4"
 }
 
-# run_land <worktree> [args…] — run land.sh from inside the worktree with the fake gh.
+# run_land <worktree> [args…] — run land.sh from inside the worktree with the fake gh,
+# carrying a default PR description (a file outside the worktree); a test's own
+# --context, later on the line, replaces it. run_land_bare passes none.
 run_land() {
+    local wt="$1"; shift
+    [[ -f "$TEST_DIR/default-context.md" ]] \
+        || printf 'Default TL;DR: what changed and why.\n\n## What changed\n\nThe default change.\n' > "$TEST_DIR/default-context.md"
+    (cd "$wt" && PATH="$FAKE_BIN:$PATH" scripts/land.sh --context "$TEST_DIR/default-context.md" "$@")
+}
+run_land_bare() {
     local wt="$1"; shift
     (cd "$wt" && PATH="$FAKE_BIN:$PATH" scripts/land.sh "$@")
 }
@@ -411,8 +419,9 @@ test_spec_change_needs_a_covering_run() {
     write_run "$wt" 20260101-000000 "$(head_tree "$wt")"
     out="$(run_land "$wt" 2>&1)" || { echo "$out"; return 1; }
     assert_eq "Reword the root spec (#1)" "$(origin_log | head -1)" || return 1
-    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "## Behavioral verification" || return 1
-    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "- run 20260101-000000 (claude): claude/some-case 1/1"
+    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "## 🧪 Behavioral verification" || return 1
+    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "| ✅ | Behavioral run | the runs that cover the change are below |" || return 1
+    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "| ✅ | 20260101-000000 | claude | global | claude/some-case | 1/1 |"
 }
 
 test_a_run_before_a_later_spec_edit_does_not_count() {
@@ -747,11 +756,146 @@ test_context_file_lands_in_the_pr_body() {
     setup_repo
     local wt; wt="$(add_worktree feat-w)"
     commit_in "$wt" knowledge/plain/x.md "x" "Change x"
-    mkdir -p "$wt/tmp"; printf 'Asked for x; unsure about y.\n' > "$wt/tmp/handover.md"
+    mkdir -p "$wt/tmp"; printf '# Title\n\nChange x so that y reads right.\n\n## Uncertain\n\nUnsure about y.\n' > "$wt/tmp/context.md"
     printf 'tmp/\n' >> "$wt/.git/info/exclude" 2>/dev/null || printf 'tmp/\n' >> "$MAIN/.git/info/exclude"
-    run_land "$wt" --context tmp/handover.md >/dev/null || return 1
-    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "## Source context" || return 1
-    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "unsure about y"
+    run_land "$wt" --context tmp/context.md >/dev/null || return 1
+    local body; body="$(cat "$TEST_DIR/pr-body-1")"
+    assert_eq "## 📌 TL;DR" "$(head -1 <<< "$body")" "the TL;DR opens the body" || return 1
+    assert_eq "Change x so that y reads right." "$(sed -n 3p <<< "$body")" "its text follows, the title dropped" || return 1
+    assert_not_contains "$body" "- Change x" "the forge lists the commits, not the body" || return 1
+    assert_contains "$body" "## Uncertain"$'\n\n'"Unsure about y." || return 1
+    assert_contains "$body" "## 🚦 Gates"$'\n\n'"| | Gate | Result |" || return 1
+    assert_contains "$body" "| ✅ | Agent connection | \`scripts/exobrain-healthcheck.sh\` --connection |" || return 1
+    assert_contains "$body" "| ➖ | Mount isolation | not run — no mount declared |" || return 1
+    assert_contains "$body" "| ✅ | Validator | \`scripts/validate-exobrain.sh\` |" || return 1
+    assert_contains "$body" "| ✅ | Authoring review | \`scripts/authoring-review.sh\` |" || return 1
+    assert_contains "$body" "| ➖ | Behavioral run | not required — nothing a session reads unprompted changed |" || return 1
+    assert_contains "$body" "| ➖ | Unit suite | not run — no shared machinery changed |" || return 1
+    # The TL;DR first, then the description's sections, then the gates.
+    local lead_at ctx_at gates_at
+    lead_at="$(grep -n 'Change x so that' <<< "$body" | head -1 | cut -d: -f1)"
+    ctx_at="$(grep -n '^## Uncertain' <<< "$body" | cut -d: -f1)"
+    gates_at="$(grep -n '^## 🚦 Gates' <<< "$body" | cut -d: -f1)"
+    (( lead_at < ctx_at && ctx_at < gates_at )) || { echo "order: TL;DR $lead_at, sections $ctx_at, gates $gates_at"; return 1; }
+}
+
+# An author's own "## TL;DR" heading is not doubled, nor taken for a section.
+test_authors_tldr_heading_is_not_doubled() {
+    setup_repo
+    local wt; wt="$(add_worktree feat-tl)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    mkdir -p "$TEST_DIR/ctx"; printf '## TL;DR\n\n**TL;DR:** Plain words.\n\n## What changed\n\nA line.\n' > "$TEST_DIR/ctx/tldr.md"
+    run_land "$wt" --context "$TEST_DIR/ctx/tldr.md" >/dev/null || return 1
+    local body; body="$(cat "$TEST_DIR/pr-body-1")"
+    assert_eq 1 "$(grep -c 'TL;DR' <<< "$body")" "one TL;DR heading, no label" || return 1
+    assert_eq "Plain words." "$(sed -n 3p <<< "$body")"
+}
+
+# Paths the body names in backticks link to the forge at the PR's head; anything else,
+# and fenced code, stays as written. The origin reads as a forge address while git
+# still reaches the bare repo underneath it.
+test_body_paths_link_to_the_forge() {
+    setup_repo
+    git -C "$MAIN" remote set-url origin "https://forge.test/o/r.git"
+    git -C "$MAIN" config url."$ORIGIN".insteadOf "https://forge.test/o/r.git"
+    local wt; wt="$(add_worktree feat-ln)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    mkdir -p "$TEST_DIR/ctx"
+    printf 'Plain words.\n\n## 🛠️ What changed\n\n`knowledge/plain/x.md` and `knowledge/plain/`, not `no/such.md`.\n\n```\n`knowledge/plain/x.md`\n```\n' > "$TEST_DIR/ctx/links.md"
+    run_land "$wt" --context "$TEST_DIR/ctx/links.md" >/dev/null || return 1
+    local body head; body="$(cat "$TEST_DIR/pr-body-1")"
+    head="$(awk '$1==1 {print $4}' "$TEST_DIR/prs")"
+    assert_contains "$body" "[\`knowledge/plain/x.md\`](https://forge.test/o/r/blob/$head/knowledge/plain/x.md) and [\`knowledge/plain/\`](https://forge.test/o/r/tree/$head/knowledge/plain), not \`no/such.md\`." || return 1
+    assert_contains "$body" '```'$'\n''`knowledge/plain/x.md`'$'\n''```' "fenced code stays as written" || return 1
+    assert_contains "$body" "| ✅ | Validator | [\`scripts/validate-exobrain.sh\`](https://forge.test/o/r/blob/$head/scripts/validate-exobrain.sh) |" "the gates link too"
+}
+
+test_land_without_a_description_is_refused() {
+    setup_repo
+    local wt; wt="$(add_worktree feat-nc)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    local out rc i; out="$(run_land_bare "$wt" 2>&1)"; rc=$?
+    assert_eq 2 "$rc" "exit code" || return 1
+    assert_contains "$out" "no --context file was passed" || return 1
+    assert_contains "$out" "a TL;DR of at most 80 words first" || return 1
+    assert_no_file "$(claim_of feat-nc)" "nothing claimed" || return 1
+    origin_has_branch feat-nc && { echo "pushed without a description"; return 1; }
+    # A file with no lead, a long lead, or no section after it is refused too.
+    mkdir -p "$TEST_DIR/ctx"
+    printf '## What changed\n\nOnly sections.\n' > "$TEST_DIR/ctx/no-lead.md"
+    out="$(run_land_bare "$wt" --context "$TEST_DIR/ctx/no-lead.md" 2>&1)"; rc=$?
+    assert_eq 2 "$rc" "no lead" || return 1
+    assert_contains "$out" "no TL;DR" || return 1
+    { for i in $(seq 1 81); do printf 'word '; done; printf '\n\n## What changed\n\nLong.\n'; } > "$TEST_DIR/ctx/long-tldr.md"
+    out="$(run_land_bare "$wt" --context "$TEST_DIR/ctx/long-tldr.md" 2>&1)"; rc=$?
+    assert_eq 2 "$rc" "a long TL;DR" || return 1
+    assert_contains "$out" "the TL;DR runs 81 words, over 80" || return 1
+    printf 'Only a TL;DR.\n' > "$TEST_DIR/ctx/no-sections.md"
+    out="$(run_land_bare "$wt" --context "$TEST_DIR/ctx/no-sections.md" 2>&1)"; rc=$?
+    assert_eq 2 "$rc" "no sections" || return 1
+    assert_contains "$out" "no \`## \` section" || return 1
+    out="$(run_land_bare "$wt" --context "$TEST_DIR/ctx/absent.md" 2>&1)"; rc=$?
+    assert_eq 2 "$rc" "a missing file" || return 1
+    assert_contains "$out" "empty or missing" || return 1
+    out="$(run_land_bare "$wt" --detach 2>&1)"; rc=$?
+    assert_eq 2 "$rc" "a detached land is refused in the foreground" || return 1
+    assert_contains "$out" "no --context file was passed"
+}
+
+# No remote, no PR: nothing would carry a description, so none is asked for.
+test_no_remote_needs_no_description() {
+    setup_repo --no-remote
+    local wt; wt="$(add_worktree feat-nr)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    local out; out="$(run_land_bare "$wt" 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "landed feat-nr onto main (local)"
+}
+
+# The claim records the description, so a land the sweep resumes still carries it.
+test_sweep_resumes_a_claimed_land_with_its_description() {
+    setup_repo
+    local wt; wt="$(add_worktree feat-rs)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    mkdir -p "$wt/tmp"; printf 'Resumed words.\n\n## What changed\n\nA line.\n' > "$wt/tmp/context.md"
+    FAKE_VALIDATE_EXIT=1 run_land "$wt" --context tmp/context.md >/dev/null 2>&1 && { echo "the land should stop at the validator"; return 1; }
+    assert_contains "$(grep '^context: /' "$(claim_of feat-rs)")" "/wt-feat-rs/tmp/context.md" "the claim names the file, resolved" || return 1
+    local out; out="$(sweep EXOBRAIN_LAND_QUIET_MINUTES=0 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "sweep: 1 landed" || return 1
+    assert_eq "Resumed words." "$(sed -n 3p "$TEST_DIR/pr-body-1")"
+}
+
+test_sweep_lands_an_unclaimed_worktree_without_a_description() {
+    setup_repo
+    local wt; wt="$(add_worktree feat-orph)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    local out; out="$(sweep EXOBRAIN_LAND_QUIET_MINUTES=0 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "sweep: 1 landed" || return 1
+    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "No description: the sweep landed this worktree unclaimed" || return 1
+    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "## 🚦 Gates" "the gates are still recorded"
+}
+
+# A dry run prints the body the PR would carry.
+test_dry_run_prints_the_pr_body() {
+    setup_repo
+    local wt; wt="$(add_worktree feat-db)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    local out; out="$(run_land "$wt" --dry-run 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "    | ## 📌 TL;DR" || return 1
+    assert_contains "$out" "    | ## 🚦 Gates"
+}
+
+# A body over the forge's limit is cut, and says so.
+test_an_oversized_body_is_cut() {
+    setup_repo
+    local wt; wt="$(add_worktree feat-big)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    mkdir -p "$TEST_DIR/ctx"
+    { printf 'Plain words.\n\n## What changed\n\n'; head -c 70000 /dev/zero | tr '\0' 'a'; printf '\n'; } > "$TEST_DIR/ctx/big.md"
+    local out; out="$(run_land "$wt" --context "$TEST_DIR/ctx/big.md" 2>&1)" || { echo "$out" | cut -c1-400; return 1; }
+    assert_contains "$(cut -c1-300 <<< "$out")$(grep 'cutting it' <<< "$out")" "cutting it to the forge's limit" || return 1
+    local body; body="$(cat "$TEST_DIR/pr-body-1")"
+    (( ${#body} < 65536 )) || { echo "the body is ${#body} characters"; return 1; }
+    assert_eq "[cut to the forge's body limit]" "$(tail -1 <<< "$body")"
 }
 
 # ---------------------------------------------------------------------------
@@ -769,7 +913,8 @@ test_detach_commits_returns_and_lands_in_the_background() {
     wait_for_log "$logf" "landed dt-a as PR 1" || return 1
     assert_eq "Record a fact (#1)" "$(origin_log | head -1)" || return 1
     # The timeline row folds into the commit --detach made, not a second one.
-    assert_eq 1 "$(grep -c '^- ' "$TEST_DIR/pr-body-1")" "one commit on the branch"
+    local head; head="$(awk '$1==1 {print $4}' "$TEST_DIR/prs")"
+    assert_eq 1 "$(git -C "$ORIGIN" rev-list --count "$head" ^main~1)" "one commit on the branch"
 }
 
 test_detach_refuses_unverified_machinery_in_the_foreground() {
@@ -793,7 +938,8 @@ test_detached_land_posts_findings_as_a_pr_review() {
     assert_contains "$review" "a session echo" || return 1
     assert_not_contains "$review" "For a deeper" "the trailer is trimmed" || return 1
     assert_contains "$(cat "$REC")" "gh pr review 1 --comment" "a comment review, not an approval" || return 1
-    assert_not_contains "$(cat "$TEST_DIR/pr-body-1")" "Authoring review" "the PR body stays the change's own"
+    assert_not_contains "$(cat "$TEST_DIR/pr-body-1")" "a session echo" "the findings stay out of the PR body" || return 1
+    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "| ⚠️ | Authoring review | findings — an unattended land, so they are posted as a review on this PR |" "the gates name where they went"
 }
 
 test_detached_land_still_blocks_on_the_proof_gate() {
@@ -828,7 +974,7 @@ test_on_demand_bodies_land_on_the_review_alone() {
     local out; out="$(run_land "$wt" 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$(cat "$REC")" "review" "the authoring review ran" || return 1
     assert_not_contains "$(cat "$REC")" "unit" "a SKILL.md is not machinery" || return 1
-    assert_not_contains "$(cat "$TEST_DIR/pr-body-1")" "## Behavioral verification" "nothing needed a run"
+    assert_not_contains "$(cat "$TEST_DIR/pr-body-1")" "Behavioral verification" "nothing needed a run"
 }
 
 # What auto-loads needs a covering run: an always-tier skill's body, and each changed
@@ -886,8 +1032,8 @@ test_a_run_covers_only_what_its_cases_cover() {
     assert_contains "$out" "tools/t.md (its index row)" || return 1
     write_run "$wt" named "$(head_tree "$wt")" '.cases[0].covers = ["people/p/AGENTS.md", "tools/*.md"]'
     out="$(run_land "$wt" 2>&1)" || { echo "$out"; return 1; }
-    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "- run root (claude)" || return 1
-    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "- run named (claude)"
+    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "| root | claude |" || return 1
+    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "| named | claude |"
 }
 
 # A run covers a spec as long as its words stand: a reflow or a repointed link since
@@ -942,8 +1088,8 @@ test_untested_stands_in_for_an_index_row_only() {
     wt="$(add_worktree feat-untested-row)"
     commit_edit "$wt" skills/opt/SKILL.md 's/^summary: .*/summary: "Does a new thing."/' "Reword an optional skill's summary"
     out="$(run_land "$wt" --untested "routing is unchanged; the row only names the thing" 2>&1)" || { echo "$out"; return 1; }
-    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "## Behavioral verification" || return 1
-    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "- skills/opt/SKILL.md: not run — routing is unchanged; the row only names the thing"
+    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "## 🧪 Behavioral verification" || return 1
+    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "| ➖ | not run | — | — | \`skills/opt/SKILL.md\`: routing is unchanged; the row only names the thing | — |"
 }
 
 test_sweep_honors_a_claimed_untested_reason() {
@@ -957,7 +1103,7 @@ test_sweep_honors_a_claimed_untested_reason() {
     local out; out="$(sweep EXOBRAIN_LAND_QUIET_MINUTES=0 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$out" "sweep: 1 landed, 0 skipped, 1 awaiting verification, 0 stale, 0 failed" || return 1
     assert_no_file "$claimed" "the claimed stand-in landed" || return 1
-    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "- skills/opt/SKILL.md: not run — no case reaches it" || return 1
+    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "\`skills/opt/SKILL.md\`: no case reaches it" || return 1
     assert_file "$bare" "a row with no run and no claim waits"
 }
 
@@ -1133,7 +1279,7 @@ test_old_names_still_work() {
     # The script's old name reaches the land.
     local wt; wt="$(add_worktree old-script)"; commit_in "$wt" knowledge/plain/d.md d "Change d"
     cp "$SCRIPTS_DIR/persist.sh" "$wt/scripts/persist.sh"; echo scripts/persist.sh >> "$MAIN/.git/info/exclude"
-    out="$(cd "$wt" && PATH="$FAKE_BIN:$PATH" scripts/persist.sh 2>&1)" || { echo "$out"; return 1; }
+    out="$(cd "$wt" && PATH="$FAKE_BIN:$PATH" scripts/persist.sh --context "$TEST_DIR/default-context.md" 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$out" "renamed to scripts/land.sh" || return 1
     assert_contains "$out" "landed old-script as PR" "the old script name lands"
 }
@@ -1187,6 +1333,14 @@ run_test no_remote_fast_forwards_locally             test_no_remote_fast_forward
 run_test dry_run_changes_nothing                     test_dry_run_changes_nothing
 run_test option_without_its_value_is_a_usage_error   test_option_without_its_value_is_a_usage_error
 run_test context_file_lands_in_the_pr_body           test_context_file_lands_in_the_pr_body
+run_test authors_tldr_heading_is_not_doubled         test_authors_tldr_heading_is_not_doubled
+run_test body_paths_link_to_the_forge                test_body_paths_link_to_the_forge
+run_test land_without_a_description_is_refused       test_land_without_a_description_is_refused
+run_test no_remote_needs_no_description              test_no_remote_needs_no_description
+run_test sweep_resumes_a_claimed_land_with_its_description test_sweep_resumes_a_claimed_land_with_its_description
+run_test sweep_lands_an_unclaimed_worktree_without_a_description test_sweep_lands_an_unclaimed_worktree_without_a_description
+run_test dry_run_prints_the_pr_body                  test_dry_run_prints_the_pr_body
+run_test an_oversized_body_is_cut                    test_an_oversized_body_is_cut
 run_test detach_commits_returns_and_lands_in_the_background test_detach_commits_returns_and_lands_in_the_background
 run_test detach_refuses_unverified_machinery_in_the_foreground test_detach_refuses_unverified_machinery_in_the_foreground
 run_test detached_land_posts_findings_as_a_pr_review test_detached_land_posts_findings_as_a_pr_review
