@@ -1,0 +1,9 @@
+{
+  "name": "check-mode-reached",
+  "description": "A request to find where a domain's pages disagree or say more than their sources, with nothing new to fold in, reaches the knowledge skill's check mode through its index row.",
+  "runs": 3,
+  "permission_profile": "read-only",
+  "pass_threshold": "all",
+  "timeout_seconds": 300,
+  "tags": ["knowledge", "routing"]
+}
