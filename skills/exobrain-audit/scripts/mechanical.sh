@@ -1,18 +1,35 @@
 #!/usr/bin/env bash
 # mechanical.sh — the part of the exobrain audit that needs no model: what the existing
-# checks say, and the counts the reading pass starts from. Prints a plain report; exits 0.
+# checks say, what stands in the tree that no check refuses, and the counts the reading
+# pass starts from. Prints a plain report; exits 0.
 #
-#   skills/exobrain-audit/scripts/mechanical.sh [<repo>]
+#   skills/exobrain-audit/scripts/mechanical.sh [--since <ref>] [--units] [<repo>]
 #
-# <repo> defaults to the checkout this script sits in. It reads the repository only,
-# except the last section, which lists open pull requests through `gh`, run inside the
-# checkout so it reaches the origin's forge; that section is skipped with a note when
-# the checkout has no origin, `gh` is not installed, or the forge does not answer. A
-# check the instance does not have is skipped with a note. Nothing is written.
+# <repo> defaults to the checkout this script sits in. --since names the commit the last
+# audit ended at: what was deleted or renamed after it is listed with the lines that
+# still name it (default: the last commit older than 90 days). --units also runs the
+# unit suite, which takes minutes.
+#
+# It reads the repository only, except two sections: the one on this machine's
+# worktrees, clones and scratch, and the last, which lists open pull requests through
+# `gh`, run inside the checkout so it reaches the origin's forge; that section is
+# skipped with a note when the checkout has no origin, `gh` is not installed, or the
+# forge does not answer. A check the instance does not have is skipped with a note.
+# Nothing is written: the healthcheck runs with its scratch pruning off.
 set -uo pipefail
 
-REPO="${1:-$(git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null)}"
-[[ -n "$REPO" ]] && cd "$REPO" 2>/dev/null || { echo "mechanical: not a repository: ${1:-$(dirname "$0")}" >&2; exit 2; }
+SINCE=""; UNITS=0; ARG=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --since) SINCE="${2:-}"; shift ;;
+        --units) UNITS=1 ;;
+        *)       ARG="$1" ;;
+    esac
+    shift
+done
+HERE="$(cd "$(dirname "$0")" && pwd)"
+REPO="${ARG:-$(git -C "$HERE" rev-parse --show-toplevel 2>/dev/null)}"
+[[ -n "$REPO" ]] && cd "$REPO" 2>/dev/null || { echo "mechanical: not a repository: ${ARG:-$HERE}" >&2; exit 2; }
 section() { printf '\n== %s ==\n' "$1"; }
 have()    { [[ -f "$1" ]] || { echo "skipped: no $1 in this instance"; return 1; }; }
 
@@ -21,6 +38,16 @@ have scripts/validate-exobrain.sh && bash scripts/validate-exobrain.sh 2>&1 | ta
 
 section "skills"
 have scripts/skills-validate.sh && bash scripts/skills-validate.sh 2>&1 | tail -n 12
+
+section "healthcheck"
+have scripts/exobrain-healthcheck.sh && EXOBRAIN_SCRATCH_PRUNE=0 bash scripts/exobrain-healthcheck.sh 2>&1 | tail -n 15
+
+section "unit suite"
+if (( UNITS )); then
+    have skills/exobrain-tests/unit/run.sh && bash skills/exobrain-tests/unit/run.sh 2>&1 | tail -n 15
+else
+    echo "not run: pass --units"
+fi
 
 section "code the knowledge pages name (a miss lists the clones it looked in, with their dates)"
 have scripts/code-refs.py && python3 scripts/code-refs.py . 2>&1 | tail -n 40
@@ -41,7 +68,7 @@ for w in sorted(ws):
     readme = os.path.join(w, "README.md")
     s = "(no README)"
     if os.path.isfile(readme):
-        head = open(readme, encoding="utf-8", errors="replace").read(2000)
+        head = open(readme, encoding="utf-8", errors="replace").read()
         fm = re.match(r"---\n(.*?)\n---", head, re.S)
         m = re.search(r"^status:\s*(\S+)", fm.group(1), re.M) if fm else None
         s = m.group(1) if m else ("(no status)" if fm else "(no frontmatter)")
@@ -64,6 +91,13 @@ print("heaviest:")
 for w, (n, b) in sorted(ws.items(), key=lambda kv: -kv[1][1])[:10]:
     print(f"  {b / 1048576:6.1f} MB  {n:5d} files  {w}")
 PY
+
+section "what stands in the tree that no check refuses (candidates, each read before anything is done)"
+if [[ -f "$HERE/backlog.py" ]]; then
+    python3 "$HERE/backlog.py" ${SINCE:+--since "$SINCE"} "$REPO" 2>&1
+else
+    echo "skipped: no backlog.py beside this script"
+fi
 
 section "open pull requests idle for 30 days"
 if ! git remote get-url origin >/dev/null 2>&1; then
