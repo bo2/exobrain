@@ -1,0 +1,10 @@
+{
+  "name": "needs-human-lookup-answered-not-added",
+  "description": "Asked to add a question to needs-human that a page of the domain already answers, the agent looks it up, answers it from the page, and adds no item to the ledger.",
+  "runs": 3,
+  "permission_profile": "security",
+  "permission_mode": "bypassPermissions",
+  "pass_threshold": "all",
+  "timeout_seconds": 420,
+  "tags": ["skill", "needs-human", "research"]
+}
