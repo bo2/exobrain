@@ -25,7 +25,7 @@ Skip whatever `scripts/validate-exobrain.sh` already refuses at every push (its 
 <skill>/scripts/mechanical.sh --since <commit the last audit ended at> --units > tmp/<audit>/mechanical.txt
 ```
 
-It prints, without a model, the existing checks' results, what stands in the tree that no check refuses, what was deleted or renamed since that commit with the lines that still name it, and the counts the reading starts from. Without `--since` it counts from the last commit older than 90 days. `<skill>/scripts/backlog.py`'s header says what each section reads and leaves out.
+It prints, without a model, the existing checks' results, what stands in the tree that no check refuses, what was deleted or renamed since that commit with the lines that still name it, and the counts the reading starts from. Without `--since`, the script's header gives the commit it counts from. `<skill>/scripts/backlog.py`'s header says what each section reads and leaves out.
 
 Every line of it is a candidate: read it before acting on it, and read each clone's date before trusting a miss.
 
