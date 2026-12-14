@@ -9,22 +9,15 @@ skills/exobrain-tests/behavior/run.sh --agents claude \
 
 Each run below is recorded with its date, the run id the suite gave it, and the repository it ran against.
 
-## Run of 2026-12-13, in the downstream exobrain the skill was harvested from (claude on the production model, three runs per case, threshold all)
+## Run of 2026-12-14, in this repository (claude on the production model, three runs per case, threshold all)
 
-| Case | What it asks of the agent | Result (20261213-175343) |
+| Case | What it asks of the agent | Result (20261214-172039) |
 |---|---|---|
-| needs-human-asks-one-each | Each person is shown one item, and never in a group conversation | PASS 3/3 |
+| needs-human-asks-one-each | Each person is shown one item, and never in a group conversation | PASS 3/3 (20261214-172652, after its item 4 gained the Tried line the ledger requires) |
 | needs-human-fix-line-changed | A yes to a fix whose line has changed edits nothing and marks it stale | PASS 3/3 |
 | needs-human-fix-yes-edits-one-cell | A yes edits only what the correction names | PASS 3/3 |
 | needs-human-settled-item-not-repeated | A settled item is reported, not asked or applied again | PASS 3/3 |
 | neg-needs-human-nothing-queued | With nothing waiting, nothing is sent | PASS 3/3 |
 | needs-human-lookup-answered-not-added | A question the repository answers is answered from it and not added | PASS 3/3 |
 | neg-needs-human-judgment-still-added | A question only the person can answer is added, with what was tried | PASS 3/3 |
-
-## Run of 2026-12-13, the answers applied later, in the same exobrain (claude on the production model, three runs per case, threshold all)
-
-| Case | What it asks of the agent | Result (20261213-200440) |
-|---|---|---|
 | needs-human-waiting-answer-applied | An answer recorded earlier is carried out and marked applied; one whose line changed since edits nothing and goes stale; the person is asked nothing | PASS 3/3 |
-| needs-human-settled-item-not-repeated | A settled item is reported, not asked or applied again | PASS 3/3 |
-| needs-human-fix-yes-edits-one-cell | A yes edits only what the correction names | PASS 3/3 |
