@@ -368,8 +368,9 @@ test_review_findings_stop_the_run_before_the_build() {
 }
 
 # The verdict counts movement only past the margin — a third of N, never fewer than 2
-# runs — and calls any task that got worse a regression. The fake answers "yes" only
-# in the treatment arm, where the diff adds notes.md.
+# runs — and calls a task that got worse by the same margin a regression; a smaller
+# drop is noise. The fake answers "yes" only in the treatment arm, where the diff adds
+# notes.md. The run states its size first and stops above MAX_SESSIONS.
 test_the_verdict_needs_the_margin_and_no_regression() {
     local r out; r="$(make_repo --connector)"
     printf '#!/usr/bin/env bash\nif [ -e notes.md ]; then echo yes; else echo no; fi\n' > "$TEST_DIR/bin/claude"
@@ -379,12 +380,19 @@ test_the_verdict_needs_the_margin_and_no_regression() {
     run_ab() { ( cd "$r" && PATH="$TEST_DIR/bin:$PATH" OUTDIR="$TEST_DIR/out" EXOBRAIN_SKIP_AUTHORING_REVIEW=1 \
         bash skills/exobrain-ab/scripts/run.sh "$TEST_DIR/change.diff" "$1" "$2" 4 m all 2>&1 ); }
     out="$(run_ab "$TEST_DIR/moves.sh" 3)" || { echo "$out"; return 1; }
-    assert_contains "$out" "Verdict: moved — T1 gained at least 2 of 3 runs, and no task got worse" || return 1
+    assert_contains "$out" "Verdict: moved — T1 gained at least 2 of 3 runs, and no task got worse by that margin" || return 1
     out="$(run_ab "$TEST_DIR/moves.sh" 1)" || { echo "$out"; return 1; }
     assert_contains "$out" "Verdict: not moved — no positive task gained the margin of 2 of 1 runs" "a one-run lead is noise" || return 1
     printf 'TASKS=(\n"T1|dev|output|yes||Say yes or no."\n"N1|dev|output_absent||yes|Say yes or no."\n)\n' > "$TEST_DIR/regresses.sh"
     out="$(run_ab "$TEST_DIR/regresses.sh" 3)" || { echo "$out"; return 1; }
-    assert_contains "$out" "Verdict: regressed — N1 got worse under the treatment"
+    assert_contains "$out" "Verdict: regressed — N1 got worse by at least 2 of 3 runs under the treatment" || return 1
+    out="$(run_ab "$TEST_DIR/regresses.sh" 1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "Verdict: not moved" "a one-run drop is noise, not a regression" || return 1
+    assert_contains "$out" "Size: 4 sessions (2 tasks × 2 arms × N=1)" "the size is stated first" || return 1
+    out="$( cd "$r" && PATH="$TEST_DIR/bin:$PATH" OUTDIR="$TEST_DIR/out" EXOBRAIN_SKIP_AUTHORING_REVIEW=1 MAX_SESSIONS=3 \
+        bash skills/exobrain-ab/scripts/run.sh "$TEST_DIR/change.diff" "$TEST_DIR/regresses.sh" 1 4 m all 2>&1 )" && { echo "ran over the cap: $out"; return 1; }
+    assert_contains "$out" "4 sessions is over the cap of 3, so nothing was run" || return 1
+    assert_not_contains "$out" "Building templates" "nothing was built over the cap"
 }
 
 test_an_aa_or_build_only_run_skips_the_review() {

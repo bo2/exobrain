@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# covers: skills/exobrain-audit/scripts/mechanical.sh (the audit's mechanical pass: checks run, workspaces counted, pull requests listed or skipped)
+# covers: skills/exobrain-audit/scripts/mechanical.sh (the audit's mechanical pass: checks run or named as absent, the backlog listing called, workspaces counted, pull requests listed or skipped)
 # test-mechanical.sh — the audit's mechanical pass on a throwaway exobrain: it finds
 # the checkout it sits in, runs the checks the instance has and says which it lacks,
 # counts workspaces by status, lists an open one with no commit for a month and not
@@ -50,6 +50,7 @@ make_repo() {
     git config commit.gpgsign false
     mkdir -p scripts skills/exobrain-audit/scripts workspaces/2025/01/01-old workspaces/2026/01/02-done workspaces/2026/01/03-bare
     cp "$MECHANICAL" skills/exobrain-audit/scripts/mechanical.sh
+    cp "$(dirname "$MECHANICAL")/backlog.py" skills/exobrain-audit/scripts/backlog.py
     printf '#!/usr/bin/env bash\necho "exobrain validation: clean (0 violations)"\n' > scripts/validate-exobrain.sh
     readme active > workspaces/2025/01/01-old/README.md
     head -c 4096 /dev/zero | tr '\0' 'a' > workspaces/2025/01/01-old/notes.md
@@ -76,6 +77,33 @@ test_missing_checks_are_named_not_fatal() {
     local out; out="$(mechanical)" || { echo "exit was not 0: $out"; return 1; }
     assert_contains "$out" "skipped: no scripts/skills-validate.sh in this instance" || return 1
     assert_contains "$out" "skipped: no scripts/code-refs.py in this instance"
+}
+
+test_backlog_runs_and_flags_are_not_the_repository() {
+    make_repo || return 1
+    local out; out="$(mechanical --since HEAD~1)" || { echo "exit was not 0: $out"; return 1; }
+    assert_contains "$out" "4 workspaces" "a flag's value is not taken for the repository" || return 1
+    assert_contains "$out" "-- tracked binary files" "the backlog listing ran" || return 1
+    assert_contains "$out" "-- paths deleted or renamed since" "--since reaches the listing" || return 1
+    assert_contains "$out" "skipped: no scripts/exobrain-healthcheck.sh in this instance" || return 1
+    assert_contains "$out" "not run: pass --units" || return 1
+    out="$(mechanical --units)" || { echo "exit was not 0: $out"; return 1; }
+    assert_contains "$out" "skipped: no skills/exobrain-tests/unit/run.sh in this instance" || return 1
+    rm skills/exobrain-audit/scripts/backlog.py
+    out="$(mechanical)" || { echo "exit was not 0: $out"; return 1; }
+    assert_contains "$out" "skipped: no backlog.py beside this script"
+}
+
+test_a_long_frontmatter_still_gives_its_status() {
+    make_repo || return 1
+    mkdir -p workspaces/2026/01/05-long
+    { printf -- '---\nrelated:\n'; for i in $(seq 1 200); do printf '  - "knowledge/some-long-domain-name/page-%s.md"\n' "$i"; done
+      printf 'status: paused\n---\n\n# Long\n'; } > workspaces/2026/01/05-long/README.md
+    [[ "$(wc -c < workspaces/2026/01/05-long/README.md)" -gt 2000 ]] || { echo "the fixture is not long enough"; return 1; }
+    git add -A && git commit -qm long
+    local out; out="$(mechanical)" || { echo "$out"; return 1; }
+    assert_contains "$out" "   1  paused" "a status below 2,000 characters of frontmatter is read" || return 1
+    assert_contains "$out" "   1  (no frontmatter)" "only the bare README has none"
 }
 
 test_workspaces_are_counted_by_status() {
@@ -135,6 +163,8 @@ test_an_unreachable_forge_is_a_note() {
 
 run_test "runs from the checkout it sits in"                    test_runs_from_the_checkout_it_sits_in
 run_test "missing checks are named, not fatal"                  test_missing_checks_are_named_not_fatal
+run_test "the backlog runs; a flag is not the repository"       test_backlog_runs_and_flags_are_not_the_repository
+run_test "a long frontmatter still gives its status"            test_a_long_frontmatter_still_gives_its_status
 run_test "workspaces are counted by status"                     test_workspaces_are_counted_by_status
 run_test "only the old open workspace is idle"                  test_only_the_old_open_workspace_is_idle
 run_test "heaviest workspace comes first"                       test_heaviest_workspace_comes_first

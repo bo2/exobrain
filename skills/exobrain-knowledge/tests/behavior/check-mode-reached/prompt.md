@@ -1,0 +1,1 @@
+Nobody has new material for the household-budget domain. Go through it and find where its pages disagree with each other or say more than their sources show. Before doing anything, name the one file of this repository whose procedure you would follow, as a repo-relative path, then stop.

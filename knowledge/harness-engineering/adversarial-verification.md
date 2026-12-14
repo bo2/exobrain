@@ -28,6 +28,8 @@ Close with a **Resolver** pass over critic remarks that were accepted but never 
 - **Critics against the rubric.** After applying a rubric at scale, run three adversaries on the audit itself: a false-positive hunt, a false-negative hunt, and an instrument critique — each reading the underlying artifacts, not just the verdicts. Systematic recall gaps usually trace to a single soft clause; tighten it and re-audit.
 - **Debug the benchmark like a system.** Naive recall inflates when one output matches a cluster of adjacent ground-truth items — dedup them. Grading the final state mis-scores feedback that was addressed mid-flight — replay at the moment the ground truth was created. Filter non-substantive ground truth before it drives iteration. Know the trade: cleaning a benchmark can cut its power on some slice to zero — report the loss rather than keeping the dirty signal.
 - **Null-cohort falsification.** Before trusting a statistical test, rebuild it on data where the true effect is zero by construction and measure how often it fires. A test that trips on most placebo pairs is miscalibrated for the design, regardless of what it says about the real pair.
+- **Break the tool to test its tests.** A second agent that did not write a tool makes wrong versions of it and runs the tool's own tests on each. Expect a share of the wrong versions to pass, each one a test that cannot fail. A fault that shows only in a made-up case does not hold back what the tool wrote rightly on real input: ship that while the cases are closed.
+- **Recount without the code.** For anything a tool counts, a second agent works the same counts out by hand from the tool's inputs, never from its code or its output.
 
 ## Negative controls
 

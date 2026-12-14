@@ -36,6 +36,8 @@ Running the held-out set burns it: observing the result is itself information th
 - **Split by the entity that leaks** — author, account, thread — not by row. Near-duplicates must never straddle the boundary.
 - **Only real questions qualify** for Q&A sets. The test: remove the answer — would the question still be a coherent thing for a human to type? Synthesized questions eval the synthesizer.
 - **Name the ceiling.** When ground truth is internally inconsistent (humans disagreeing with themselves), state the realistic agreement ceiling instead of chasing a perfect score. When two ground truths conflict, name the conflict and pick one — never average them.
+- **Mine the labelled set from history.** A repository's own past corrections are real cases: take the lines that were replaced, judge which replacements were corrections, and keep those that can be replayed at the commit before them.
+- **Adjudicate the extra flags and grow the truth.** A flag that matches no known defect is judged blind as real, not or unclear, and the real ones join the set: recall against a known set compares methods and is not coverage.
 
 ## Metrics
 

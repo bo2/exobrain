@@ -18,6 +18,9 @@ A subagent at any tier buys a context the orchestrator doesn't pay for: it explo
 
 - **The brief is the subagent's whole world.** It names the objective, what is already ruled out, the sources and tools to use, the task's boundary, and the answer's shape and length; without them agents duplicate work and leave gaps. A rule the subagent must follow is restated in the brief — it does not inherit the session's context.
 - **Return the conclusion, not the trail.** Findings with paths, a verdict, counts — bulk output written to a file and passed back as its path, never pasted ([`failure-modes.md`](failure-modes.md), the trail returned).
+- **A single call is priced against a subagent.** For judging, classifying or a blind second reading, one headless call with the page as its instruction costs a fraction of an in-harness subagent, whose fixed context is most of what it spends.
+- **Parallel builders share a machine.** Change no shared input under runs in flight, and stop only the processes you started: a kill by name takes other builders' runs with it.
+- **The orchestrator is never the relay.** Passing each round between a builder and its second reader by hand makes the orchestrator the slowest part of the loop. Give one agent the whole loop (build, second reading, fixes) with what counts as done.
 - **The return is a claim.** It comes back in the same confident voice whether right or wrong, so the orchestrator checks it against the source before building on it.
 
 ## Panels

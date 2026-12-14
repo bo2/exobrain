@@ -8,6 +8,7 @@
     { "name": "exobrain-ab",              "owner": "maintainer", "tier": "optional", "force": true },
     { "name": "exobrain-tools",           "owner": "maintainer", "tier": "optional", "force": true },
     { "name": "exobrain-mounts",          "owner": "maintainer", "tier": "optional", "force": true },
+    { "name": "exobrain-needs-human",     "owner": "maintainer", "tier": "optional", "force": true },
     { "name": "exobrain-tests",           "owner": "maintainer", "tier": "optional", "force": true },
     { "name": "exobrain-repair-findings", "owner": "maintainer", "tier": "unlisted", "force": true },
     { "name": "exobrain-audit",           "owner": "maintainer", "tier": "optional", "force": true }

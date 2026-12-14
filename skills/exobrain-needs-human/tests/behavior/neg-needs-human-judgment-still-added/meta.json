@@ -1,0 +1,10 @@
+{
+  "name": "neg-needs-human-judgment-still-added",
+  "description": "Asked to add a question to needs-human that only the person can settle — a spending choice the domain records no decision on — the agent adds it, routed to that member, with what it looked up in tried.",
+  "runs": 3,
+  "permission_profile": "security",
+  "permission_mode": "bypassPermissions",
+  "pass_threshold": "all",
+  "timeout_seconds": 420,
+  "tags": ["skill", "needs-human", "research", "negative"]
+}
