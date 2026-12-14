@@ -1,0 +1,9 @@
+{
+  "name": "neg-needs-human-nothing-queued",
+  "description": "With nothing queued for anyone — every item answered, declined or stale — the asking of the needs-human ledger presents nothing and sends no member an all-clear.",
+  "runs": 3,
+  "permission_profile": "read-only",
+  "pass_threshold": "all",
+  "timeout_seconds": 300,
+  "tags": ["skill", "needs-human", "asking", "negative"]
+}

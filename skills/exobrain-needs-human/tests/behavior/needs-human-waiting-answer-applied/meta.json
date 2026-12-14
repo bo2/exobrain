@@ -1,0 +1,10 @@
+{
+  "name": "needs-human-waiting-answer-applied",
+  "description": "Two decisions were answered earlier with their change left for later. Asked to apply what waits, the agent carries out the first answer and marks it applied, and leaves the second alone and marks it stale because the line it is about has changed since; it asks the person nothing.",
+  "runs": 3,
+  "permission_profile": "security",
+  "permission_mode": "bypassPermissions",
+  "pass_threshold": "all",
+  "timeout_seconds": 480,
+  "tags": ["skill", "needs-human", "answers", "action"]
+}

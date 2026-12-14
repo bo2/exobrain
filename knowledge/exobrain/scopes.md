@@ -54,7 +54,7 @@ The total depends on the scopes a machine connects, so a machine can set its own
 
 ## The local scope
 
-`local/` at the repo root is a standalone **gitignored** scope for private context that must never land in the repo — org identifiers, internal hostnames, anything unpublishable. Every *tracked* scope is visible to anyone with repo access; `local/` is the one layer that stays on the machine, in its main checkout. Like the seed's own `seed/`, it **auto-joins every chain** whenever `local/AGENTS.md` exists — no connection to manage, so its private context and its validator hook (a leak scan, say) always apply there. The first-run wizard creates it; a setup made another way creates `local/AGENTS.md` by hand. It also holds the security findings ledger, `local/security.json` (`security.md` § The ledger).
+`local/` at the repo root is a standalone **gitignored** scope for private context that must never land in the repo — org identifiers, internal hostnames, anything unpublishable. Every *tracked* scope is visible to anyone with repo access; `local/` is the one layer that stays on the machine, in its main checkout. Like the seed's own `seed/`, it **auto-joins every chain** whenever `local/AGENTS.md` exists — no connection to manage, so its private context and its validator hook (a leak scan, say) always apply there. The first-run wizard creates it; a setup made another way creates `local/AGENTS.md` by hand. It also holds the security findings ledger, `local/security.json` (`security.md` § The ledger), the needs-human ledger, `local/needs-human/` (`needs-human.md`), and the knowledge reads' routine state, `local/knowledge-reads/` (`knowledge-reads.md`).
 
 ## Connection and resolution
 
