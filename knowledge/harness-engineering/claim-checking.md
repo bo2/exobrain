@@ -2,7 +2,7 @@
 
 Keeping a body of prose true with a model as the judge: is each statement shown by its source, does it agree with the others, and what is missing. Use it on any text agents answer from, such as a knowledge profile or a policy. The rules come from trying a fact store with a gate against plain prose on the same pages, with one corpus and one judge model, and from a second lab on its own notes; measure where you run.
 
-*Resident implementation: the `check` mode of the `exobrain-knowledge` skill.*
+*Resident implementations: the `check` mode of the `exobrain-knowledge` skill, and the scheduled reads of the domains ([`../exobrain/knowledge-reads.md`](../exobrain/knowledge-reads.md)).*
 
 ## The whole view before retrieval
 

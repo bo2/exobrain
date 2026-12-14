@@ -1,13 +1,13 @@
 # Knowledge reads
 
-A reader of the knowledge domains, `scripts/knowledge-reads.py`: it reads the pages for what they say two ways, leave open or lack, settles what the pages themselves settle, and writes what needs a person's answer to an outbox. It edits no page.
+A reader of the knowledge domains, `scripts/knowledge-reads.py`: it reads the pages for what they say two ways, leave open or lack, settles what the pages themselves settle, and writes what needs a person's answer to an outbox. It edits no page. It is the scheduled counterpart of the `exobrain-knowledge` skill's `check` mode; why its rules hold: [`claim-checking.md`](../harness-engineering/claim-checking.md).
 
 The kinds of read, the bar a fix has to meet, what is never read, the settings, the flags and the exit codes are the script's header. What the header leaves to this page:
 
 - **The outbox is the contract.** `run` writes `outbox.json` into a run directory of its own: the run and its items, each a fix or a question in plain words with its answers as choices. Whatever takes the items reads that file and nothing else of the run.
 - **Nothing is raised twice.** An item's id is the same on another day for the same finding, and it carries a key for each line it flags, so a skip list keeps a settled finding from coming back and a line from being asked about twice.
 - **`knowledge-reads.json`** at the repository root holds this instance's values: who the pages serve, the domains read, the pace against the account's usage, how many gap questions a read may ask, and the clones under `src/` the scheduled job's resolve step may read (none unless named).
-- **The pace reads the account's usage.** `scripts/usage-windows.claude.sh` reports the Claude account's usage windows; a read starts no call while spending runs ahead of a window's elapsed share by more than the pace. It reads the agent CLI's stored login at run time and never prints or stores the token.
+- **The pace is opt-in, and reads the account's usage.** With `pace` set in `knowledge-reads.json`, `scripts/usage-windows.claude.sh` reports the Claude account's usage windows, and a read starts no call while spending runs ahead of a window's elapsed share by more than the pace. To do that it reads the agent CLI's stored login from the macOS keychain at run time, never printing or storing the token, and calls an undocumented usage endpoint that may change; turn it on only where that is acceptable. Without a pace, `--budget` and `--minutes` bound a run.
 
 ## The scheduled job
 

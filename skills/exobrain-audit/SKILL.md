@@ -17,7 +17,7 @@ Skip whatever `scripts/validate-exobrain.sh` already refuses at every push (its 
 ## 1. Take up where the last audit ended
 
 - **Find the last audit's record**, the newest workspace that names this skill. It gives the commit that audit ended at, what it left and for whom, and where its readers were wrong. With no earlier audit, count from the default below.
-- **Apply what was answered.** Each question the last audit left for a person that has an answer since, in the place this instance keeps items for a person or in that record: carry it out before reading anything, each as its own land.
+- **Apply what was answered.** Each question the last audit left for a person that has an answer since, in the needs-human ledger ([`knowledge/exobrain/needs-human.md`](../../knowledge/exobrain/needs-human.md)) or in that record: carry it out before reading anything, each as its own land.
 
 ## 2. The mechanical pass
 
@@ -39,7 +39,7 @@ One subagent for each area, read-only, in parallel, on the tier [`knowledge/harn
 - the knowledge domains that hold current truth, in groups small enough to read whole
 - workspaces: statuses, bulk, and personal data by path and kind only
 
-The pass reads a knowledge domain for what code or a newer page contradicts. Whether a domain agrees with itself and with its sources is the `exobrain-knowledge` skill's work: the audit names the domains that need it in its record and does not run it.
+The pass reads a knowledge domain for what code or a newer page contradicts. Whether a domain agrees with itself and with its sources is the `exobrain-knowledge` skill's `check` mode: the audit names the domains that need it in its record and does not run it.
 
 ## 4. Verify before acting
 
@@ -69,7 +69,7 @@ The audit settles a finding itself wherever the facts allow. Each kind has its w
 5. **Text an agent auto-loads:** fix it under its gate (`exobrain-land` step 3), with the behavior run it needs. A fixer hands these up.
 6. **What two pages say differently and nothing settles:** an open question in that domain, dated.
 7. **What a convention or a reversible default covers:** decide it, and list it in the record under what the owner may overrule.
-8. **What only a person can settle:** in the place this instance keeps items for a person, and otherwise in the record, put to the owner at the end of the run one question at a time, each in plain words with a recommendation. These are few: deleting data, records, raw captures or anyone's own material; retiring or changing what another person owns; a fact only a person knows; a change of what code is meant to do. Each carries what was looked up and answers exact enough to carry out with no second question. The audit does not wait for them: the next run applies the answers.
+8. **What only a person can settle:** in the needs-human ledger, and otherwise in the record, put to the owner at the end of the run one question at a time, each in plain words with a recommendation. These are few: deleting data, records, raw captures or anyone's own material; retiring or changing what another person owns; a fact only a person knows; a change of what code is meant to do. Each carries what was looked up and answers exact enough to carry out with no second question. The audit does not wait for them: the next run applies the answers.
 
 **At volume, fixers.** One subagent for each area's confirmed findings, each in its own worktree with paths of its own, given [`briefs/fixer.md`](briefs/fixer.md) whole. Its rules are the lead's too. Give every path an owner, or a finding falls between two fixers. The lead lands each commit, then makes the edits the fixers handed up.
 
