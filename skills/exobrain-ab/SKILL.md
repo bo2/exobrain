@@ -105,7 +105,7 @@ any stub. Codex is isolated by its own `CODEX_HOME` inside the sandbox.
    the diff, re-run.
    Inspect the wired sandboxes first with `BUILD_ONLY=1` (builds + wires, no agent
    runs). The run prints its size (tasks × 2 arms × N sessions) first and stops above
-   `MAX_SESSIONS` (600) with nothing spent: narrow it, or raise the cap to the size it
+   `MAX_SESSIONS` with nothing spent: narrow it, or raise the cap to the size it
    printed. Output: per-arm `control correct` vs `treatment correct` k/N, a verdict line,
    and per-run CSVs under `tmp/exobrain-ab/results/`.
 5. **Read the verdict honestly.** Count the change as **moved** only when a positive task

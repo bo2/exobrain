@@ -47,7 +47,7 @@ Three kinds that check cannot carry go to code or to a person: a rank, which nee
 
 ## What code keeps
 
-- **The model judges each source; code counts, addresses and compares quotes.** A second agent recounting by hand, without the tool's code, is the check on the counts.
+- **The model judges each source; code counts, addresses and compares quotes.** The check on the counts is a recount without the code ([`adversarial-verification.md`](adversarial-verification.md)).
 - **An address that does not depend on matching words.** Working out from wording which statement is which puts verdicts on the wrong statement; give each an ID that is never reused.
 - **A judgment is current only for what it was sent.** A change to the statement, its sources or the judge's page makes it stale, and a failed or malformed answer leaves the item unjudged, never guessed.
 - **Kept data never stands in a file called derived.** Whatever a note calls safe to delete will be deleted, or skipped by a review.
