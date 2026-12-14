@@ -6,8 +6,8 @@ description: "The needs-human ledger: what an agent could not settle alone and w
 
 # Needs-human
 
-The ledger is `scripts/needs-human.py`; its docstring is the command reference, and the
-mechanism (settings, kinds, routing, statuses) is `knowledge/exobrain/needs-human.md`.
+The ledger is `scripts/needs-human.py`; its header is the reference for commands, kinds
+and statuses. What holds for every item and how it is routed: `knowledge/exobrain/needs-human.md`.
 
 ## Before adding an item
 
