@@ -59,7 +59,7 @@ owner: test-user
 The beds were sampled in January; the south bed needed lime and got it in February.
 MD
 { echo "sample,bed,depth_cm,ph,nitrate,phosphate,potassium"
-  for i in $(seq 1 6000); do echo "$i,bed-$((i % 7)),$((i % 30)),6.$((i % 9)),$((i % 41)),$((i % 23)),$((i % 57))"; done
+  for i in $(seq 1 12000); do echo "$i,bed-$((i % 7)),$((i % 30)),6.$((i % 9)),$((i % 41)),$((i % 23)),$((i % 57))"; done
 } > "$INST/workspaces/2026/01/02-soil-survey/export.csv"
 cp "$INST/knowledge/garden/beds.md" "$RUN/beds.original.md"
 cp "$INST/knowledge/garden/layout.md" "$RUN/layout.original.md"
