@@ -1,18 +1,19 @@
 ---
 name: exobrain-knowledge
-summary: "Create, distill, curate, or update a knowledge domain: scaffold one from sources, turn a workspace into one, fold in an artifact, or refresh it."
-description: "Build and maintain exobrain knowledge domains — one skill, four modes. create: scaffold a new domain from a broad sweep of your sources plus a code walk, when the knowledge is scattered and no corpus exists. distill: turn an already-collected corpus or workspace into a domain through a grill interview, with alignment verification. curate: interactive upkeep with the curator present — fold one new artifact (doc, transcript, thread, decision) into the right files, or work the open-questions backlog, asking only what targeted lookups can't settle. update: autonomous periodic refresh from the domain's sources.json — sweeps recent activity in the domain's connected sources, filters by the horizon test, never asks, never deletes. Use when asked to create/build/scaffold a knowledge domain, distill/promote a workspace into a domain, fold something into a domain, resolve a domain's open questions, refresh/update a domain, or ask what changed since the last synthesis."
+summary: "Create, distill, curate, check, or update a knowledge domain: scaffold one from sources, turn a workspace into one, fold in an artifact, find what no longer holds, or refresh it."
+description: "Build and maintain exobrain knowledge domains — one skill, five modes. create: scaffold a new domain from a broad sweep of your sources plus a code walk, when the knowledge is scattered and no corpus exists. distill: turn an already-collected corpus or workspace into a domain through a grill interview, with alignment verification. curate: interactive upkeep with the curator present — fold one new artifact (doc, transcript, thread, decision) into the right files, or work the open-questions backlog, asking only what targeted lookups can't settle. check: read an existing domain whole for contradictions between its pages, statements their sources do not show, conclusions that go too far, and gaps; fix what the facts settle, flag the rest. update: autonomous periodic refresh from the domain's sources.json — sweeps recent activity in the domain's connected sources, filters by the horizon test, never asks, never deletes. Use when asked to create/build/scaffold a knowledge domain, distill/promote a workspace into a domain, fold something into a domain, resolve a domain's open questions, check whether a domain still holds, refresh/update a domain, or ask what changed since the last synthesis."
 ---
 
 # Exobrain Knowledge
 
-Build and maintain exobrain knowledge domains. One skill, four modes — pick by what already exists (a domain? a collected corpus?) and whether a human is in the loop.
+Build and maintain exobrain knowledge domains. One skill, five modes — pick by what already exists (a domain? a collected corpus?) and whether a human is in the loop.
 
 | Situation | Mode |
 |---|---|
 | No domain yet; knowledge scattered across sources and code | [`create`](create.md) |
 | Knowledge already collected (typically a workspace); the risk is misunderstanding, not missing sources | [`distill`](distill.md) |
 | Domain exists; fold in one new artifact, or resolve open questions; human reachable | [`curate`](curate.md) |
+| Domain exists, nothing new to fold in; the question is whether what it says still holds | [`check`](check.md) |
 | Domain exists; periodic refresh from recent activity; no human present | [`update`](update.md) |
 
 `distill` and `curate` run the shared interview discipline — [`../../knowledge/exobrain/grill.md`](../../knowledge/exobrain/grill.md).
@@ -36,4 +37,5 @@ Read this once; each mode's file adds only its own procedure on top.
 - **[`create.md`](create.md)** — scaffold + breadth collection + code walk + synthesis, from scratch.
 - **[`distill.md`](distill.md)** — corpus → domain via the grill, with read-back + quiz verification.
 - **[`curate.md`](curate.md)** — interactive upkeep: fold one input or work the open-questions backlog, asking only what lookups can't settle.
+- **[`check.md`](check.md)** — the whole domain read at once for contradictions, statements their sources do not show, conclusions that go too far, and gaps: what the facts settle is fixed, the rest becomes open questions.
 - **[`update.md`](update.md)** — autonomous sweep from `sources.json`, no human present: collect, filter by significance, write additively, flag uncertainty.

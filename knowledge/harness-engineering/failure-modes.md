@@ -36,6 +36,12 @@ Recurring classes of agent failure, each with an engineered counter. Check new d
 
 **The screen taken for a verdict.** A cheap check run over everything is a screen, and what its answers are worth is unknown until a sample has been validated in full. A screen can be right nearly every time it says "no" and still hide wrong cases under "partly" and pass faulty ones as fine. Counter: run the screen on a known-bad case first; then validate in full the cases it objects to most, together with as many it left alone, unlabelled; report its hits and misses with its findings.
 
+**The widening review.** A review that may raise one more fair point each pass does not converge on a long change: every pass finds a different one, and a late pass reverses what an early one asked for. Counter: make the change smaller and say less; move what the review keeps circling (a dated story, a second copy of a fact) out of the change.
+
+**The watched folder.** A gate scoped to the folder it guards misses what that folder depends on: a file elsewhere that the guarded content reads or cites changes, and the gate stays silent while the guarded state is already stale. Counter: derive the gate's scope from what the checks read, not from where the output lives.
+
+**The busy job.** A scheduled job that reports what it spent and not what it changed can run for weeks changing almost nothing, and each run reads as healthy. Counter: every run says beside its cost what it changed (items raised, answered, corrected), and one standing measure of what the job is for is read on a schedule and expected to move.
+
 **The unpriced fan-out.** Agents at the highest effort, each reading whole sources, cost many times a batch of single calls, and a budget planned from single-call costs is overrun several times over. Counter: run one, read what it used, and multiply before launching the rest.
 
 **The downgraded reader.** A lower-tier model handed perception or nuance — an image, a tone, a borderline case — answers as fluently as a strong one and smooths over the part that decides: a red flag reported as a neutral detail. The orchestrator sees only the calm description, never the source, and approves what it should have stopped. Counter: perception and nuance stay on a strong tier; when volume forces a lower one, a strong tier rereads a sample of its outputs, weighted to the sensitive categories.

@@ -110,7 +110,7 @@ The durable knowledge areas — see [`domains.md`](domains.md).
 |---|---|
 | `knowledge/*/README.md` | Each domain's entry point — frontmatter (`name`, `type`, `curator`, `summary`) + TL;DR + file index. The first sentence of the one-line `summary:` is the domain's knowledge-index row. |
 | knowledge index *(generated)* | Flat catalog of every knowledge domain (name + `summary:`, under the README path the rows share), composed into each agent's surface like the tools index — `.claude/knowledge-index.md` (Claude), or inlined into `AGENTS.override.md` (Codex) / `~/.openclaw/workspace/AGENTS.md` (OpenClaw). Root-only and unscoped (no tiers/overlays), followed by one section per mount — its purpose, audience, and one row per held domain with the charter's own description, never text the mount's audience wrote ([`mounts.md`](mounts.md)); a function of the committed READMEs, `mounts.json`, and this machine's mount state, regenerated on relink. |
-| `exobrain-knowledge` skill | Builds and maintains knowledge domains (`create` / `distill` / `curate` / `update`), including setting and refreshing each README's `summary:`. |
+| `exobrain-knowledge` skill | Builds and maintains knowledge domains (`create` / `distill` / `curate` / `check` / `update`), including setting and refreshing each README's `summary:`. |
 
 ## Git workflow
 

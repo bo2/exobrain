@@ -24,8 +24,13 @@
 # while the review has findings; an A/A or BUILD_ONLY run skips it.
 #
 # The summary ends with a verdict: moved when a positive task gained at least the
-# margin — a third of N, never fewer than 2 runs — and no task got worse; regressed
-# when any task got worse; else not moved.
+# margin — a third of N, never fewer than 2 runs — and no task got worse by it;
+# regressed when a task got worse by at least the margin (a smaller drop is noise and
+# stays in the task's counts); else not moved.
+#
+# The run states its size — tasks × 2 arms × N sessions — before the review and the
+# build, and above MAX_SESSIONS (600) it stops with nothing spent: a run that large is
+# started on purpose, by raising the cap.
 #
 # A session that fails every attempt (nonzero exit or empty stdout; see run_one.sh)
 # stops the run: the remaining sessions are skipped and run.sh exits 1 with no summary.
@@ -36,7 +41,8 @@
 #      tmp/exobrain-ab/sandboxes/, removed at exit unless BUILD_ONLY; set it to share
 #      or keep one), OUTDIR (default tmp/exobrain-ab/results/),
 #      MAX_TURNS (14), TIMEOUT (240), BUILD_ONLY (stop after building+wiring),
-#      KEEP_OUTPUT (keep each run's stdout beside its CSV, to audit output grades).
+#      KEEP_OUTPUT (keep each run's stdout beside its CSV, to audit output grades),
+#      MAX_SESSIONS (the cap on tasks × 2 arms × N; default 600).
 #
 # Sandboxes wire as guest (global scope only) — root AGENTS.md/CLAUDE.md + global skills
 # and tool docs, which is what most framework changes touch. Deeper-scope changes need a
@@ -119,6 +125,22 @@ in_filter() { # <set> <id>
     *) [ "$2" = "$FILTER" ] ;;
   esac
 }
+
+# --- Size first, and a cap ----------------------------------------------------------
+SELECTED=0
+for entry in ${TASKS[@]+"${TASKS[@]}"}; do
+  IFS='|' read -r id set _rest <<< "$entry"
+  in_filter "$set" "$id" && SELECTED=$((SELECTED + 1))
+done
+SESSIONS=$((SELECTED * 2 * N))
+MAX_SESSIONS="${MAX_SESSIONS:-600}"
+case "$MAX_SESSIONS" in ''|*[!0-9]*) echo "MAX_SESSIONS must be a whole number (got '$MAX_SESSIONS')" >&2; exit 1 ;; esac
+echo "Size: $SESSIONS sessions ($SELECTED tasks × 2 arms × N=$N) on $AGENT/$MODEL, filter=$FILTER; the cap is $MAX_SESSIONS"
+if [ -z "${BUILD_ONLY:-}" ] && [ "$SESSIONS" -gt "$MAX_SESSIONS" ]; then
+  echo "ERROR: $SESSIONS sessions is over the cap of $MAX_SESSIONS, so nothing was run." >&2
+  echo "       Narrow the run — a smaller tasks file, the holdout filter or one task id, a lower N — or set MAX_SESSIONS=$SESSIONS to run it as it is." >&2
+  exit 1
+fi
 
 # --- Authoring review first -------------------------------------------------------
 # Before a sandbox is built. EXOBRAIN_SKIP_AUTHORING_REVIEW=1 skips the model review;
@@ -224,12 +246,12 @@ for entry in ${TASKS[@]+"${TASKS[@]}"}; do
   esac
   printf '%-18s %-8s %-18s %-18s %s\n' "$id" "$set" "$cc/$N" "$tc/$N" "$note"
   case "$grade" in no_tool|output_absent) ;; *) [ $((tc - cc)) -lt "$MARGIN" ] || MOVED="$MOVED $id" ;; esac
-  [ "$tc" -ge "$cc" ] || REGRESSED="$REGRESSED $id"
+  [ $((cc - tc)) -lt "$MARGIN" ] || REGRESSED="$REGRESSED $id"
 done
 if [ -n "$REGRESSED" ]; then
-  echo "Verdict: regressed —$REGRESSED got worse under the treatment"
+  echo "Verdict: regressed —$REGRESSED got worse by at least $MARGIN of $N runs under the treatment"
 elif [ -n "$MOVED" ]; then
-  echo "Verdict: moved —$MOVED gained at least $MARGIN of $N runs, and no task got worse"
+  echo "Verdict: moved —$MOVED gained at least $MARGIN of $N runs, and no task got worse by that margin"
 else
   echo "Verdict: not moved — no positive task gained the margin of $MARGIN of $N runs"
 fi
