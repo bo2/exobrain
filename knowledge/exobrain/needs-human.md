@@ -26,7 +26,7 @@ The ledger of what an agent could not settle alone and that waits for a person's
 
 ## Research before asking
 
-Before an item is added, an agent runs the triage of [`grill.md`](grill.md) § Explore before asking: what a lookup answers is looked up and closed; what a convention or a reversible default covers is decided and said; only what turns on a person's judgment, knowledge or authority goes in. The skill holds the procedure.
+Before an item is added, an agent runs the triage of [`grill.md`](grill.md) § Explore before asking; the `exobrain-needs-human` skill holds the procedure.
 
 ## Channels
 
