@@ -162,6 +162,16 @@ case "\$sub" in
     fi
     [[ ! -f "$TEST_DIR/pr-review-\$1" ]] || cat "$TEST_DIR/pr-review-\$1" ;;
   "api -X")
+    # A PR edit: the body (and the title, when given) replaced.
+    if [[ "\$1" == PATCH ]]; then
+        [[ ! -f "$TEST_DIR/refuse-edit" ]] || { echo "gh: HTTP 502" >&2; exit 1; }
+        n="\${2##*/}"; shift 2
+        while [[ \$# -gt 0 ]]; do case "\$2" in
+            body=*) printf '%s\n' "\${2#body=}" > "$TEST_DIR/pr-body-\$n" ;;
+            title=*) awk -v n="\$n" -v t="\${2#title=}" '\$1==n { print \$1, \$2, \$3, \$4, t; next } { print }' "\$STATE" > "\$STATE.t" && mv "\$STATE.t" "\$STATE" ;;
+        esac; shift 2; done
+        exit 0
+    fi
     # A commit status: the rest of the call, one line per post.
     printf '%s\n' "\$*" >> "$TEST_DIR/statuses" ;;
   "pr merge")
@@ -779,6 +789,62 @@ test_context_file_lands_in_the_pr_body() {
     (( lead_at < ctx_at && ctx_at < gates_at )) || { echo "order: TL;DR $lead_at, sections $ctx_at, gates $gates_at"; return 1; }
 }
 
+# open_first <worktree> <branch> — push the branch and open its PR outside the land.
+open_first() {
+    git -C "$1" push -q -u origin "$2"
+    (cd "$1" && PATH="$FAKE_BIN:$PATH" gh pr create --base main --head "$2" --title "Title written first" --body "Written first." >/dev/null)
+}
+
+# A PR opened before the land — a draft someone reviewed first — merges with the land's
+# description, under the title it had; --title still wins.
+test_an_open_pr_gets_the_lands_description() {
+    setup_repo
+    local wt; wt="$(add_worktree feat-dr)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    open_first "$wt" feat-dr
+    local out; out="$(run_land "$wt" --dry-run)" || { echo "$out"; return 1; }
+    assert_contains "$out" "| Default TL;DR: what changed and why." "a dry run prints it" || return 1
+    assert_eq "Written first." "$(cat "$TEST_DIR/pr-body-1")" "and changes nothing" || return 1
+    run_land "$wt" >/dev/null || return 1
+    local body; body="$(cat "$TEST_DIR/pr-body-1")"
+    assert_eq "## 📌 TL;DR" "$(head -1 <<< "$body")" "the land's description" || return 1
+    assert_contains "$body" "## 🚦 Gates" || return 1
+    assert_not_contains "$body" "Written first." "the old one is replaced" || return 1
+    assert_eq 1 "$(grep -c 'gh pr create' "$REC")" "no second PR" || return 1
+    assert_eq "Title written first (#1)" "$(origin_log | head -1)" "its title stands" || return 1
+    [[ "$(grep -n 'gh api -X PATCH' "$REC" | cut -d: -f1)" -lt "$(grep -n 'gh pr merge' "$REC" | cut -d: -f1)" ]] || { echo "updated after the merge"; return 1; }
+    wt="$(add_worktree feat-dt)"
+    commit_in "$wt" knowledge/plain/y.md "y" "Change y"
+    open_first "$wt" feat-dt
+    run_land "$wt" --title "The real title" >/dev/null || return 1
+    assert_eq "The real title (#2)" "$(origin_log | head -1)" "--title wins"
+}
+
+test_a_failed_description_update_stops_before_the_merge() {
+    setup_repo
+    local wt; wt="$(add_worktree feat-df)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    open_first "$wt" feat-df
+    touch "$TEST_DIR/refuse-edit"
+    local out; out="$(run_land "$wt" 2>&1)" && { echo "landed without its description"; return 1; }
+    assert_contains "$out" "updating the description of PR 1 failed" || return 1
+    assert_not_contains "$(cat "$REC")" "gh pr merge" "not merged" || return 1
+    rm -f "$TEST_DIR/refuse-edit"
+    run_land "$wt" >/dev/null || { echo "the re-run did not land"; return 1; }
+    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "## 🚦 Gates"
+}
+
+# The sweep has no description to give, so a PR's own one stays.
+test_sweep_without_a_description_keeps_an_open_prs_own() {
+    setup_repo
+    local wt; wt="$(add_worktree feat-do)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    open_first "$wt" feat-do
+    sweep EXOBRAIN_LAND_QUIET_MINUTES=0 >/dev/null 2>&1 || return 1
+    assert_eq "Title written first (#1)" "$(origin_log | head -1)" || return 1
+    assert_eq "Written first." "$(cat "$TEST_DIR/pr-body-1")"
+}
+
 # An author's own "## TL;DR" heading is not doubled, nor taken for a section.
 test_authors_tldr_heading_is_not_doubled() {
     setup_repo
@@ -1333,6 +1399,9 @@ run_test no_remote_fast_forwards_locally             test_no_remote_fast_forward
 run_test dry_run_changes_nothing                     test_dry_run_changes_nothing
 run_test option_without_its_value_is_a_usage_error   test_option_without_its_value_is_a_usage_error
 run_test context_file_lands_in_the_pr_body           test_context_file_lands_in_the_pr_body
+run_test an_open_pr_gets_the_lands_description       test_an_open_pr_gets_the_lands_description
+run_test a_failed_description_update_stops_before_the_merge test_a_failed_description_update_stops_before_the_merge
+run_test sweep_without_a_description_keeps_an_open_prs_own test_sweep_without_a_description_keeps_an_open_prs_own
 run_test authors_tldr_heading_is_not_doubled         test_authors_tldr_heading_is_not_doubled
 run_test body_paths_link_to_the_forge                test_body_paths_link_to_the_forge
 run_test land_without_a_description_is_refused       test_land_without_a_description_is_refused

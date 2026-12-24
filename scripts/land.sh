@@ -84,7 +84,9 @@
 # `## ` sections, then the Gates table the script writes — what each check ran and
 # found — and the behavioral runs that cover the change. A repository path the body
 # names in backticks becomes a link to the file as the PR has it; the forge lists the
-# commits itself. Write the file under the worktree's gitignored tmp/. A land without
+# commits itself. A PR already open for the branch, one opened first for a review say,
+# has its description replaced by this one before the merge, and keeps its title unless
+# --title is given. Write the file under the worktree's gitignored tmp/. A land without
 # one is refused (exit 2), detached or not; the claim records the file, so a land the
 # sweep resumes keeps it. Two lands carry none: one in a checkout with no remote,
 # which opens no PR, and a worktree the sweep finds unclaimed — nobody is left to
@@ -666,6 +668,47 @@ pr_state() {
     return 0
 }
 
+# pr_body <worktree> <main root> — the PR description: the description file's TL;DR
+# and sections, then what the script knows: the gates and the runs. The forge lists
+# the commits itself.
+pr_body() {
+    local wt="$1" main="$2" body web
+    if [[ -n "$CONTEXT_LEAD" ]]; then
+        body="## 📌 TL;DR"$'\n\n'"$CONTEXT_LEAD"
+        [[ -z "$CONTEXT_NOTE" ]] || body="$body"$'\n\n'"$CONTEXT_NOTE"
+    else
+        body="> ➖ No description: the sweep landed this worktree unclaimed, so its commits are all that describe it."
+    fi
+    if [[ -n "$GATES_NOTE" ]]; then
+        body="$body"$'\n\n'"## 🚦 Gates"$'\n\n'"| | Gate | Result |"$'\n'"|---|---|---|"$'\n'"$GATES_NOTE"
+        [[ -z "$GATES_DETAILS" ]] || body="$body"$'\n\n'"$GATES_DETAILS"
+    fi
+    if [[ -n "$VERIFY_NOTE" ]]; then
+        body="$body"$'\n\n'"## 🧪 Behavioral verification"$'\n\n'"| | Run | Agents | Scopes | Case | Passed |"$'\n'"|---|---|---|---|---|---|"$'\n'"$VERIFY_NOTE"
+    fi
+    # Every repository path the body names in backticks links to the file as this
+    # PR has it.
+    web="$(forge_web "$main")"
+    if [[ -n "$web" ]] && command -v python3 >/dev/null; then
+        body="$(link_paths "$wt" "$web" "$(git -C "$wt" rev-parse HEAD)" <<< "$body")"
+    fi
+    if (( ${#body} > BODY_MAX_CHARS )); then
+        warn "the PR body is ${#body} characters — cutting it to the forge's limit"
+        body="${body:0:$((BODY_MAX_CHARS - 200))}"$'\n\n'"[cut to the forge's body limit]"
+    fi
+    printf '%s\n' "$body"
+}
+
+# update_pr <worktree> <main root> <number> <body> [title] — replace an open PR's
+# description, and its title when one is given.
+update_pr() {
+    local slug fields=(-f body="$4")
+    [[ -z "${5:-}" ]] || fields+=(-f title="$5")
+    slug="$(forge_slug "$2")" || die "cannot read origin's owner and repository"
+    (cd "$1" && gh api -X PATCH "repos/$slug/pulls/$3" "${fields[@]}" >/dev/null) \
+        || die "updating the description of PR $3 failed — re-run to retry"
+}
+
 # wait_for_checks <worktree> <number> — a forge that requires status checks reports
 # the PR BLOCKED until they pass, and refuses a merge asked for meanwhile. Poll while
 # the state is BLOCKED or UNKNOWN (the forge has not computed it yet), for at most
@@ -933,41 +976,26 @@ land() {
     if [[ "$state" != "MERGED" ]]; then
         log "pushing $branch"
         run git -C "$wt" push --quiet -u origin "$branch" || die "push failed"
+        local title body
         if [[ -z "$pr" ]]; then
-            local title body
             # The branch's first commit names the change; later ones refine it, and a
             # merge of trunk into the branch names nothing.
             title="${PR_TITLE:-$(git -C "$wt" log --reverse --no-merges --format=%s "$base"..HEAD | head -1)}"
-            # The description, then what the script knows: the gates and the runs. The
-            # forge lists the commits itself.
-            if [[ -n "$CONTEXT_LEAD" ]]; then
-                body="## 📌 TL;DR"$'\n\n'"$CONTEXT_LEAD"
-                [[ -z "$CONTEXT_NOTE" ]] || body="$body"$'\n\n'"$CONTEXT_NOTE"
-            else
-                body="> ➖ No description: the sweep landed this worktree unclaimed, so its commits are all that describe it."
-            fi
-            if [[ -n "$GATES_NOTE" ]]; then
-                body="$body"$'\n\n'"## 🚦 Gates"$'\n\n'"| | Gate | Result |"$'\n'"|---|---|---|"$'\n'"$GATES_NOTE"
-                [[ -z "$GATES_DETAILS" ]] || body="$body"$'\n\n'"$GATES_DETAILS"
-            fi
-            if [[ -n "$VERIFY_NOTE" ]]; then
-                body="$body"$'\n\n'"## 🧪 Behavioral verification"$'\n\n'"| | Run | Agents | Scopes | Case | Passed |"$'\n'"|---|---|---|---|---|---|"$'\n'"$VERIFY_NOTE"
-            fi
-            # Every repository path the body names in backticks links to the file as
-            # this PR has it.
-            local web; web="$(forge_web "$main")"
-            if [[ -n "$web" ]] && command -v python3 >/dev/null; then
-                body="$(link_paths "$wt" "$web" "$(git -C "$wt" rev-parse HEAD)" <<< "$body")"
-            fi
-            if (( ${#body} > BODY_MAX_CHARS )); then
-                warn "the PR body is ${#body} characters — cutting it to the forge's limit"
-                body="${body:0:$((BODY_MAX_CHARS - 200))}"$'\n\n'"[cut to the forge's body limit]"
-            fi
+            body="$(pr_body "$wt" "$main")"
             log "opening PR: $title"
             if (( DRY_RUN )); then printf '%s\n' "$body" | sed 's/^/    | /'; else
                 (cd "$wt" && gh pr create --base "$default" --head "$branch" --title "$title" --body "$body") || die "gh pr create failed"
             fi
             pr="$(pr_state "$wt" "$branch")"; number="${pr%% *}"; state="${pr#* }"
+        elif [[ "$state" == "OPEN" && -n "$CONTEXT_LEAD" ]]; then
+            # A PR opened before this run, by hand or by an earlier land, gets the
+            # description and gates of this one. Its title stands unless --title says
+            # otherwise; a swept worktree with no description file leaves it as written.
+            body="$(pr_body "$wt" "$main")"
+            log "updating the description of PR $number"
+            if (( DRY_RUN )); then printf '%s\n' "$body" | sed 's/^/    | /'; else
+                update_pr "$wt" "$main" "$number" "$body" "$PR_TITLE"
+            fi
         fi
         if (( ! DRY_RUN )); then
             [[ -n "$number" ]] || die "no PR found for $branch after creating one"
