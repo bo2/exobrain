@@ -387,6 +387,14 @@ them if useful. The ones to check:
   exists: a common default (a backup, a lock, insurance), or something this
   file -- or a file it links to -- describes as existing, owned, or expected.
   Then the absence is current truth and stays.
+- Parked work: an added line in a page under knowledge/ that records work not
+  done or a question left open ("not checked", "not yet reviewed",
+  "unverified", "to be decided", "TBD", "unknown whether") is a task, not
+  knowledge. Flag it with the fix "check it and state the result, or cut the
+  line and narrow the statement to what was read", unless a cold reader would
+  otherwise take the matter for settled and act on that: then the line states
+  a fact (what exists and what does not, who has decided what) and stays.
+  Never ask for the unchecked claim to be written as plain fact.
 
 For any changed */SKILL.md, ALSO evaluate the skill against the skill-authoring
 rubric:

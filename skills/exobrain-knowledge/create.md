@@ -21,7 +21,7 @@ Create the directory and all files:
 1. **`README.md`** — frontmatter (`name`, `type`, `curator`, `summary`), TL;DR, status line (`Status: draft | Last synthesis: YYYY-MM-DD`), scope (in/out), and a file index linking every file with a one-line concern. The `summary:` is the one-sentence scope from Phase 1 — it feeds the auto-loaded knowledge index, so write it now. Opt into `timeline: true` for multi-contributor or fast-moving domains.
 2. **`sources.json`** — search config for `update` mode (schema in [`update.md`](update.md)). Populate from the repos, tools, and channels found in Phase 1 — each source naming a tool registered in [`tools/`](../../tools/).
 3. **Profile files** — one per topic, each opening with its H1 only (`# <Domain> — <File Title>`). No checklist, no FAQ scaffolding. Filled in Phase 4.
-4. **`_meta/open-questions.md`** and **`_meta/sources.md`** — empty templates.
+4. **`_meta/sources.md`** — an empty template.
 5. **`_raw/`** — empty (add `.gitkeep`).
 
 Commit the scaffold: `Scaffold <name> domain (<type>)`.
@@ -36,7 +36,7 @@ Breadth first — capture everything, filter later. Use parallel sub-agents per 
 
 ## Phase 4 — Synthesis
 
-Read all `_raw/` output and fill the profile files, applying every rule in [`knowledge/exobrain/authoring.md`](../../knowledge/exobrain/authoring.md). Suggested order (each builds on the last): the technical/reference section (reframe the code walk — apply "don't transcribe what the source already holds" strictly here), then the product, business, and operations sections (or whatever sections this domain defined), then compile `_meta/sources.md` and `_meta/open-questions.md`. Set `Last synthesis: YYYY-MM-DD` in the README.
+Read all `_raw/` output and fill the profile files, applying every rule in [`knowledge/exobrain/authoring.md`](../../knowledge/exobrain/authoring.md). Suggested order (each builds on the last): the technical/reference section (reframe the code walk — apply "don't transcribe what the source already holds" strictly here), then the product, business, and operations sections (or whatever sections this domain defined), then compile `_meta/sources.md`. Set `Last synthesis: YYYY-MM-DD` in the README.
 
 ## Quality checklist
 
@@ -44,11 +44,11 @@ Read all `_raw/` output and fill the profile files, applying every rule in [`kno
 - `sources.json` covers all relevant repos, tools, and channels
 - Profile files open with their H1 only; no point-in-time metrics (horizon test)
 - No file:line citations, code transcriptions, enum listings, or function walks in the technical/reference files (authoring.md "Don't transcribe what the source already holds")
-- Source citations on every non-obvious claim; cross-references to adjacent domains; gaps captured honestly in open-questions
+- Source citations on every non-obvious claim; cross-references to adjacent domains; what the synthesis could not settle listed in the creating workspace, not in the domain
 
 ## Edge cases
 
 - **Overlaps an existing domain** — define clear boundaries in both READMEs; reference, don't duplicate.
 - **Shared infrastructure** — reference the shared system's domain; document only the domain-specific surface.
-- **Sparse sources** — lean on the code walk and existing docs; flag gaps in open-questions.
+- **Sparse sources** — lean on the code walk and existing docs; a page says only what they show.
 - **Very large** (>~100 findings) — synthesize in sub-agent batches by section.

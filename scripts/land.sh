@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # land.sh — land a completed logical change from a worktree onto the default
-# branch: timeline rows → commit → validate → authoring review → push → PR →
-# squash-merge → update the main checkout → remove the worktree and branch.
+# branch: timeline rows → commit → validate → authoring review → domain conflicts →
+# push → PR → squash-merge → update the main checkout → remove the worktree and branch.
 # The mechanical tail of the exobrain-land skill, in one idempotent command.
 #
 #   scripts/land.sh [-m <message>] [--timeline <summary>] [--title <PR title>]
 #                      [--author <id>] [--context <file>] [--machinery-verified]
-#                      [--untested <reason>] [--dry-run]
+#                      [--untested <reason>]
+#                      [--conflict-settled "<id>[,<id>…]: <reason>"]… [--dry-run]
 #   scripts/land.sh --detach [same options]
 #   scripts/land.sh --repo <worktree> [same options]
 #   scripts/land.sh --sweep [--dry-run]
@@ -59,6 +60,15 @@
 # exobrain/land status, which trunk's protection can require of every merge,
 # whoever pushed (knowledge/exobrain/landing.md § The land status). A land into a
 # mount keeps the mount's rules (knowledge/exobrain/mounts.md).
+#
+# A land into this instance that adds or changes a page of a knowledge domain then
+# passes the intake gate (scripts/domain-conflicts.py): a model reads the changed lines
+# against every domain, and a line that leaves the pages saying a thing two ways stops
+# the land, attended or not, with each conflict printed as a question for a person. It
+# is settled in the pages; the read's refusal names the flag that drops a finding which
+# is no conflict, and each such reason lands in the PR body. A read that did not answer
+# stops the land; a machine with no agent CLI the read can call lands without it, and
+# the PR says so.
 #
 # --detach commits in the foreground, then hands the rest of the land to a
 # process in its own session and returns at once, printing where that process
@@ -131,6 +141,8 @@ MACHINERY_FLAG="--machinery-verified"
 MACHINERY_VERIFIED="${MACHINERY_VERIFIED:-0}"
 UNTESTED_FLAG="--untested"
 UNTESTED_REASON="${UNTESTED_REASON:-}"
+CONFLICT_FLAG="--conflict-settled"
+CONFLICT_SETTLED="${CONFLICT_SETTLED:-}"
 UNIT_SUITE="skills/exobrain-tests/unit/run.sh"
 # TLDR_MAX_WORDS caps the lead of the PR description; BODY_MAX_CHARS keeps the body
 # under the forge's 65,536-character limit. FINDINGS_HEADING opens the review an
@@ -621,6 +633,40 @@ gate_refusal() {
     fi
 }
 
+# domain_conflicts <worktree> <base> <target label> — the intake gate of the knowledge
+# domains (scripts/domain-conflicts.py): a conflict, or a read that did not answer,
+# stops the land; what the author settled by word goes into the PR body.
+domain_conflicts() {
+    local wt="$1" base="$2" target="$3" script="" out rc=0 line
+    local -a args=()
+    if [[ "$target" != "this instance" ]]; then
+        gate_line skipped "Domain conflicts" "not applicable — a land into a mount"
+        return 0
+    fi
+    if [[ -x "$wt/scripts/domain-conflicts.py" ]]; then script="$wt/scripts/domain-conflicts.py"; fi
+    if [[ -z "$script" ]] || ! command -v python3 >/dev/null; then
+        gate_line skipped "Domain conflicts" "not run — this checkout has no \`scripts/domain-conflicts.py\`, or no python3"
+        return 0
+    fi
+    if (( DRY_RUN )); then log "would: domain-conflicts.py $base"; return 0; fi
+    while IFS= read -r line; do [[ -n "$line" ]] && args+=(--settled "$line"); done <<< "$CONFLICT_SETTLED"
+    log "domain-conflicts.py"
+    out="$("$script" "$base" --root "$wt" ${args[@]+"${args[@]}"} 2>&1)" || rc=$?
+    case "$rc" in
+        0)  if grep -q 'nothing to read' <<< "$out"; then
+                gate_line skipped "Domain conflicts" "not required — no page of a knowledge domain changed"
+            else
+                gate_line passed "Domain conflicts" "\`scripts/domain-conflicts.py\`: ${out#domain-conflicts: }"
+            fi ;;
+        5)  warn "${out#domain-conflicts: } — the change lands without the conflict read"
+            gate_line skipped "Domain conflicts" "not run — ${out#domain-conflicts: }" ;;
+        1)  echo "$out"; die "the change conflicts with what the knowledge domains say — settle each conflict in the pages (the questions above are for a person), amend or commit, then re-run" ;;
+        3)  echo "$out"; die "the domain conflict read did not answer, and a land into $target that changes a domain's pages needs it to — re-run when it does" ;;
+        *)  echo "$out"; die "the domain conflict read could not start (exit $rc) — see its message above" ;;
+    esac
+    [[ -z "$CONFLICT_SETTLED" ]] || gate_details "🤝 Findings of the conflict read the author settled by word ($(grep -c . <<< "$CONFLICT_SETTLED"))" "$CONFLICT_SETTLED"
+}
+
 # refuse_at_gate <worktree> <base> — exit 3 with the gate's refusal when it has one.
 refuse_at_gate() {
     local refusal; refusal="$(gate_refusal "$1" "$2")"
@@ -780,17 +826,19 @@ land() {
 
     log "landing $branch from $wt onto $default"
     take_lock "$main"
-    # The claim carries the description's path, the machinery assertion and the
-    # --untested reason, so a run that dies after giving them is swept without any
-    # being repeated.
-    local claim; claim="$(claim_file "$gitdir")"
+    # The claim carries the description's path, the machinery assertion, the
+    # --untested reason and the conflict findings settled by word, so a run that dies
+    # after giving them is swept without any being repeated.
+    local claim _l; claim="$(claim_file "$gitdir")"
     if [[ -n "$claim" ]] && grep -qx 'machinery-verified' "$claim" 2>/dev/null; then MACHINERY_VERIFIED=1; fi
     if [[ -z "$UNTESTED_REASON" && -n "$claim" ]]; then UNTESTED_REASON="$(sed -n 's/^untested: //p' "$claim" | head -1)"; fi
+    if [[ -z "$CONFLICT_SETTLED" && -n "$claim" ]]; then CONFLICT_SETTLED="$(sed -n 's/^conflict-settled: //p' "$claim")"; fi
     if (( ! DRY_RUN )); then
         {
             if [[ -n "$CONTEXT_FILE" ]]; then echo "context: $CONTEXT_FILE"; fi
             if [[ "$MACHINERY_VERIFIED" == "1" ]]; then echo machinery-verified; fi
             if [[ -n "$UNTESTED_REASON" ]]; then echo "untested: $UNTESTED_REASON"; fi
+            while IFS= read -r _l; do if [[ -n "$_l" ]]; then echo "conflict-settled: $_l"; fi; done <<< "$CONFLICT_SETTLED"
         } > "$marker"
         # COMPAT 0001 (remove after 2027-03-13) — the claim above replaces one written under the old name.
         rm -f "$gitdir/persist-requested"
@@ -928,6 +976,10 @@ land() {
         gate_line skipped "Authoring review" "not run — this repository has no authoring review"
     fi
     rm -f "$lens_file"
+
+    # ---- domain conflicts ------------------------------------------------------
+    # After the authoring review, which may still reword a page.
+    domain_conflicts "$wt" "$base" "$target_label"
 
     # ---- the verification gate's rows ------------------------------------------
     if [[ -n "$(gated_paths "$wt" "$base")" ]]; then gate_line passed "Behavioral run" "the runs that cover the change are below"
@@ -1082,7 +1134,7 @@ sweep() {
     base="$(base_ref "$main" "$default")"
     # Vouching for machinery or standing in for a run is an author's act, never the
     # sweep's: only a claim that carried the flag counts (see land).
-    MACHINERY_VERIFIED=0; UNTESTED_REASON=""
+    MACHINERY_VERIFIED=0; UNTESTED_REASON=""; CONFLICT_SETTLED=""
 
     local failed=0 landed=0 skipped=0 stale=0 waiting=0 path branch gitdir reason age claimed untested claim
     while IFS='|' read -r path branch; do
@@ -1167,7 +1219,7 @@ main() {
     set -- ${passthrough[@]+"${passthrough[@]}"}
     while [[ $# -gt 0 ]]; do
         case "$1" in
-            -m|--message|--timeline|--author|--title|--context|--repo|"$UNTESTED_FLAG")
+            -m|--message|--timeline|--author|--title|--context|--repo|"$UNTESTED_FLAG"|"$CONFLICT_FLAG")
                 [[ $# -ge 2 && -n "$2" ]] || die "$1 needs a value" 2 ;;
         esac
         case "$1" in
@@ -1182,6 +1234,7 @@ main() {
             --dry-run)      DRY_RUN=1; shift ;;
             "$MACHINERY_FLAG") MACHINERY_VERIFIED=1; shift ;;
             "$UNTESTED_FLAG")  UNTESTED_REASON="$2"; shift 2 ;;
+            "$CONFLICT_FLAG")  CONFLICT_SETTLED="${CONFLICT_SETTLED:+$CONFLICT_SETTLED$'\n'}$2"; shift 2 ;;
             -h|--help)      usage; exit 0 ;;
             *)              echo "land: unknown argument: $1" >&2; usage >&2; exit 2 ;;
         esac

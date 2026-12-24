@@ -69,9 +69,15 @@ Every non-obvious claim gets a short provenance note in parentheses — where it
 
 ## Gaps and conflicts
 
-Don't silently drop an unanswered question or paper over a contradiction. Keep an `open-questions.md` in the area for: things newer evidence contradicts, findings that need human judgment, and references to things not yet documented.
+A domain keeps no list of what is unknown or disputed. A page states what its sources show, attributed and scoped, and a line that only records remaining work ("not checked", "to be decided", "not documented") is not written. The test for a line: would a reader do something differently because of it? "The pump has no spare" tells whoever maintains it not to look for one, so it is a fact. A statement nobody checked is written neither as a fact nor as a task: narrow the page to what was read ("covers the hand tools").
 
-Every item opens with the date it was raised, in parentheses and ISO (`- (2026-07-21) Does …`), so an answered one that lingers shows its age. A reworded item keeps its date. An item a page of the domain already answers is closed, with that page as the citation, whatever the session was about.
+A contradiction between sources is settled, not recorded:
+
+- **By what the sources are.** Code beats a page about it, a later dated and attributed statement beats an earlier one, and the page that owns a fact beats a copy.
+- **By the person present**, when that does not settle it, asked one question at a time. An answer they keep against contrary evidence is a fact of its own, written as [`grill.md`](grill.md) § Challenge discipline says.
+- **With nobody present**, a new statement the sources dispute is left out, and lines already on the pages that disagree stay as they are.
+
+What a run could not settle goes into that run's workspace, never into the domain; an item that waits on a person can also go to the needs-human ledger ([`needs-human.md`](needs-human.md)). No line is added to a domain's `open-questions.md`: the validator refuses one. An item in such a file is deleted once a page answers it.
 
 ## Don't duplicate drift-prone facts
 
