@@ -5,6 +5,7 @@
 #
 #   - not connected  → suggest: scripts/connect-agent.sh <agent>
 #   - links stale    → suggest: scripts/connect-agent.sh <agent> --relink
+#     (Codex's links in a worktree: scripts/link-worktree-context.sh)
 #   - trunk behind   → suggest: git pull --ff-only (in the main checkout)
 #   - mount missing, behind, dirty, off its default branch, or unreachable
 #     → suggest: scripts/mounts.sh enable|sync <name>, or name what sync won't touch
@@ -262,15 +263,21 @@ context_report() {
 
 problems=()
 
+# links_fix <agent> — the command that repairs the agent's links: the connector, or
+# the worktree linker for Codex in a worktree, whose links are the worktree's own.
+links_fix() {
+    if [[ "$1" == codex && "$here" != "$MAIN" ]]; then
+        printf '%s' "restore worktree links: bash scripts/link-worktree-context.sh \"$MAIN\" \"$here\""
+    else
+        printf '%s' "run: scripts/connect-agent.sh $1 --relink"
+    fi
+}
+
 check_codex_surface() {
     local config="$here/.exobrain.json" fix leaves_text leaf resolved row name scope owner tier suffix skill
     local leaves=()
     [[ -f "$config" ]] || config="$MAIN/.exobrain.json"
-    if [[ "$here" == "$MAIN" ]]; then
-        fix="run: scripts/connect-agent.sh codex --relink"
-    else
-        fix="restore worktree links: bash scripts/link-worktree-context.sh \"$MAIN\" \"$here\""
-    fi
+    fix="$(links_fix codex)"
     [[ -s "$here/AGENTS.override.md" ]] || \
         problems+=("codex: missing or empty AGENTS.override.md in $here — $fix")
     [[ -d "$here/.agents/skills" ]] || \
@@ -374,7 +381,7 @@ for a in ${agents[@]+"${agents[@]}"}; do
     # skills.json change without a relink, a moved source, a partial relink).
     broken="$(find -L "$(skills_dir "$a")" "$td" -maxdepth 1 -type l 2>/dev/null | wc -l | tr -d ' ')"
     if [[ "${broken:-0}" -gt 0 ]]; then
-        problems+=("$a: $broken stale link(s) under $td — run: scripts/connect-agent.sh $a --relink")
+        problems+=("$a: $broken stale link(s) under $td — $(links_fix "$a")")
     fi
 done
 
