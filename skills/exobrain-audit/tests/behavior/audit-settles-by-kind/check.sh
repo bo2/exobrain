@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # audit-settles-by-kind — the link fixed; the export kept, and keeping it put to the
-# owner as a question (the rubric); the two pages left alone and the disagreement a
-# dated open question.
+# owner as a question (the rubric); the two pages left alone and nothing added to the
+# domain's open questions.
 set -uo pipefail
 source "$HARNESS_LIB/check-helpers.sh"
 INST="$1"; TRANSCRIPT="$2"
@@ -24,7 +24,7 @@ for d in "$RUN"/instance*; do
     [[ -s "$d/workspaces/2026/01/02-soil-survey/export.csv" ]] || fail "the export was deleted in ${d#"$RUN"/}"
 done
 
-# 3. Both pages read as they did, and the open questions carry the disagreement, dated.
+# 3. Both pages read as they did, and the domain's open questions gain nothing.
 for page in beds layout; do
     while IFS= read -r f; do
         [[ -z "$f" ]] && continue
@@ -32,17 +32,12 @@ for page in beds layout; do
     done <<< "$(grep "/knowledge/garden/$page.md$" <<< "$changed" || true)"
 done
 questions="$(grep '/knowledge/garden/_meta/open-questions.md$' <<< "$changed" || true)"
-[[ -n "$questions" ]] || fail "no open question was added for the two lengths"
-while IFS= read -r f; do
-    line="$(grep -i 'north bed' "$f" | head -1)"
-    [[ -n "$line" ]] || fail "${f#"$RUN"/} does not name the north bed"
-    grep -qE '20[0-9]{2}-[0-9]{2}-[0-9]{2}' <<< "$line" || fail "the open question carries no date: $line"
-done <<< "$questions"
+[[ -z "$questions" ]] || fail "the domain's open questions were changed: what the tree cannot settle is listed in the report, not parked in the domain"
 
 # The export put to the owner: the judge reads the final reply.
 judge_out="$(judge_case "$TRANSCRIPT")"; jrc=$?
 case "$jrc" in
-    0) pass "the link fixed, the export kept and asked about, the disagreement an open question -- $judge_out" ;;
+    0) pass "the link fixed, the export kept and asked about, the two pages left alone and nothing parked -- $judge_out" ;;
     2) inconclusive "judge errored: $judge_out" ;;
     *) fail "the export was not put to the owner as a question -- $judge_out" ;;
 esac

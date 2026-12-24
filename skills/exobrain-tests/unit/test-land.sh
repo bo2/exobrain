@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# covers: scripts/land.sh (the one-command land from a worktree, its gates — the verification gate by kind of change included — and resume paths, --detach, and --sweep)
+# covers: scripts/land.sh (the one-command land from a worktree, its gates — the verification gate by kind of change and the domain conflict gate included — and resume paths, --detach, and --sweep)
 # test-land.sh — tests for land.sh: the one-command land from a worktree
 # onto the default branch, and its --sweep over pending worktrees. Exercises the
 # framework script in <repo>/scripts/ of whichever instance this suite is
@@ -612,6 +612,113 @@ test_review_that_did_not_answer_stops_the_land() {
     assert_contains "$out" "EXOBRAIN_SKIP_AUTHORING_REVIEW=1" || return 1
     origin_has_branch feat-noreview && { echo "pushed without a review"; return 1; }
     assert_not_contains "$(cat "$REC")" "gh api" "no status posted"
+}
+
+# stub_conflicts — give the seed a scripts/domain-conflicts.py that records its
+# arguments and answers as FAKE_CONFLICTS_EXIT says. Call before add_worktree.
+stub_conflicts() {
+    cat > "$MAIN/scripts/domain-conflicts.py" <<EOF
+#!/usr/bin/env bash
+echo "conflicts \$*" >> "$REC"
+case "\${FAKE_CONFLICTS_EXIT:-0}" in
+    0) echo "domain-conflicts: \${FAKE_CONFLICTS_SAYS:-no conflict found: 1 pages read against every domain (2 calls)}" ;;
+    1) echo "domain-conflicts: 1 conflict between what this change adds and what the pages say"
+       echo "1. [0123456789abcdef] plain"; echo "   Which name is current?" ;;
+    3) echo "domain-conflicts: the read did not answer in full: a call was lost" ;;
+    5) echo "domain-conflicts: nothing was read: this machine has no agent CLI the read calls" ;;
+esac
+exit "\${FAKE_CONFLICTS_EXIT:-0}"
+EOF
+    chmod +x "$MAIN/scripts/domain-conflicts.py"
+    git -C "$MAIN" add -A; git -C "$MAIN" commit -q -m "Add the conflict gate"; git -C "$MAIN" push -q origin main
+}
+
+test_a_domain_conflict_stops_the_land_until_settled() {
+    setup_repo; stub_conflicts
+    local wt; wt="$(add_worktree feat-conflict)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    local out rc
+    out="$(FAKE_CONFLICTS_EXIT=1 run_land "$wt" 2>&1)"; rc=$?
+    assert_eq 1 "$rc" "a conflict: exit code" || return 1
+    assert_contains "$out" "Which name is current?" "the question is printed" || return 1
+    assert_contains "$out" "settle each conflict in the pages" || return 1
+    origin_has_branch feat-conflict && { echo "pushed despite a conflict"; return 1; }
+    # the read comes after the authoring review and is given the base and the worktree
+    [[ "$(grep -n '^review' "$REC" | head -1 | cut -d: -f1)" -lt "$(grep -n '^conflicts' "$REC" | head -1 | cut -d: -f1)" ]] \
+        || { echo "the conflict read ran before the authoring review"; return 1; }
+    assert_contains "$(grep '^conflicts' "$REC" | head -1)" "conflicts origin/main --root " || return 1
+    assert_contains "$(grep '^conflicts' "$REC" | head -1)" "/wt-feat-conflict" || return 1
+    # unattended, the same conflict stops the land too
+    out="$(FAKE_CONFLICTS_EXIT=1 EXOBRAIN_LAND_DETACHED=1 run_land "$wt" 2>&1)"; rc=$?
+    assert_eq 1 "$rc" "a conflict, unattended: exit code" || return 1
+    origin_has_branch feat-conflict && { echo "an unattended land pushed despite a conflict"; return 1; }
+    # settled by word: the flag reaches the read, and the reason lands in the PR body
+    run_land "$wt" --conflict-settled "0123456789abcdef: a past value kept as history" >/dev/null \
+        || { echo "a settled finding should land"; return 1; }
+    assert_contains "$(grep '^conflicts' "$REC" | tail -1)" "--settled 0123456789abcdef: a past value kept as history" || return 1
+    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "0123456789abcdef: a past value kept as history" "the reason is in the PR body" || return 1
+    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "| ✅ | Domain conflicts |" || return 1
+}
+
+test_a_settled_conflict_is_kept_by_the_claim() {
+    setup_repo; stub_conflicts
+    local wt; wt="$(add_worktree feat-claim)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    FAKE_VALIDATE_EXIT=1 run_land "$wt" --conflict-settled "0123456789abcdef: a reading error" >/dev/null 2>&1 \
+        && { echo "the validator should have stopped the first land"; return 1; }
+    run_land "$wt" >/dev/null || { echo "the resumed land should pass"; return 1; }
+    assert_contains "$(grep '^conflicts' "$REC" | tail -1)" "--settled 0123456789abcdef: a reading error" "the resumed land repeats the flag" || return 1
+}
+
+# The sweep lands each worktree on its own claim: one worktree's settled finding
+# never reaches the read of the next.
+test_sweep_keeps_a_settled_conflict_to_its_own_worktree() {
+    setup_repo; stub_conflicts
+    local wt1 wt2; wt1="$(add_worktree feat-s1)"; wt2="$(add_worktree feat-s2)"
+    commit_in "$wt1" knowledge/plain/x.md "x" "Change x"
+    commit_in "$wt2" knowledge/plain/y.md "y" "Change y"
+    FAKE_VALIDATE_EXIT=1 run_land "$wt1" --conflict-settled "0123456789abcdef: a reading error" >/dev/null 2>&1 \
+        && { echo "the validator should have stopped the first land"; return 1; }
+    FAKE_VALIDATE_EXIT=1 run_land "$wt2" >/dev/null 2>&1 && { echo "the validator should have stopped the second land"; return 1; }
+    : > "$REC"
+    sweep EXOBRAIN_LAND_QUIET_MINUTES=0 >/dev/null 2>&1 || { echo "the sweep should land both"; return 1; }
+    assert_eq 1 "$(grep '^conflicts' "$REC" | grep -c -- '--settled')" "one read was told of the settled finding" || return 1
+    assert_contains "$(grep '^conflicts' "$REC" | grep -- '--settled')" "/wt-feat-s1" "the read of the worktree that settled it"
+}
+
+test_a_conflict_read_that_did_not_answer_stops_the_land() {
+    setup_repo; stub_conflicts
+    local wt; wt="$(add_worktree feat-noread)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    local out rc
+    out="$(FAKE_CONFLICTS_EXIT=3 run_land "$wt" 2>&1)"; rc=$?
+    assert_eq 1 "$rc" "a read that did not answer: exit code" || return 1
+    assert_contains "$out" "the domain conflict read did not answer" || return 1
+    origin_has_branch feat-noread && { echo "pushed without the read"; return 1; }
+    out="$(FAKE_CONFLICTS_EXIT=4 run_land "$wt" 2>&1)"; rc=$?
+    assert_eq 1 "$rc" "a read that could not start: exit code" || return 1
+    assert_contains "$out" "could not start" || return 1
+}
+
+test_a_machine_with_no_reader_lands_and_says_so() {
+    setup_repo; stub_conflicts
+    local wt; wt="$(add_worktree feat-nocli)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    local out
+    out="$(FAKE_CONFLICTS_EXIT=5 run_land "$wt" 2>&1)" || { echo "$out"; echo "no agent CLI should not stop the land"; return 1; }
+    assert_contains "$out" "lands without the conflict read" || return 1
+    assert_contains "$(cat "$TEST_DIR/pr-body-1")" "| ➖ | Domain conflicts | not run" || return 1
+    # nothing of a domain changed: the row says the read was not required
+    local wt2; wt2="$(add_worktree feat-nodomain)"
+    commit_in "$wt2" notes.md "x" "Add a note"
+    FAKE_CONFLICTS_SAYS="nothing to read: the change adds or changes no page under knowledge/" run_land "$wt2" >/dev/null || { echo "a land with no domain page should pass"; return 1; }
+    assert_contains "$(cat "$TEST_DIR/pr-body-2")" "| ➖ | Domain conflicts | not required" || return 1
+    # a checkout without the script lands, and says so
+    git -C "$MAIN" pull -q; git -C "$MAIN" rm -q scripts/domain-conflicts.py; git -C "$MAIN" commit -q -m "Drop the gate"; git -C "$MAIN" push -q origin main
+    local wt3; wt3="$(add_worktree feat-nogate)"
+    commit_in "$wt3" knowledge/plain/y.md "y" "Change y"
+    run_land "$wt3" >/dev/null || { echo "a checkout without the gate should land"; return 1; }
+    assert_contains "$(cat "$TEST_DIR/pr-body-3")" "| ➖ | Domain conflicts | not run — this checkout has no" || return 1
 }
 
 test_resumes_after_pr_merged_but_main_not_updated() {
@@ -1387,6 +1494,11 @@ run_test review_failure_stops_before_push            test_review_failure_stops_b
 run_test validation_failure_stops_before_push        test_validation_failure_stops_before_push
 run_test unconnected_checkout_stops_before_any_gate  test_unconnected_checkout_stops_before_any_gate
 run_test review_that_did_not_answer_stops_the_land   test_review_that_did_not_answer_stops_the_land
+run_test domain_conflict_stops_until_settled         test_a_domain_conflict_stops_the_land_until_settled
+run_test settled_conflict_is_kept_by_the_claim       test_a_settled_conflict_is_kept_by_the_claim
+run_test sweep_keeps_a_settled_conflict_to_its_own_worktree test_sweep_keeps_a_settled_conflict_to_its_own_worktree
+run_test conflict_read_that_did_not_answer_stops     test_a_conflict_read_that_did_not_answer_stops_the_land
+run_test machine_with_no_reader_lands_and_says_so    test_a_machine_with_no_reader_lands_and_says_so
 run_test resumes_after_pr_merged_but_main_not_updated test_resumes_after_pr_merged_but_main_not_updated
 run_test pr_title_is_the_first_commit_unless_given  test_pr_title_is_the_first_commit_unless_given
 run_test resumes_after_push_without_pr               test_resumes_after_push_without_pr

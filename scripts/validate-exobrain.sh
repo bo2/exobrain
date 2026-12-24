@@ -29,6 +29,8 @@
 #     instance that mounts it. Diff-scoped like the path check below.
 #   - A Markdown link from a file outside workspaces/ into a dated workspace, in
 #     the lines a branch adds (TIMELINE.md and feed cards exempt).
+#   - A line a branch adds to an open-questions.md outside workspaces/, or such a
+#     file it creates; deleting an item passes.
 #   - A relative Markdown link, anywhere in the tree, whose target is no file of
 #     the repository (scripts/broken-links.py). Whole-tree.
 #   - A path or a name the branch deletes or renames that the tree still mentions
@@ -817,6 +819,24 @@ if [[ -n "$default_ref" && -f "$INSTANCE_DIR/scripts/skills-registry.sh" ]] \
     if (( _cite_unchecked > 0 )) && ! $QUIET; then
         echo "note: $_cite_unchecked mount citation(s) not checked — the mount is not enabled on this machine"
     fi
+fi
+
+# ---------------------------------------------------------------------------
+# Open questions — a knowledge domain keeps no list of what is unknown or disputed
+# (knowledge/exobrain/authoring.md § Gaps and conflicts): a branch adds no line to
+# an open-questions.md outside workspaces/, and creates none. Deleting an item
+# passes, and a blank line added counts for nothing.
+# ---------------------------------------------------------------------------
+if [[ -n "$default_ref" ]]; then
+    while IFS= read -r f; do
+        [[ "${f##*/}" == "open-questions.md" ]] || continue
+        case "$f" in workspaces/*|tmp/*|_raw/*|*/_raw/*) continue ;; esac
+        [[ -f "$REPO_DIR/$f" ]] || continue
+        n_parked="$(added_lines "$f" | grep -cvE '^[0-9]+:[[:space:]]*$' || true)"
+        if (( n_parked > 0 )); then
+            record "$n_parked line(s) added to an open-questions file — settle it, or list it in the run's workspace (knowledge/exobrain/authoring.md § Gaps and conflicts): $f"
+        fi
+    done < <(changed_files)
 fi
 
 # ---------------------------------------------------------------------------

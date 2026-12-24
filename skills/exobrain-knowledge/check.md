@@ -1,6 +1,6 @@
 # Domain — check mode
 
-Read a domain's prose whole and find what in it does not hold: statements that contradict each other, that say more than their source or name none, conclusions that go past what the pages show, and questions the domain should answer and does not. No new input comes in. What the facts settle is fixed, and the rest becomes dated open questions for a [`curate`](curate.md) session. It runs with or without a human present.
+Read a domain's prose whole and find what in it does not hold: statements that contradict each other, that say more than their source or name none, conclusions that go past what the pages show, and questions the domain should answer and does not. No new input comes in. What the facts settle is fixed, the curator is asked what turns on weight, and what is left goes into the run's workspace. It runs with or without a human present.
 
 Arguments: `<domain>`, and optionally one folder or page of it.
 
@@ -42,9 +42,9 @@ In a technical domain the reader is told the shapes synthesized prose goes wrong
 
 ## 5. Settle
 
-- **What the facts settle, fix in place.** A source says a thing or does not, a figure is this or that. Between two lines, code beats a page about it, a later dated and attributed line beats an earlier one, and the page that owns a fact beats a copy. A pending line whose outcome the repository shows becomes the current state. Reword to what the source carries: narrow the subject, split the bundled claim. An unsourced statement is not deleted for that: find its source, or leave it and list it.
-- **A claim that goes** leaves an open question saying what would bring it back.
-- **What turns on weight goes to the curator:** which word fits a count, which way a conclusion points, what may be left out. One or two plain sentences with both sides and what changes either way. With the curator present, ask one at a time ([`grill.md`](../../knowledge/exobrain/grill.md)); otherwise write each under `## Flagged YYYY-MM-DD` in `_meta/open-questions.md`.
+- **What the facts settle, fix in place.** A source says a thing or does not, a figure is this or that. Between two lines, the order of [`authoring.md`](../../knowledge/exobrain/authoring.md) § Gaps and conflicts decides. A pending line whose outcome the repository shows becomes the current state. Reword to what the source carries: narrow the subject, split the bundled claim. An unsourced statement is not deleted for that: find its source, or leave it and list it.
+- **A claim that goes** is listed in the run's workspace with what would bring it back.
+- **What turns on weight goes to the curator:** which word fits a count, which way a conclusion points, what may be left out. One or two plain sentences with both sides and what changes either way. With the curator present, ask one at a time ([`grill.md`](../../knowledge/exobrain/grill.md)); otherwise list each in the run's workspace.
 - **A change of wording lands. A change to what the domain concludes waits for the curator's read.**
 - **A verdict or a figure you worded yourself** is set against its source before it is written into a page.
 

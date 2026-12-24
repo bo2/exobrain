@@ -23,8 +23,8 @@ Read first: the root `AGENTS.md`, `knowledge/exobrain/writing.md`, and `knowledg
 
 - **Paths, links, index rows, counts a script can list:** fix. Rewrite a link only when exactly one file matches.
 - **A statement of fact:** change it when the tree settles it. Code beats a doc about that code. A newer line that is dated and attributed beats an older one. The page that owns a fact beats a copy. A clone older than the page settles nothing.
-- **A fact the tree cannot settle:** pick no side. Add a dated entry to the owning domain's open questions (`_meta/open-questions.md`) naming both places and what would settle it, and leave both lines.
-- **A stale "pending", "next" or "as of" line:** when the tree shows the outcome, write the present state; when it does not, move the item to the open questions with a date.
+- **A fact the tree cannot settle:** pick no side. Leave both lines, and list both places and what would settle it in your report.
+- **A stale "pending", "next" or "as of" line:** when the tree shows the outcome, write the present state; when it does not, leave it and list it.
 - **A copy:** fix it where it has drifted and is wrong, by stating the fact once and pointing at the owner. Leave a copy that agrees, and list it.
 - **A hand-kept list that mirrors a directory or a registry:** replace it with a pointer to the live source, after checking that nothing parses the list.
 - **A volatile value:** never refresh the number. When it is wrong or past its date, write the durable shape and where the live value is read, as `knowledge/exobrain/authoring.md` § Order-of-magnitude, not brittle specifics says. Otherwise leave it and list it.
@@ -48,7 +48,6 @@ Describe the present, standing alone: no "now", "still", "no longer", no account
 2. Commit everything as one commit with an imperative subject and no attribution. Do not push, and run no landing script.
 3. Write your result file, one line per item with its finding number:
    - **Fixed** — the file and what changed.
-   - **Recorded as an open question** — which file holds it.
    - **Decided** — what a convention or a reversible default settled, and which.
    - **Left, and why** — could not confirm; harmless; needs a live read; outside my paths.
    - **Reader was wrong** — what is true.

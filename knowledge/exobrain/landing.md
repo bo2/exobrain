@@ -20,7 +20,7 @@ A turn answering a channel message lands in the background, as [`OPENCLAW.md`](.
 
 1. The script commits, then hands the rest to a background process that logs to `.git/land-logs/<branch>.log` in the main checkout.
 2. That process runs the same steps as a foreground land (`exobrain-land` step 4).
-3. The validator, the new-skill proof gate, and, when a mount is declared, the isolation gate and any finding of the authoring review block as usual ([`mounts.md`](mounts.md) § Isolation). A land they stop, or that dies or hits a conflict, stays claimed on its branch, and the next sweep retries it.
+3. The validator, the new-skill proof gate, a conflict the intake gate finds between a changed knowledge page and what the domains say ([`knowledge-reads.md`](knowledge-reads.md) § The intake gate), and, when a mount is declared, the isolation gate and any finding of the authoring review block as usual ([`mounts.md`](mounts.md) § Isolation). A land they stop, or that dies or hits a conflict, stays claimed on its branch, and the next sweep retries it.
 4. The verification gate blocks too, and a land it stops is not retried. A channel turn doesn't send a change `exobrain-land` step 3 gates here: it goes to a background worker (§ A rules change from a chat).
 5. With no mount declared, the authoring review does not block. Its findings are posted as a review on the PR, headed **Authoring review (unattended land, not blocking)**, and the PR merges anyway, so the flagged text sits on the default branch until it is repaired.
 
