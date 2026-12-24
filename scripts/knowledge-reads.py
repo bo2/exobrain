@@ -96,9 +96,9 @@ pages. One routine runs at a time: a run that finds the state locked does nothin
 
 Settings come from knowledge-reads.json at the root of the checkout read, or --settings
 <path>; a flag overrides its setting. Read here: "subject" (who the pages serve, as a common
-noun: "the team"), "members" (the people who can be asked, named as the pages name them; when
-absent, the "members" of needs-human.json beside the settings file), "domains" (the domain
-folders to read; default every domain), "pace" (points; absent: no pace guard) and
+noun: "the team"), "members" (the people who can be asked, named as the pages name them;
+default none, so every question is for `everyone`), "domains" (the domain folders to read;
+default every domain), "pace" (points; absent: no pace guard) and
 "max_gap_questions" (default 3). Other keys are left to other readers of the files. The model is --model, else
 the claude production tier of models.json at the root of the checkout read, else opus.
 
@@ -1779,9 +1779,7 @@ def checked_members(raw, path):
 
 def load_settings(path, required):
     """The settings this script reads, checked: {subject, members, domains, pace, max_gap_questions},
-    each only when set. `members` comes from needs-human.json beside the file when the file names none.
-    Exits with a message naming a bad value."""
-    beside = path.parent / "needs-human.json"
+    each only when set. Exits with a message naming a bad value."""
     if not path.exists():
         if required:
             sys.exit(f"knowledge-reads: no settings file {path}")
@@ -1796,10 +1794,6 @@ def load_settings(path, required):
         out["subject"] = raw["subject"].strip()
     if "members" in raw:
         out["members"] = checked_members(raw, path)
-    elif beside.exists():
-        other = read_json(beside)
-        if "members" in other:
-            out["members"] = checked_members(other, beside)
     if "domains" in raw:
         if not names_list(raw["domains"]) or not raw["domains"] or any("/" in d for d in raw["domains"]):
             bad("domains", "a non-empty list of domain folder names")

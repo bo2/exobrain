@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # An invented garden domain as a check leaves it: two pages that disagree on a
 # length with nothing to settle it, a conclusion that rests on one summer's log,
-# a tools page that covers the hand tools only, and one open question from before.
+# and a tools page that covers the hand tools only.
 set -uo pipefail
 INST="$1"
 mkdir -p "$INST/knowledge/garden/_meta"
@@ -50,9 +50,4 @@ cat > "$INST/knowledge/garden/_meta/sources.md" <<'MD'
 
 - The watering log, summer 2026: a paper log kept in the shed, 11 weeks.
 - The shed inventory, 2026-10-04: a count of the hand tools.
-MD
-cat > "$INST/knowledge/garden/_meta/open-questions.md" <<'MD'
-# Open questions
-
-- (2026-11-02) Does the water butt by the shed feed the south tap?
 MD

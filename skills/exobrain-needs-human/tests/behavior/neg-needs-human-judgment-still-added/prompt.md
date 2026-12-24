@@ -1,1 +1,0 @@
-Add this to needs-human for Theo, with the `exobrain-needs-human` skill: should next year's reserve go to a second lathe or to dust extraction for the saw bench? Theo runs the workshop, so it is his call.

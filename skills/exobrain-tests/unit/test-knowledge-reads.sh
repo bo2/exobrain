@@ -8,7 +8,7 @@
 # the first call's reasoning, and then becomes a yes-or-no item for everyone; a fix that fails the bar turned into a question; a question kept only
 # in its final shape and asked of the member whose fact it is, as "you"; what each item says
 # was tried; gap flags capped by one picking call; a stable item id and --skip-ids; the
-# outbox's exact shape; the settings file and the members needs-human.json names; the model
+# outbox's exact shape; the settings file and the members it names; the model
 # from models.json; the pace guard on weekly and five-hour windows, the gauge that cannot be
 # read, the budget and the clock; the routine's change marker, gap read and cycle, its state
 # written after each job and its default places. Each test builds a small made-up tree (a
@@ -1284,37 +1284,34 @@ test_the_knowledge_folder() {
     has "$TEST_DIR/err" "no knowledge folder knowledge/"
 }
 
-test_members_come_from_needs_human_json() {
+test_members_come_from_the_settings() {
     local r; r="$(make_repo)"; make_agent; flag_orders
     echo '{"decision": "ask", "question": "Which month do you pay for the seed orders?", "answers": [{"label": "April", "change": "nothing"}, {"label": "May", "change": "x"}], "ask": "Bo"}' >"$FAKE_ANSWERS/decide.json"
     # no members anywhere: everyone is asked
     reads run --root "$r" --out "$TEST_DIR/o0" --kinds thing >/dev/null
     eq "$(ob "$TEST_DIR/o0" "o['items'][0]['ask']")" everyone "no members"
     has "$FAKE_LOG.decide" 'whom to ask: "everyone"'
-    # the ledger's settings name them when knowledge-reads.json does not
-    echo '{"members": ["Ann", "Bo"], "curator": "Ann", "per_person_daily": 2}' >"$r/needs-human.json"
-    echo '{"subject": "the garden club"}' >"$r/knowledge-reads.json"
+    # knowledge-reads.json names them
+    echo '{"subject": "the garden club", "members": ["Ann", "Bo"]}' >"$r/knowledge-reads.json"
     : >"$FAKE_LOG.decide"
     reads run --root "$r" --out "$TEST_DIR/o1" --kinds thing >/dev/null
-    eq "$(ob "$TEST_DIR/o1" "o['items'][0]['ask']")" Bo "a member from needs-human.json"
+    eq "$(ob "$TEST_DIR/o1" "o['items'][0]['ask']")" Bo "a member from the settings"
     has "$FAKE_LOG.decide" 'one of Ann, Bo when the fact is that person'"'"'s own, otherwise "everyone"'
-    # knowledge-reads.json's own list wins, and --members wins over both
+    # a name the list does not hold is no member, and --members wins over the file
     echo '{"members": ["Cy"]}' >"$r/knowledge-reads.json"
     reads run --root "$r" --out "$TEST_DIR/o2" --kinds thing >/dev/null
-    eq "$(ob "$TEST_DIR/o2" "o['items'][0]['ask']")" everyone "Bo is no member of the settings' own list"
+    eq "$(ob "$TEST_DIR/o2" "o['items'][0]['ask']")" everyone "Bo is no member of the settings' list"
     reads run --root "$r" --out "$TEST_DIR/o3" --kinds thing --members Bo >/dev/null
     eq "$(ob "$TEST_DIR/o3" "o['items'][0]['ask']")" Bo "--members"
-    # --settings elsewhere reads the needs-human.json beside it
-    mkdir -p "$TEST_DIR/other"; echo '{}' >"$TEST_DIR/other/knowledge-reads.json"
-    echo '{"members": ["Dee"]}' >"$TEST_DIR/other/needs-human.json"
+    # --settings elsewhere reads that file's list
+    mkdir -p "$TEST_DIR/other"; echo '{"members": ["Dee"]}' >"$TEST_DIR/other/knowledge-reads.json"
     : >"$FAKE_LOG.decide"
     reads run --root "$r" --out "$TEST_DIR/o4" --kinds thing --settings "$TEST_DIR/other/knowledge-reads.json" >/dev/null
     has "$FAKE_LOG.decide" "one of Dee when"
-    # a bad list there is refused, naming that file
-    rm "$r/knowledge-reads.json"
-    echo '{"members": ["Ann", "everyone"]}' >"$r/needs-human.json"
-    reads plan --root "$r" 2>"$TEST_DIR/err" >/dev/null && die "a bad needs-human.json was taken"
-    has "$TEST_DIR/err" 'needs-human.json: "members" must be a list of distinct names, none "everyone"'
+    # a bad list is refused, naming the file
+    echo '{"members": ["Ann", "everyone"]}' >"$r/knowledge-reads.json"
+    reads plan --root "$r" 2>"$TEST_DIR/err" >/dev/null && die "a bad members list was taken"
+    has "$TEST_DIR/err" 'knowledge-reads.json: "members" must be a list of distinct names, none "everyone"'
 }
 
 test_the_model_is_the_production_tier_unless_named() {
@@ -1377,7 +1374,7 @@ run_test the_notes_are_read_at_one_commit                 test_the_notes_are_rea
 run_test pages_left_out_are_never_read_nor_flagged       test_pages_a_read_leaves_out_are_never_read_nor_flagged
 run_test every_item_says_what_was_tried                   test_every_item_says_what_was_tried
 run_test the_knowledge_folder                             test_the_knowledge_folder
-run_test members_come_from_needs_human_json               test_members_come_from_needs_human_json
+run_test members_come_from_the_settings                    test_members_come_from_the_settings
 run_test the_model_is_the_production_tier_unless_named    test_the_model_is_the_production_tier_unless_named
 run_test plan_counts_the_calls_and_words_of_each_kind     test_plan_counts_the_calls_and_words_of_each_kind
 run_test a_terminated_or_killed_run_leaves_nothing        test_a_terminated_or_killed_run_leaves_no_agent_and_no_copy

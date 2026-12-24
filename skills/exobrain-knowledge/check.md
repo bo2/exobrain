@@ -12,7 +12,7 @@ The reader sees every page at once: count the domain's words, leaving out `_raw/
 
 ## 2. Read with everything in view
 
-One reader on the production model (`models.json`), given every page, the README's scope and `_meta/open-questions.md`, and never a search for the nearest lines. It returns findings by class, each with the page's own words, its file and its heading:
+One reader on the production model (`models.json`), given every page and the README's scope, and never a search for the nearest lines. It returns findings by class, each with the page's own words, its file and its heading:
 
 | Class | What it is |
 |---|---|
@@ -24,7 +24,7 @@ One reader on the production model (`models.json`), given every page, the README
 | Argues further | A verdict, a conclusion or a rank that goes past the statements it leans on |
 | Negative | "No …", "never …", "only …": open until a counter-example has been searched for |
 | Stale summary | A README or an overview that says what its detail page no longer says |
-| Gap | A question the README's scope or a page raises and no page answers; an open question that a page already answers |
+| Gap | A question the README's scope or a page raises and no page answers |
 
 ## 3. Check the sources
 
