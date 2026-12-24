@@ -137,6 +137,9 @@ outside = os.environ.get("FAKE_OUTSIDE")
 if outside:                                               # a file tool used on this path, and what it returned
     if outside == "SPILL":
         outside = argv[argv.index("--add-dir") + 1] + "/big-result.txt"
+    elif outside == "SPILL_OTHER_SESSION":                # as the CLI saves one: the copy's project dir, its own session id
+        project = os.path.dirname(os.path.dirname(argv[argv.index("--add-dir") + 1]))
+        outside = project + "/00000000-0000-0000-0000-000000000000/tool-results/big.txt"
     print(json.dumps({"type": "assistant", "message": {"content": [
         {"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": outside}}]}}))
     print(json.dumps({"type": "user", "message": {"content": [
@@ -264,6 +267,9 @@ test_a_call_that_reads_outside_its_copy_is_discarded() {
     # the call's own spill file, and a read the CLI refused, are no outside read
     FAKE_OUTSIDE=SPILL reads run --root "$r" --out "$TEST_DIR/spill" --kinds folder --domains garden --no-decide >/dev/null
     eq "$(ob "$TEST_DIR/spill" "o['run']['lost'], o['run']['counts']['flags']")" "0 1" "own spill file"
+    # the CLI saves an oversized result under a session id of its own, not --session-id
+    FAKE_OUTSIDE=SPILL_OTHER_SESSION reads run --root "$r" --out "$TEST_DIR/spill2" --kinds folder --domains garden --no-decide >/dev/null
+    eq "$(ob "$TEST_DIR/spill2" "o['run']['lost'], o['run']['counts']['flags']")" "0 1" "spill file under the CLI's own session id"
     FAKE_OUTSIDE=/etc/hosts FAKE_OUTSIDE_REFUSED=1 reads run --root "$r" --out "$TEST_DIR/refused" --kinds folder --domains garden --no-decide >/dev/null
     eq "$(ob "$TEST_DIR/refused" "o['run']['lost'], o['run']['counts']['flags']")" "0 1" "a refused read"
     # the CLI is told to refuse such reads itself, and to keep no session
@@ -859,9 +865,10 @@ test_a_killed_routine_loses_at_most_the_job_it_was_on() {
     [[ "$rc" != 0 ]] || die "the run was not killed"
     local kept; kept="$(st "$TEST_DIR/state.json" "len(s['gaps']['round']['done'])")"
     (( kept >= 2 - ${ROUTINE_JOBS:-1} + 1 && kept <= 2 )) || die "jobs kept: $kept"
-    : >"$FAKE_LOG"
-    routine "$r" --out "$TEST_DIR/o2" --today 2031-01-01 >/dev/null
-    eq "$(count "$FAKE_LOG" '^gaps|')" "$((5 - kept))" "the gap jobs left"
+    # A log of its own for the second run: a call the killed run had just started outlives it
+    # (its own session) and still logs to the first run's file.
+    FAKE_LOG="$TEST_DIR/log2" routine "$r" --out "$TEST_DIR/o2" --today 2031-01-01 >/dev/null
+    eq "$(count "$TEST_DIR/log2" '^gaps|')" "$((5 - kept))" "the gap jobs left"
 }
 
 test_the_routine_asks_about_gaps_once_its_gap_read_is_whole() {

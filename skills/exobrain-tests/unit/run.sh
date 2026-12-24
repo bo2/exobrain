@@ -36,6 +36,15 @@ unset EXOBRAIN_SKIP_AUTHORING_REVIEW
 # A harness that runs the real exobrain-healthcheck.sh resolves the main checkout from a
 # worktree, and the healthcheck deletes its stale tmp/ scratch: no harness deletes it.
 export EXOBRAIN_SCRATCH_PRUNE=0
+# Harnesses point HOME at temp dirs. A `git` on PATH that is a wrapper finding the real
+# binary under $HOME then fails every git call, so git's own binary goes first on PATH.
+GIT_SHIM_DIR=""
+if real_git="$(git --exec-path 2>/dev/null)/git" && [ -x "$real_git" ]; then
+    GIT_SHIM_DIR="$(mktemp -d)"
+    ln -s "$real_git" "$GIT_SHIM_DIR/git"
+    export PATH="$GIT_SHIM_DIR:$PATH"
+    trap 'rm -rf "$GIT_SHIM_DIR"' EXIT
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 INSTANCE_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"   # repo root: unit→exobrain-tests→skills→root

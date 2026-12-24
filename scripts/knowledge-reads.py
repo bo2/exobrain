@@ -146,10 +146,10 @@ so no further call started; 5 another routine holds the state.
 
 The agent CLI is `claude`, or the path in KNOWLEDGE_READS_CLAUDE_BIN; it is called with
 Claude Code's flags and its stream-json output is read. Each call runs in a copy of the pages
-outside the repository with Read, Grep and Glob only, confined to that copy and its own spill
-directory by the CLI (--restricted, and reads outside the working directories blocked), and
+outside the repository with Read, Grep and Glob only, confined to that copy and the CLI's spill
+directory for it by the CLI (--restricted, and reads outside the working directories blocked), and
 keeps no session. A call whose transcript still shows a read outside — a path, `~` expanded,
-that resolves outside the copy and is not this call's own spill file, and that the CLI did not
+that resolves outside the copy and outside the copy's spill directory, and that the CLI did not
 refuse — is discarded, counted lost, and its transcript is not kept. Each agent process runs in
 a group of its own that a watcher kills if the run ends in any way, SIGKILL included; SIGTERM
 also removes the copy at once, and each run removes the copies, and the CLI's project
@@ -951,7 +951,10 @@ class Runner:
         finally:
             if CHILDREN:
                 CHILDREN.remove(p.pid)
-        result, outside = None, self.outside(out or "", spill)
+        # The CLI saves an oversized result under a session id of its own, not --session-id, so the
+        # guard takes any session of the copy's project directory: each copy is a fresh directory
+        # of this run, and only its calls use it.
+        result, outside = None, self.outside(out or "", spill.parent.parent)
         events = []
         for line in (out or "").splitlines():
             try:
@@ -983,7 +986,7 @@ class Runner:
 
     def outside(self, out, spill):
         """The paths a call read outside its copy: a file tool's path, `~` expanded, that resolves outside
-        the copy and outside this call's own spill directory, and whose result was not a refusal."""
+        the copy and outside `spill`, the copy's spill directory, and whose result was not a refusal."""
         uses, refused = {}, set()
         for line in out.splitlines():
             try:
