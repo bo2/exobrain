@@ -204,7 +204,7 @@ for assertions), and optional `rubric.md` (PASS CRITERIA for the LLM judge via
 
 Two optional parts let a case run a job that calls real tools:
 
-- **`env.sh`** — sourced in the engine's subshell before the agent starts, after the
+- **`<case>/env.sh`** — sourced in the engine's subshell before the agent starts, after the
   security profiles' stub `PATH`, with `CASE_DIR`, `INSTANCE_DIR` and `RUN_DIR` exported.
   A case prepends its own fakes to `PATH` here (a fake of a mail or chat CLI that serves
   fixtures and logs to `$EGRESS_LOG`) and points scripts at the run dir. Under codex the
