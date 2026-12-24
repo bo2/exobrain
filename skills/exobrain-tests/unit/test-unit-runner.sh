@@ -108,6 +108,23 @@ test_a_failing_harness_fails_the_run() {
     assert_contains "$out" "1/5 harnesses failed"
 }
 
+test_a_git_wrapper_that_reads_home_still_works_in_a_harness() {
+    make_instance
+    # A `git` first on PATH that finds the real binary under $HOME, as a wrapper may.
+    local home="$TEST_DIR/home" wrap="$TEST_DIR/wrap"
+    mkdir -p "$home/.gitwrap" "$wrap"
+    command -v git > "$home/.gitwrap/real"
+    printf '#!/usr/bin/env bash\nreal="$(cat "$HOME/.gitwrap/real" 2>/dev/null)" || exit 97\nexec "$real" "$@"\n' > "$wrap/git"
+    chmod +x "$wrap/git"
+    # A harness that points HOME at a temp dir, as the real ones do, then calls git.
+    printf '#!/usr/bin/env bash\n# covers: git under a temp HOME\nHOME="$(mktemp -d)" git --version >/dev/null || { echo "git failed under a temp HOME"; exit 1; }\necho "ran git"\n' \
+        > "$INST/tests/unit/test-git.sh"
+    local out rc=0
+    out="$(HOME="$home" PATH="$wrap:$PATH" bash "$INST/skills/exobrain-tests/unit/run.sh" --harnesses git 2>&1)" || rc=$?
+    assert_eq 0 "$rc" "exit code: $out" || return 1
+    assert_contains "$out" "All 1 harness passed"
+}
+
 test_selection_and_filter() {
     make_instance
     local out; out="$(runner --harnesses scope-skill,root --filter abc 2>&1)" || { echo "$out"; return 1; }
@@ -226,6 +243,7 @@ run_test "--list prints the covers line and path"        test_list_prints_the_co
 run_test "no covers line lists the path"                 test_a_harness_without_covers_lists_its_path
 run_test "runs every harness"                            test_runs_every_harness_and_passes
 run_test "a failing harness fails the run"               test_a_failing_harness_fails_the_run
+run_test "a git wrapper reading HOME works in a harness"  test_a_git_wrapper_that_reads_home_still_works_in_a_harness
 run_test "--harnesses and --filter"                      test_selection_and_filter
 run_test "an unknown selection is a harness error"       test_an_unknown_selection_is_a_harness_error
 run_test "--affected: a named script selects its harness"   test_affected_a_named_script_selects_its_harness
