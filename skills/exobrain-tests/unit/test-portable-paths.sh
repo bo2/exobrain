@@ -133,11 +133,37 @@ test_host_scope_is_held_to_it_too() {
 }
 
 echo -e "\n${BOLD}portable paths — validate-exobrain.sh${RESET}\n"
+test_non_ascii_filename_is_checked() {
+    # Git quotes a non-ASCII path ("\320\267…") unless core.quotePath is off, and the
+    # quoted form names no file in the tree — a check that reads it skips the file.
+    # The changed paths come through scripts/changed-paths.sh, which turns quoting off.
+    make_repo || return 1
+    printf 'The dump lives at /%s/someone/dev/dumps/x.sql on that box.\n' "$U" \
+        > "workspaces/2026/09/x/нотатки.md"
+    git add -A && git commit -qm change
+    local out; out="$(check)"
+    assert_contains "$out" "machine-specific absolute path" "a file with a non-ASCII name is checked" || return 1
+    assert_contains "$out" "x/нотатки.md:1" "and named verbatim" || return 1
+}
+
+test_missing_helper_is_a_violation() {
+    # Without the helper every diff-scoped check would pass vacuously.
+    make_repo || return 1
+    rm scripts/changed-paths.sh
+    printf 'The dump lives at /%s/someone/dev/dumps/x.sql on that box.\n' "$U" \
+        > workspaces/2026/09/x/README.md
+    git add -A && git commit -qm change
+    local out; out="$(check)"
+    assert_contains "$out" "missing scripts/changed-paths.sh" "the missing helper is reported" || return 1
+}
+
 run_test "an absolute /Users path is caught"            test_absolute_path_is_caught
 run_test "an absolute /home path is caught"             test_home_absolute_path_is_caught
 run_test "a relative path through home/ is not"         test_relative_path_through_a_home_directory_is_not_caught
 run_test "a /Users/<name>/ placeholder is not"          test_placeholder_form_is_not_caught
 run_test "a host scope is held to it too"               test_host_scope_is_held_to_it_too
+run_test "a file with a non-ASCII name is checked"      test_non_ascii_filename_is_checked
+run_test "a missing changed-paths helper is a violation" test_missing_helper_is_a_violation
 
 echo
 if [[ $TESTS_FAILED -gt 0 ]]; then

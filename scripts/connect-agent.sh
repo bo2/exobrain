@@ -1217,12 +1217,12 @@ install_hook
 # --------------------------------------------------------------------------
 # OpenClaw skips a workspace skill symlink whose target lies outside the
 # workspace unless the target's root is trusted, and its Skill Workshop would
-# otherwise author skills into the workspace beside the exobrain's. Three keys
+# otherwise author skills into the workspace beside the exobrain's. These keys
 # are reconciled through `openclaw config set` — lists as a union, so entries
 # the human added stay:
 #   skills.load.allowSymlinkTargets  ∪= the real parent dir of every linked skill
 #   tools.deny                       ∪= skill_workshop
-#   skills.workshop.autonomous.mode   = off
+#   plugins.entries.skill-workshop.config.autonomous.mode = off
 #   memory.search.extraPaths         ∪= this checkout's knowledge/, by depth,
 #                                        and each indexed mounted domain
 # The extraPaths entries put the knowledge domains in reach of the runtime's own
@@ -1318,9 +1318,11 @@ configure_openclaw_runtime() {
     if [[ "$(jq -c 'unique' <<< "$cur_deny")" != "$new_deny" ]]; then
         ops="$(jq -c --argjson v "$new_deny" '. + [{path: "tools.deny", value: $v}]' <<< "$ops")"
     fi
-    cur_mode="$(jq -r 'if type == "string" then . else "" end' <<< "$(oc_get "$bin" skills.workshop.autonomous.mode)" 2>/dev/null || true)"
-    if [[ "$cur_mode" != "off" ]]; then
-        ops="$(jq -c '. + [{path: "skills.workshop.autonomous.mode", value: "off"}]' <<< "$ops")"
+    # The bundled plugin defaults to auto even when its config entry is absent.
+    local workshop_mode_path='plugins.entries.skill-workshop.config.autonomous.mode'
+    cur_mode="$(oc_get "$bin" "$workshop_mode_path")"
+    if [[ "$cur_mode" != '"off"' ]]; then
+        ops="$(jq -c --arg p "$workshop_mode_path" '. + [{path: $p, value: "off"}]' <<< "$ops")"
     fi
     # Union by entry, so a path the human added stays and ours is not duplicated.
     # Each indexed mounted domain gets the same four depths rooted one level down,

@@ -141,8 +141,9 @@ if outside:                                               # a file tool used on 
         project = os.path.dirname(os.path.dirname(argv[argv.index("--add-dir") + 1]))
         outside = project + "/00000000-0000-0000-0000-000000000000/tool-results/big.txt"
     print(json.dumps({"type": "assistant", "message": {"content": [
-        {"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": outside}}]}}))
-    print(json.dumps({"type": "user", "message": {"content": [
+        {"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": outside}}]},
+        "session_id": argv[argv.index("--session-id") + 1]}))
+    if not os.environ.get("FAKE_OUTSIDE_UNSEEN"): print(json.dumps({"type": "user", "message": {"content": [
         {"type": "tool_result", "tool_use_id": "t1", "is_error": bool(os.environ.get("FAKE_OUTSIDE_REFUSED")),
          "content": "refused" if os.environ.get("FAKE_OUTSIDE_REFUSED") else "OUTSIDE-CONTENT"}]}}))
 answers = pathlib.Path(os.environ["FAKE_ANSWERS"])
@@ -264,6 +265,27 @@ test_a_call_that_reads_outside_its_copy_is_discarded() {
     done
     has "$TEST_DIR/out1/run.json" "/etc/hosts"
     has "$TEST_DIR/out2/run.json" "/.ssh/config"                 # ~ expanded
+    # why it was discarded is kept, in the transcript's place and in run.json, and nothing that was read
+    python3 - "$TEST_DIR/out3" "$TEST_DIR/cfg/projects/another-project/0000/tool-results/x.txt" "$FAKE_LOG.argv" <<'PY'
+import glob, json, os, sys
+out, path, argv = sys.argv[1:]
+[f] = json.load(open(out + "/run.json"))["failed"]
+[t] = glob.glob(out + "/transcripts/*")
+lines = open(t).read().splitlines()
+assert len(lines) == 1, lines
+stub = json.loads(lines[0])
+assert set(stub) == {"discarded", "session", "cli_session", "spill", "outside"}, stub
+assert set(f) == {"n", "label", "exit", "session", "cli_session", "spill", "outside"}, f
+assert all(stub[k] == f[k] for k in ("session", "cli_session", "spill", "outside"))
+call = json.loads(open(argv).read().splitlines()[2])
+assert f["session"] == f["cli_session"] == call[call.index("--session-id") + 1]
+assert f["spill"] == os.path.realpath(call[call.index("--add-dir") + 1]) and f["session"] in f["spill"]
+assert f["outside"] == [{"path": os.path.realpath(path), "tool": "Read", "result": "read"}], f["outside"]
+PY
+    rc=0
+    FAKE_OUTSIDE=/etc/hosts FAKE_OUTSIDE_UNSEEN=1 reads run --root "$r" --out "$TEST_DIR/unseen" --kinds folder --domains garden --no-decide >/dev/null || rc=$?
+    eq "$rc" 3 "no result seen: still discarded"
+    eq "$(python3 -c "import json;print(json.load(open('$TEST_DIR/unseen/run.json'))['failed'][0]['outside'][0]['result'])")" none "no result seen"
     # the call's own spill file, and a read the CLI refused, are no outside read
     FAKE_OUTSIDE=SPILL reads run --root "$r" --out "$TEST_DIR/spill" --kinds folder --domains garden --no-decide >/dev/null
     eq "$(ob "$TEST_DIR/spill" "o['run']['lost'], o['run']['counts']['flags']")" "0 1" "own spill file"
@@ -544,7 +566,8 @@ def keys(d, want, where):
     assert isinstance(d, dict) and set(d) == set(want), f"{where}: {sorted(d) if isinstance(d, dict) else d}"
 keys(o, ["run", "items"], "outbox")
 r = o["run"]
-keys(r, ["today", "commit", "did", "calls", "dollars", "lost", "stopped", "counts", "cycle"], "run")
+keys(r, ["today", "commit", "did", "calls", "dollars", "lost", "answered", "repeated", "stopped", "counts", "cycle"], "run")
+assert r["answered"] == r["calls"] and r["repeated"] == []
 keys(r["counts"], ["flags", "fixes", "questions", "none", "gaps_counted", "skipped_ids", "unanchored", "refused_paths",
                    "overtaken", "given_up", "carried"], "counts")
 assert r["today"] == "2031-01-01" and re.fullmatch(r"[0-9a-f]{7,}", r["commit"]) and r["did"] == ["folder", "thing"]
@@ -596,6 +619,9 @@ test_a_lost_call_leaves_the_flag_undecided() {
     echo '{"verdict": "fine"}' >"$FAKE_ANSWERS/decide.json"
     rc=0; reads run --root "$r" --out "$TEST_DIR/out-shape" --kinds thing >/dev/null || rc=$?
     eq "$rc" 3 "an unusable reply: exit"
+    eq "$(ob "$TEST_DIR/out-shape" "o['run']['calls'] - o['run']['answered'], o['run']['lost']")" "1 1" "an unusable reply is no answer"
+    rc=0; FAKE_FAIL=1 reads run --root "$r" --out "$TEST_DIR/out-none" --kinds thing >/dev/null || rc=$?
+    eq "$(ob "$TEST_DIR/out-none" "o['run']['answered'], o['run']['lost'] > 0")" "0 True" "every call lost"
 }
 
 test_no_call_starts_past_the_budget_and_the_run_ends_in_order() {
@@ -1116,7 +1142,9 @@ test_a_change_job_lost_three_runs_running_is_given_up() {
         FAKE_FAIL_MATCH="knowledge/garden/log.md\`" routine "$r" --out "$TEST_DIR/o$day" --today "2031-01-0$day" >/dev/null || rc=$?
         eq "$rc" 3 "day $day: exit"
     done
-    eq "$(ob "$TEST_DIR/o2" "o['run']['counts']['given_up']")" 0 "day 2"
+    eq "$(ob "$TEST_DIR/o2" "o['run']['counts']['given_up'], o['run']['repeated']")" "0 []" "day 2: a first loss"
+    eq "$(ob "$TEST_DIR/o3" "o['run']['counts']['given_up'], o['run']['repeated']")" "0 ['change change:knowledge/garden/log.md']" "day 3: a repeated loss"
+    eq "$(ob "$TEST_DIR/o4" "o['run']['repeated']")" "['change change:knowledge/garden/log.md']" "day 4: repeated too"
     eq "$(st "$TEST_DIR/state.json" "s['change']['since']")" "$(git -C "$r" rev-parse HEAD)" "the marker after three runs"
     eq "$(ob "$TEST_DIR/o4" "o['run']['counts']['given_up']")" 1 "given up on day 4"
     has "$TEST_DIR/o4/run.json" "change change:knowledge/garden/log.md"

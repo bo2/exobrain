@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# covers: scripts/usage-windows.claude.sh — one JSON line per usage window with its length, the shared four-minute cache and attempt stamp, a recent answer served when a fetch fails, no login, an expired login and a refusal told apart, curl reading no ~/.curlrc, and a token that never reaches argv, stdout or the cache
+# covers: scripts/usage-windows.claude.sh — one JSON line per usage window with its length, the shared four-minute cache and attempt stamp, a recent answer served when a fetch fails, no login, an expired login and a refusal told apart, the CLI's login read past other logins in the entry, curl reading no ~/.curlrc, and a token that never reaches argv, stdout or the cache
 # test-usage-windows.sh — tests for the usage gauge reader with stand-ins for the keychain
 # (`security`) and `curl` on PATH and a temp config dir: no network, no credentials.
 #
@@ -143,6 +143,15 @@ test_no_login_an_expired_login_and_a_refusal_are_told_apart() {
     [[ ! -s "$TEST_DIR/out" ]] || die "printed something with no answer"
 }
 
+test_the_clis_login_is_read_past_other_logins() {
+    # The keychain entry also holds connectors' logins, whose tokens may be empty and come first.
+    local later=$(( ($(date +%s) + 3600) * 1000 ))
+    echo "{\"mcpOAuth\": {\"mail|1\": {\"accessToken\": \"\", \"expiresAt\": 0}}, \"claudeAiOauth\": {\"accessToken\": \"$TOKEN\", \"expiresAt\": $later}}" >"$TEST_DIR/creds.json"
+    reader >"$TEST_DIR/out"
+    [[ -s "$TEST_DIR/out" ]] || die "no answer"
+    grep -q "$TOKEN" "$TEST_DIR/curl.stdin" || die "curl did not get the CLI's token"
+}
+
 test_curl_reads_no_curlrc() {
     reader >/dev/null
     eq "$(head -1 "$TEST_DIR/curl.argv" | cut -d' ' -f1)" "-q" "curl's first argument"
@@ -154,6 +163,7 @@ run_test the_token_reaches_only_curls_stdin         test_the_token_reaches_only_
 run_test a_failed_fetch_serves_recent_or_nothing    test_a_failed_fetch_serves_a_recent_answer_or_nothing
 run_test an_answer_with_no_window_is_no_answer      test_an_answer_with_no_window_is_no_answer
 run_test login_states_are_told_apart                test_no_login_an_expired_login_and_a_refusal_are_told_apart
+run_test clis_login_read_past_other_logins          test_the_clis_login_is_read_past_other_logins
 run_test curl_reads_no_curlrc                        test_curl_reads_no_curlrc
 
 echo
