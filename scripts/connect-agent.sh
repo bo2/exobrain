@@ -610,7 +610,7 @@ USAGE="Usage: $0 <claude|codex|openclaw> [--relink] [--configure] [--wire-sandbo
               [--handle <id>] [--host <name>] [--scope <path>]... [--guest]
        $0 --relink      (every agent connected in this checkout)"
 
-# Each agent's connect marker is a file this script generates — proof a human
+# Each agent's connect marker is a path this script generates — proof a human
 # connected that agent here. Claude's is its composed surface, not the .claude/
 # directory: that directory ships in every clone (the committed settings.json),
 # so its presence proves nothing. exobrain-healthcheck.sh tests the same paths.
@@ -1192,13 +1192,22 @@ if $WIRE_SANDBOX; then
 fi
 
 # --------------------------------------------------------------------------
-# Marker (first run only) + hooks (every run, so template fixes reach
+# Marker (first run only; Codex's .codex/ directory holds its generated project
+# config, rewritten on every run) + hooks (every run, so template fixes reach
 # already-connected checkouts — the post-merge relink refreshes them after a
 # pull; see machinery.md § Git hooks). The tmp-then-mv write is atomic, so a
 # hook may safely rewrite itself mid-run.
 # --------------------------------------------------------------------------
 
-if ! $RELINK; then
+if [[ "$AGENT" == codex ]]; then
+    # COMPAT 0003 (remove after 2027-01-31) — Codex's marker was a zero-byte .codex file; the project config needs a directory there.
+    if [[ -f "$MARKER" && ! -s "$MARKER" ]]; then rm -f "$MARKER"; fi
+    mkdir -p "$MARKER"
+    if [[ -x "$REPO_DIR/scripts/session-path.sh" ]]; then
+        "$REPO_DIR/scripts/session-path.sh" codex
+        echo "  ✓ .codex/config.toml (Codex's PATH and zsh options for this checkout)"
+    fi
+elif ! $RELINK; then
     mkdir -p "$(dirname "$MARKER")"; touch "$MARKER"
 fi
 install_hook

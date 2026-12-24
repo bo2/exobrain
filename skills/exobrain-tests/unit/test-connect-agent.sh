@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# covers: scripts/connect-agent.sh + scripts/skills-registry.sh
+# covers: scripts/connect-agent.sh + scripts/skills-registry.sh + scripts/session-path.sh (codex mode, through the connector and the worktree linker)
 # test-connect-agent.sh — tests for the connector + skills registry under the
 # scope-tree / opt-in model. Exercises the framework scripts in <repo>/scripts/ of
 # whichever instance this suite is installed in.
@@ -78,6 +78,7 @@ setup_fake_exobrain() {
     if [[ -f "$SCRIPTS_DIR/link-worktree-context.sh" ]]; then
         cp "$SCRIPTS_DIR/link-worktree-context.sh" "$repo/scripts/"
     fi
+    cp "$SCRIPTS_DIR/session-path.sh"           "$repo/scripts/"
     cp "$REPO_DIR/skills.schema.json"          "$repo/"
     chmod +x "$repo/scripts/"*.sh
     printf '# Exobrain\n' > "$repo/AGENTS.md"
@@ -1712,17 +1713,49 @@ test_codex_does_not_create_home() {
     assert_no_file "$TEST_DIR/absent-codex-home" "normal connect leaves absent home alone"
 }
 
+# A Codex connect leaves the .codex/ directory with the generated project config;
+# --wire-sandbox writes neither.
+test_codex_connect_writes_project_config() {
+    local r c; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    mkdir -p "$r/people/alice/scripts"
+    write_config "$r" people/alice/hosts/h1 codex
+    wire_sandbox "$r" codex >/dev/null 2>&1 || return 1
+    assert_no_file "$r/.codex" "--wire-sandbox writes no marker" || return 1
+    connect_flags "$r" codex >/dev/null 2>&1 || return 1
+    [[ -d "$r/.codex" ]] || { echo ".codex is not a directory"; return 1; }
+    c="$(cat "$r/.codex/config.toml" 2>/dev/null)"
+    assert_contains "$c" "[shell_environment_policy]" "project config written" || return 1
+    assert_contains "$c" "PATH = \"$r/scripts:$r/people/alice/scripts:" "the checkout's scripts/: the root's, then the scope's"
+}
+
+# COMPAT 0003 (remove after 2027-01-31) — the zero-byte .codex marker file becomes the .codex/ directory on relink.
+test_codex_marker_file_becomes_config_dir() {
+    local r; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    write_config "$r" people/alice/hosts/h1 codex
+    : > "$r/.codex"
+    relink "$r" codex >/dev/null 2>&1 || return 1
+    [[ -d "$r/.codex" ]] || { echo ".codex is not a directory"; return 1; }
+    assert_contains "$(cat "$r/.codex/config.toml" 2>/dev/null)" "PATH = \"$r/scripts:" "project config written"
+}
+
 # A connected fake main checkout plus a real sibling worktree.
 make_codex_worktree() {
     local r; r="$(setup_fake_exobrain)"
     declare_skill "$r" global core always force
     write_config "$r" "" codex
     wire_sandbox "$r" codex >/dev/null 2>&1 || return 1
-    touch "$r/.codex"
+    codex_marker "$r"
     git -C "$r" config core.hooksPath /dev/null
     git -C "$r" add -A
     git -C "$r" -c user.email=t@t -c user.name=t commit -qm fixture || return 1
-    (cd "$r" && bash scripts/create-worktree.sh feature 2>/dev/null)
+    (cd "$r" && HOME="$TEST_DIR/home" bash scripts/create-worktree.sh feature 2>/dev/null)
+}
+
+# codex_marker <repo> — Codex's connect marker as the connector leaves it: the
+# .codex/ directory holding the generated project config (--wire-sandbox writes none).
+codex_marker() {
+    mkdir -p "$TEST_DIR/home" "$1/.codex"
+    HOME="$TEST_DIR/home" bash "$1/scripts/session-path.sh" codex
 }
 
 test_codex_worktree_skills() {
@@ -1788,21 +1821,39 @@ test_claude_worktree_skills() {
     assert_eq "$(cd "$wt/skills/core" && pwd -P)" "$(readlink "$wt/.claude/skills/core")" "link uses branch-local source"
 }
 
-# The connector's Codex marker is a file; an A/B sandbox makes it a directory. A
-# worktree carries it in the same form, so a relink there reaches Codex.
-test_worktree_carries_codex_marker_in_either_form() {
-    local wt; wt="$(make_codex_worktree)" || return 1
-    [[ -f "$wt/.codex" && ! -L "$wt/.codex" ]] || { echo "the file marker is missing, or not a file"; return 1; }
-    rm "$wt/.codex" "$TEST_DIR/exobrain/.codex"; mkdir "$TEST_DIR/exobrain/.codex"
-    bash "$wt/scripts/link-worktree-context.sh" "$TEST_DIR/exobrain" "$wt" >/dev/null 2>&1 || return 1
+# The connector's Codex marker is the .codex/ directory holding the generated project
+# config: a worktree gets a config of its own, its PATH starting at its own scripts/.
+test_worktree_gets_its_own_codex_config() {
+    local wt c main="$TEST_DIR/exobrain"; wt="$(make_codex_worktree)" || return 1
+    [[ -d "$wt/.codex" && ! -L "$wt/.codex" ]] || { echo "the marker directory is missing, or a link"; return 1; }
+    c="$(cat "$wt/.codex/config.toml" 2>/dev/null)"
+    assert_contains "$c" "PATH = \"$wt/scripts:" "the worktree's PATH starts at its own scripts/" || return 1
+    assert_not_contains "$c" "$main/scripts" "the main checkout's scripts/ stay off the worktree's PATH"
+}
+
+# An A/B sandbox's .codex/ is its Codex home, with no generated config: a worktree
+# of it gets the bare directory. COMPAT 0003 (remove after 2027-01-31) — and a main
+# checkout still holding the zero-byte marker file gives its worktree a file.
+test_worktree_carries_a_bare_codex_marker_in_its_form() {
+    local wt main="$TEST_DIR/exobrain"; wt="$(make_codex_worktree)" || return 1
+    rm -rf "$wt/.codex" "$main/.codex"; mkdir "$main/.codex"
+    bash "$wt/scripts/link-worktree-context.sh" "$main" "$wt" >/dev/null 2>&1 || return 1
     [[ -d "$wt/.codex" && ! -L "$wt/.codex" ]] || { echo "the directory marker is missing, or not a directory"; return 1; }
+    assert_no_file "$wt/.codex/config.toml" "no config written beside a Codex home" || return 1
+    rm -rf "$wt/.codex" "$main/.codex"; : > "$main/.codex"
+    bash "$wt/scripts/link-worktree-context.sh" "$main" "$wt" >/dev/null 2>&1 || return 1
+    [[ -f "$wt/.codex" && ! -L "$wt/.codex" ]] || { echo "the file marker is missing, or not a file"; return 1; }
+    # … and that worktree's file gives way once the main checkout has the generated config.
+    rm "$main/.codex"; codex_marker "$main"
+    HOME="$TEST_DIR/home" bash "$wt/scripts/link-worktree-context.sh" "$main" "$wt" >/dev/null 2>&1 || return 1
+    assert_contains "$(cat "$wt/.codex/config.toml" 2>/dev/null)" "PATH = \"$wt/scripts:" "the old file marker became the worktree's own config"
 }
 
 # On a branch whose .gitignore lacks a rule, a link there would sit untracked, one
 # `git add -A` from a commit: the linker names it and leaves it out.
 test_worktree_linker_skips_what_the_branch_does_not_ignore() {
     local wt out; wt="$(make_codex_worktree)" || return 1
-    rm "$wt/AGENTS.override.md" "$wt/.codex"
+    rm -rf "$wt/AGENTS.override.md" "$wt/.codex"
     grep -vx 'AGENTS.override.md' "$wt/.gitignore" > "$wt/.gitignore.new"; mv "$wt/.gitignore.new" "$wt/.gitignore"
     out="$(bash "$wt/scripts/link-worktree-context.sh" "$TEST_DIR/exobrain" "$wt" 2>&1)" || { echo "$out"; return 1; }
     assert_no_file "$wt/AGENTS.override.md" "not linked where the branch does not ignore it" || return 1
@@ -2017,12 +2068,15 @@ run_test "always linked, unlisted not"         test_always_skill_linked_unlisted
 run_test "claude index imports resolve"        test_claude_index_imports_resolve
 run_test "codex preserves personal home links" test_codex_preserves_home_links
 run_test "codex does not create home"          test_codex_does_not_create_home
+run_test "codex connect writes project config"   test_codex_connect_writes_project_config
+run_test "codex marker file becomes config dir"  test_codex_marker_file_becomes_config_dir
 run_test "codex worktree discovers local skills" test_codex_worktree_skills
 run_test "codex worktree rewire preserves main" test_codex_worktree_rewire_preserves_main
 run_test "codex worktree keeps owned files"     test_codex_worktree_linker_preserves_owned_files
 run_test "worktree links claude local settings" test_worktree_links_claude_local_settings
 run_test "claude worktree discovers local skills" test_claude_worktree_skills
-run_test "worktree carries codex marker, either form" test_worktree_carries_codex_marker_in_either_form
+run_test "worktree gets its own codex config"     test_worktree_gets_its_own_codex_config
+run_test "worktree carries a bare codex marker"   test_worktree_carries_a_bare_codex_marker_in_its_form
 run_test "worktree linker skips unignored paths" test_worktree_linker_skips_what_the_branch_does_not_ignore
 run_test "codex worktree relinks a renamed skill" test_codex_worktree_relinks_a_renamed_skill
 run_test "claude worktree relinks a renamed skill" test_claude_worktree_relinks_a_renamed_skill
