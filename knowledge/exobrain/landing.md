@@ -10,7 +10,7 @@ Make the default branch's protection require that status, and a commit pushed af
 
 ## Foreground lands
 
-Claude Code and Codex sessions, interactive or scripted, and scheduled jobs run `scripts/land.sh` to completion. The session fixes a failed step or an authoring finding and re-runs the script; it reports the change complete once the PR has merged, naming it. On a forge that requires status checks the script first waits for them, so the merge can take several minutes. A change the verification gate stops (`exobrain-land` step 3) stays pending on its branch, and the session says so.
+Claude Code and Codex sessions, interactive or scripted, and scheduled jobs run `scripts/land.sh` to completion. The session fixes a failed step or an authoring finding and re-runs the script; it reports the change complete once the PR has merged, naming it. A PR opened before the land, to review the change first, keeps its title, and the land replaces its description with the one every land writes. On a forge that requires status checks the script first waits for them, so the merge can take several minutes. A change the verification gate stops (`exobrain-land` step 3) stays pending on its branch, and the session says so.
 
 ## OpenClaw background lands
 
