@@ -1811,6 +1811,37 @@ test_worktree_linker_skips_what_the_branch_does_not_ignore() {
     assert_eq " M .gitignore" "$(git -C "$wt" status --short --untracked-files=all)" "nothing linked is untracked"
 }
 
+# A branch that renames an always-tier skill: the connection check fails and names
+# the worktree linker, not the connector; the linker drops the dead link, links the
+# new name from the branch's own registry, and leaves the main checkout alone.
+rename_core_skill() {
+    git -C "$1" mv skills/core skills/renamed || return 1
+    jq '(.skills[] | select(.name == "core") | .name) = "renamed"' "$1/skills.json" > "$1/skills.json.t" && mv "$1/skills.json.t" "$1/skills.json"
+}
+
+test_codex_worktree_relinks_a_renamed_skill() {
+    local wt out main="$TEST_DIR/exobrain"; wt="$(make_codex_worktree)" || return 1
+    rename_core_skill "$wt" || return 1
+    out="$(bash "$wt/scripts/exobrain-healthcheck.sh" --connection 2>&1)" && { echo "the check passed before the relink"; return 1; }
+    assert_contains "$out" 'link-worktree-context.sh' "the worktree linker is the repair named" || return 1
+    assert_not_contains "$out" 'connect-agent.sh' "the connector is not named for a worktree's links" || return 1
+    out="$(bash "$wt/scripts/link-worktree-context.sh" "$main" "$wt" 2>&1)" || { echo "$out"; return 1; }
+    assert_eq "$(cd "$wt/skills/renamed" && pwd -P)" "$(readlink "$wt/.agents/skills/renamed")" "the new name links to the branch's copy" || return 1
+    [[ ! -e "$wt/.agents/skills/core" && ! -L "$wt/.agents/skills/core" ]] || { echo "the old name is still linked"; return 1; }
+    assert_contains "$out" 'skipped .agents/skills/core: not on this branch' "the skip is named" || return 1
+    assert_file "$main/.agents/skills/core/SKILL.md" "the main checkout keeps its link" || return 1
+    out="$(bash "$wt/scripts/exobrain-healthcheck.sh" --connection 2>&1)" || { echo "still failing: $out"; return 1; }
+}
+
+test_claude_worktree_relinks_a_renamed_skill() {
+    local wt main="$TEST_DIR/exobrain"; wt="$(make_claude_worktree)" || return 1
+    rename_core_skill "$wt" || return 1
+    bash "$wt/scripts/link-worktree-context.sh" "$main" "$wt" >/dev/null 2>&1 || return 1
+    assert_eq "$(cd "$wt/skills/renamed" && pwd -P)" "$(readlink "$wt/.claude/skills/renamed")" "the new name links to the branch's copy" || return 1
+    [[ ! -e "$wt/.claude/skills/core" && ! -L "$wt/.claude/skills/core" ]] || { echo "the old name is still linked"; return 1; }
+    assert_file "$main/.claude/skills/core/SKILL.md" "the main checkout keeps its link"
+}
+
 test_codex_health_missing_surfaces() {
     local r out; r="$(setup_fake_exobrain)"
     write_config "$r" "" codex; touch "$r/.codex"
@@ -1993,6 +2024,8 @@ run_test "worktree links claude local settings" test_worktree_links_claude_local
 run_test "claude worktree discovers local skills" test_claude_worktree_skills
 run_test "worktree carries codex marker, either form" test_worktree_carries_codex_marker_in_either_form
 run_test "worktree linker skips unignored paths" test_worktree_linker_skips_what_the_branch_does_not_ignore
+run_test "codex worktree relinks a renamed skill" test_codex_worktree_relinks_a_renamed_skill
+run_test "claude worktree relinks a renamed skill" test_claude_worktree_relinks_a_renamed_skill
 run_test "codex health catches missing surfaces" test_codex_health_missing_surfaces
 run_test "codex health checks active worktree"  test_codex_health_checks_worktree
 run_test "codex health ignores personal home"  test_codex_health_ignores_personal_home
