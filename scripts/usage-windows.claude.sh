@@ -57,8 +57,10 @@ fail() {    # fail <exit code> <reason>: serve a recent answer if there is one, 
 serve 240 && exit 0
 
 creds=$(security find-generic-password -s "$keychain_service" -w 2>/dev/null)
-token=$(printf '%s' "$creds" | jq -r '[.. | objects | .accessToken? // empty] | first // empty' 2>/dev/null)
-expires=$(printf '%s' "$creds" | jq -r '[.. | objects | .expiresAt? // empty | numbers] | first // empty' 2>/dev/null)
+# The CLI's own login is `claudeAiOauth`; the entry also holds connectors' logins
+# (`mcpOAuth`), whose tokens may be empty and may come first.
+token=$(printf '%s' "$creds" | jq -r '.claudeAiOauth.accessToken? // empty' 2>/dev/null)
+expires=$(printf '%s' "$creds" | jq -r '.claudeAiOauth.expiresAt? // empty | numbers' 2>/dev/null)
 unset creds
 [ -z "$token" ] && fail 2 "no login"
 if [ -n "$expires" ] && [ "$(( ${expires%.*} / 1000 ))" -le "$(date +%s)" ]; then

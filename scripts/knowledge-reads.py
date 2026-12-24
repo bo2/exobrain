@@ -123,7 +123,9 @@ pages): outbox.json — the run's record and its items, for whatever delivers th
 flags.json, decisions.json, run.json and the calls' transcripts. It edits no page. outbox.json:
 
   {"run": {"today", "commit", "did": [the routine's stages, or the kinds read], "calls", "dollars",
-           "lost", "stopped": null | "pace" | "budget" | "clock" | "gauge",
+           "lost", "answered": <calls whose reply could be used>,
+           "repeated": [the routine's jobs lost on this run and on the run that read them before it],
+           "stopped": null | "pace" | "budget" | "clock" | "gauge",
            "counts": {"flags", "fixes", "questions", "none", "gaps_counted", "skipped_ids",
                       "unanchored", "refused_paths", "overtaken", "given_up", "carried"},
            "cycle": {"done", "of", "opened"} in the routine, else null},
@@ -141,8 +143,8 @@ Line numbers are the page's at the run's commit; `text` is the line as it stood.
 reach two outboxes when a run dies between writing its outbox and clearing its state.
 
 Exit: 0 the run ended in order, a stop at the pace line, the budget or the clock included;
-3 calls were lost (a retry a stop kept from starting included); 4 the gauge could not be read,
-so no further call started; 5 another routine holds the state.
+3 calls were lost (a retry a stop kept from starting included), whatever stopped the run;
+4 the gauge could not be read, so no further call started; 5 another routine holds the state.
 
 The agent CLI is `claude`, or the path in KNOWLEDGE_READS_CLAUDE_BIN; it is called with
 Claude Code's flags and its stream-json output is read. Each call runs in a copy of the pages
@@ -150,7 +152,10 @@ outside the repository with Read, Grep and Glob only, confined to that copy and 
 directory for it by the CLI (--restricted, and reads outside the working directories blocked), and
 keeps no session. A call whose transcript still shows a read outside — a path, `~` expanded,
 that resolves outside the copy and outside the copy's spill directory, and that the CLI did not
-refuse — is discarded, counted lost, and its transcript is not kept. Each agent process runs in
+refuse — is discarded, counted lost, and its transcript is not kept: the transcript file and
+run.json's `failed` hold only the call's session id, the one the CLI reported, its spill
+directory, and each outside path with its tool and whether a result came back ("read",
+"error", or "none" seen). Each agent process runs in
 a group of its own that a watcher kills if the run ends in any way, SIGKILL included; SIGTERM
 also removes the copy at once, and each run removes the copies, and the CLI's project
 directories for them, that earlier runs left.
@@ -651,6 +656,7 @@ GAUGE_MAX_AGE = 600       # seconds: a reading older than this is no reading (th
                           # so one failed fetch is tolerated and two are not)
 SMALL_ROOM = 2.0          # points: with less room than this on any window, one call at a time
 GIVE_UP = 3               # runs in a row a job may lose its calls before it is given up
+REPEATED = 2              # runs in a row that make a job's loss a repeated one
 
 
 class Stop(Exception):
@@ -800,7 +806,7 @@ class Runner:
         self.notes = set(notes) if notes is not None else None
         (self.run_dir / "transcripts").mkdir(parents=True, exist_ok=True)
         self.lock, self.cv = threading.Lock(), threading.Condition()
-        self.t = {"calls": 0, "dollars": 0.0, "failed": [], "unusable": 0, "stopped": None, "inflight": 0,
+        self.t = {"calls": 0, "dollars": 0.0, "failed": [], "replies": 0, "unusable": 0, "stopped": None, "inflight": 0,
                   "max_cost": 0.0, "ended": 0, "why": None}
 
     def at(self, copy, notes):
@@ -827,6 +833,10 @@ class Runner:
         """Calls lost: failed or discarded, a retry a stop kept from starting, and replies that came but could
         not be used."""
         return len(self.t["failed"]) + self.t["unusable"]
+
+    def answered(self):
+        """Calls whose reply could be used."""
+        return self.t["replies"] - self.t["unusable"]
 
     def useless(self):
         with self.lock:
@@ -966,8 +976,10 @@ class Runner:
             events.append(ev)
         safe = re.sub(r"[^\w.-]+", "-", label)[:60]
         transcript = self.run_dir / "transcripts" / f"{n:04d}-{safe}.jsonl"
-        if outside:                                    # what was read outside the copy is not kept
-            transcript.write_text(json.dumps({"discarded": "read outside the copy", "paths": outside[:5]}) + "\n", encoding="utf-8")
+        if outside:                                    # what was read outside the copy is not kept, only why it was discarded
+            said = next((ev["session_id"] for ev in events if isinstance(ev, dict) and is_uuid(ev.get("session_id"))), None)
+            discarded = {"session": sid, "cli_session": said, "spill": str(spill.resolve()), "outside": outside[:5]}
+            transcript.write_text(json.dumps(dict(discarded, discarded="read outside the copy")) + "\n", encoding="utf-8")
         else:
             transcript.write_text(out or "", encoding="utf-8")
         cost = (result or {}).get("total_cost_usd") or sum((u.get("costUSD") or 0) for u in ((result or {}).get("modelUsage") or {}).values())
@@ -978,16 +990,20 @@ class Runner:
                 value = parse_json(result.get("result") or "")
             except ValueError:
                 ok = False
+        if ok:
+            with self.lock:
+                self.t["replies"] += 1
         again = not ok and not outside and not last          # an outside read is not retried: it is a refusal
         if not ok and not again:
             with self.lock:
-                self.t["failed"].append({"n": n, "label": label, "exit": code, "outside": outside[:5]})
+                self.t["failed"].append(dict({"n": n, "label": label, "exit": code}, **(discarded if outside else {"outside": []})))
         return (value if ok else None), again, float(cost or 0)
 
     def outside(self, out, spill):
-        """The paths a call read outside its copy: a file tool's path, `~` expanded, that resolves outside
-        the copy and outside `spill`, the copy's spill directory, and whose result was not a refusal."""
-        uses, refused = {}, set()
+        """What a call read outside its copy, as {path, tool, result}: a file tool's path, `~` expanded, that
+        resolves outside the copy and outside `spill`, the copy's spill directory, and whose result was not a
+        refusal. `result` says what came back for it: "read", "error", or "none" when no result was seen."""
+        uses, results = [], {}
         for line in out.splitlines():
             try:
                 ev = json.loads(line)
@@ -1013,10 +1029,16 @@ class Runner:
                     if block.get("name") == "Glob" and isinstance(pat, str) and (pat.startswith(("/", "~")) or ".." in pat):
                         hits.append(f"glob:{pat}")
                     if hits:
-                        uses[block.get("id")] = hits
-                elif block.get("type") == "tool_result" and block.get("is_error"):
-                    refused.add(block.get("tool_use_id"))
-        return [h for i, hs in uses.items() if i is None or i not in refused for h in hs]
+                        uses.append((block.get("id"), str(block.get("name")), hits))
+                elif block.get("type") == "tool_result":
+                    i = block.get("tool_use_id")
+                    results[i] = "error" if block.get("is_error") or results.get(i) == "error" else "read"
+        return [{"path": h, "tool": tool, "result": results.get(i, "none")} for i, tool, hs in uses
+                if i is None or results.get(i) != "error" for h in hs]
+
+
+def is_uuid(v):
+    return isinstance(v, str) and re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", v) is not None
 
 
 def parse_json(text):
@@ -1368,7 +1390,7 @@ class Run:
         self.runner, self.subject, self.today, self.members, self.decide = runner, subject, today, members, decide
         self.skip_ids, self.skip_keys = set(skip_ids), set(skip_keys)
         self.lock = threading.Lock()
-        self.seen, self.flags, self.decided, self.gave_up = set(), [], [], []
+        self.seen, self.flags, self.decided, self.gave_up, self.repeated = set(), [], [], [], []
         self.counts = Counter({k: 0 for k in COUNTS})
 
     def count(self, k, n=1):
@@ -1587,7 +1609,7 @@ def add_pending(state, made):
 def settle(run, state, stage, name, job, status, made):
     """A job's end into its stage, and what it made into the pending items, in one write of the state: a job
     is never marked done before its items are on disk. A job whose calls were lost on GIVE_UP runs in a row
-    is given up: marked done and counted."""
+    is given up: marked done and counted; from REPEATED on, the run names it as a repeated loss."""
     add_pending(state, made)
     k = key(job)
     if status in ("done", "empty"):
@@ -1595,6 +1617,8 @@ def settle(run, state, stage, name, job, status, made):
         stage["failures"].pop(k, None)
     elif status == "lost":
         stage["failures"][k] = stage["failures"].get(k, 0) + 1
+        if stage["failures"][k] >= REPEATED:
+            run.repeated.append(f"{name} {k}")
         if stage["failures"][k] >= GIVE_UP:
             stage["done"].append(k)
             run.count("given_up")
@@ -1707,6 +1731,8 @@ class Routine:
         add_pending(self.state, made)
         if not done and not run.runner.stopped:
             r["pick_failures"] = r.get("pick_failures", 0) + 1
+            if r["pick_failures"] >= REPEATED:
+                run.repeated.append("gaps pick")
             if r["pick_failures"] >= GIVE_UP:
                 run.count("given_up")
                 run.gave_up.append("gaps pick")
@@ -2070,7 +2096,8 @@ def main():
             got_items, did = made, kinds
         got_items = sorted_items(got_items)
         record = {"today": a.today, "commit": short, "did": did, "calls": runner.calls,
-                  "dollars": round(runner.dollars, 4), "lost": runner.lost(), "stopped": runner.stopped,
+                  "dollars": round(runner.dollars, 4), "lost": runner.lost(), "answered": runner.answered(),
+                  "repeated": run.repeated, "stopped": runner.stopped,
                   "counts": dict(run.counts), "cycle": cycle}
         save_json(out_dir / "outbox.json", {"run": record, "items": [p[0] for p in got_items]})
         if state is not None:                               # delivered: the outbox is on disk

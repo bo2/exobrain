@@ -50,12 +50,18 @@ dollars, goes to the reader, and what the reader leaves of it to the resolve ste
 
 Prints one line: the items waiting for a person, per person and per kind; items new today; for how
 many questions the resolve step proposed an answer; how far the month's full read is; a stop; a
-person who has left an item unanswered for days; and what could not run. Any reader exit but 0 is a
-failure, named in the line: 3 calls lost, 4 the usage gauge could not be read (with the reader's
-reason from its stderr), 5 another run holds the reader's lock, anything else a crash (with its last
-line). Exits 1 when the run could not do its job — a reader failure, a run past its time, no outbox,
-the settings or the ledger refusing, a crash of the resolve step — and 0 otherwise, a stop at the pace
-line, the budget or the clock included, and calls the resolve step lost.
+person who has left an item unanswered for days; and what could not run. A reader exit of 4 (the
+usage gauge could not be read, with the reader's reason from its stderr), 5 (another run holds the
+reader's lock) or anything else but 0 and 3 (a crash, with its last line) is a failure. On 3, calls
+lost, the line always names the loss, and the outbox says what it is: a failure when a job's loss is
+a repeated one, when no call was answered, when the gauge stopped the run too, or when the outbox
+does not say; otherwise a warning, since a lost job is read again in a later run.
+
+The line opens with `failed — ` and the exit is 1 when the run could not do its job: a reader
+failure, a run past its time, no outbox, the settings or the ledger refusing, a crash of the resolve
+step. It opens with `attention — ` and the exit is 0 when calls were lost and nothing failed.
+Otherwise the exit is 0, a stop at the pace line, the budget or the clock included, and calls the
+resolve step lost.
 
 Runs   tmp/knowledge-reads/routine-<YYYY-MM-DD-HHMMSS>/ in the main checkout (gitignored): the skip
        list, the reader's logs, reader/ (the directory the reader writes, outbox.resolved.json
@@ -423,6 +429,7 @@ class Job:
     def __init__(self, ledger_settings: str):
         self.ledger_settings = ledger_settings
         self.failed: list[str] = []
+        self.warned: list[str] = []
         self.notes: list[str] = []
 
     def ledger(self, *args: str) -> subprocess.CompletedProcess:
@@ -449,19 +456,34 @@ class Job:
                 outbox = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, ValueError) as e:
                 self.failed.append(f"the outbox is unreadable ({e})")
+        run = (outbox or {}).get("run") or {}
         if rc == 3:
-            lost = ((outbox or {}).get("run") or {}).get("lost")
-            self.failed.append(f"the reader lost {plural(lost, 'call')}"
-                               if isinstance(lost, int) and lost else "the reader lost calls")
-        elif rc == 4:
+            self.weigh_loss(run)
+        if rc == 4 or (rc == 3 and run.get("stopped") == "gauge"):
             self.failed.append("the usage gauge could not be read" + (f" ({why.rstrip('.')})" if why else ""))
         elif rc == 5:
             self.failed.append("another run holds the reader's lock, so nothing was read")
-        elif rc not in (0, None):
+        elif rc not in (0, 3, None):
             self.failed.append(f"the reader crashed (exit {rc})" + (f": {why}" if why else ""))
         if rc in (0, 3) and not path.is_file():
             self.failed.append("the reader left no outbox")
         return path, outbox
+
+    def weigh_loss(self, run: dict) -> None:
+        """Lost calls into the failures or the warnings (the module docstring says which)."""
+        lost, answered, repeated = run.get("lost"), run.get("answered"), run.get("repeated")
+        said = f"the reader lost {plural(lost, 'call')}" if isinstance(lost, int) and lost else "the reader lost calls"
+        if repeated:
+            given_up = (run.get("counts") or {}).get("given_up")
+            self.failed.append(f"{said}, repeating an earlier run's loss of {', '.join(map(str, repeated[:3]))}"
+                               + (f" and {len(repeated) - 3} more" if len(repeated) > 3 else "")
+                               + (f" ({given_up} given up)" if given_up else ""))
+        elif answered == 0:
+            self.failed.append(f"{said} and got no answer from any")
+        elif isinstance(answered, int) and isinstance(repeated, list):
+            self.warned.append(f"{said}, to be read again in a later run")
+        else:
+            self.failed.append(said)
 
     def prune(self, runs: Path, today) -> None:
         cutoff = today - timedelta(days=KEEP_DAYS)
@@ -477,7 +499,9 @@ class Job:
 def line(job: Job, outbox: dict | None, counts: dict | None, took: dict | None) -> str:
     parts = []
     if job.failed:
-        parts.append("failed — " + "; ".join(job.failed))
+        parts.append("failed — " + "; ".join(job.failed + job.warned))
+    elif job.warned:
+        parts.append("attention — " + "; ".join(job.warned))
     if counts is not None:
         waiting = counts.get("waiting") or {}
         total = sum(waiting.values())

@@ -1426,7 +1426,8 @@ test_openclaw_runtime_config_reconciled() {
     assert_eq "$(jq -nc --arg a "$real/skills" --arg b "$real/people/alice/skills" '[$a, $b, "/kept/root"] | sort')" \
               "$(oc_config '.skills.load.allowSymlinkTargets | sort')" "linked roots unioned with the kept one" || return 1
     assert_eq '["browser","skill_workshop"]' "$(oc_config '.tools.deny | sort')" "skill_workshop denied beside the kept entry" || return 1
-    assert_eq '"off"' "$(oc_config '.skills.workshop.autonomous.mode')" "Workshop autonomy off" || return 1
+    assert_eq '"off"' "$(oc_config '.plugins.entries["skill-workshop"].config.autonomous.mode')" "Workshop autonomy off even when the plugin entry was absent" || return 1
+    assert_not_contains "$(grep '^config set ' "$TEST_DIR/oc-calls.txt")" 'skills.workshop' "the obsolete Workshop path is never written" || return 1
     assert_eq '80000' "$(oc_config '.agents.defaults.bootstrapMaxChars')" "per-file bootstrap budget raised to its floor" || return 1
     assert_eq '200000' "$(oc_config '.agents.defaults.bootstrapTotalMaxChars')" "a larger human-set total budget stays" || return 1
     # The thin-runtime keys: runtime-written memory off, only the linked skills (plus

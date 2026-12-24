@@ -136,15 +136,17 @@ EOF
     : >"$FAKE_LOG"
 }
 
-# write_outbox <path> [<stopped>] [<lost>] [<commit>] — one fix, a question for Theo, a question
-# for everyone; read at the fixture's HEAD unless a commit is given.
+# write_outbox <path> [<stopped>] [<lost>] [<commit>] [<answered>] [<repeated, JSON>] [<given up>] —
+# one fix, a question for Theo, a question for everyone; read at the fixture's HEAD unless a
+# commit is given.
 write_outbox() {
     local stopped="${2:-null}" lost="${3:-0}" commit="${4:-$(git -C "$REPO" rev-parse --short HEAD)}"
+    local answered="${5:-6}" repeated="${6:-[]}" given_up="${7:-0}"
     [[ "$stopped" == null ]] || stopped="\"$stopped\""
     cat > "$1" <<JSON
 {"run": {"today": "2026-12-14", "commit": "$commit", "did": ["change", "cycle"], "calls": 6, "dollars": 1.5,
-         "lost": $lost, "stopped": $stopped,
-         "counts": {"flags": 3, "fixes": 1, "questions": 2, "none": 0, "gaps_counted": 0, "skipped_ids": 0},
+         "lost": $lost, "answered": $answered, "repeated": $repeated, "stopped": $stopped,
+         "counts": {"flags": 3, "fixes": 1, "questions": 2, "none": 0, "gaps_counted": 0, "skipped_ids": 0, "given_up": $given_up},
          "cycle": {"done": 3, "of": 20, "opened": "2026-12-01"}},
  "items": [
   {"id": "aaaaaaaaaaaaaaa1", "keys": ["aaaa00000001"], "type": "fix", "ask": "everyone", "domain": "workshop",
@@ -243,14 +245,66 @@ test_job_hands_the_reader_every_line_the_ledger_holds() {
     assert_contains "$skip" "line:$key" "an open item another source raised"
 }
 
-test_job_fails_on_lost_calls_but_keeps_the_items() {
-    write_outbox "$TEST_DIR/outbox.json" null 2
-    local out rc
+# lost_run <stopped> <lost> <answered> [<repeated, JSON>] [<given up>] — a run whose reader
+# exits 3: sets $out and $rc.
+lost_run() {
+    write_outbox "$TEST_DIR/outbox.json" "$1" "$2" "" "${@:3}"
     out="$(FAKE_OUTBOX="$TEST_DIR/outbox.json" FAKE_READS_EXIT=3 job)"; rc=$?
-    assert_eq 1 "$rc" "exit" || return 1
-    assert_contains "$out" "knowledge reads: failed — the reader lost 2 calls; 3 items wait" || return 1
+}
+
+test_job_warns_on_an_isolated_loss_and_keeps_the_items() {
+    local out rc; lost_run null 1 5
+    assert_eq 0 "$rc" "exit" || return 1
+    assert_contains "$out" "knowledge reads: attention — the reader lost 1 call, to be read again in a later run; 3 items wait" || return 1
     assert_eq queued "$(q get aaaaaaaaaaaaaaa1 | jq -r .status)" "the items found are still queued" || return 1
-    assert_eq 2 "$(resolved | jq -r .run.resolve.asked)" "the questions of a run that lost calls are still researched"
+    assert_eq 2 "$(resolved | jq -r .run.resolve.asked)" "the questions of a run that lost calls are still researched" || return 1
+    lost_run pace 1 5
+    assert_eq 0 "$rc" "with a stop at the pace line: exit" || return 1
+    assert_contains "$out" "attention — the reader lost 1 call" || return 1
+    assert_contains "$out" "stopped at the pace line"
+}
+
+test_job_fails_on_a_loss_that_is_not_isolated() {
+    local out rc; lost_run null 1 5 '["change change:knowledge/garden/log.md"]'
+    assert_eq 1 "$rc" "repeated: exit" || return 1
+    assert_contains "$out" "failed — the reader lost 1 call, repeating an earlier run's loss of change change:knowledge/garden/log.md; 3 items wait" || return 1
+    assert_eq queued "$(q get aaaaaaaaaaaaaaa1 | jq -r .status)" "the items found are still queued" || return 1
+    lost_run null 1 5 '["gaps pick"]' 1
+    assert_eq 1 "$rc" "given up: exit" || return 1
+    assert_contains "$out" "loss of gaps pick (1 given up)" || return 1
+    lost_run null 2 0
+    assert_eq 1 "$rc" "every call lost: exit" || return 1
+    assert_contains "$out" "failed — the reader lost 2 calls and got no answer from any" || return 1
+    lost_run gauge 1 5
+    assert_eq 1 "$rc" "the gauge too: exit" || return 1
+    assert_contains "$out" "failed — the usage gauge could not be read" || return 1
+    assert_contains "$out" "the reader lost 1 call, to be read again" "the loss is still named" || return 1
+    lost_run null 1 null null
+    assert_eq 1 "$rc" "an outbox that does not say: exit" || return 1
+    assert_contains "$out" "failed — the reader lost 1 call;"
+}
+
+test_job_names_a_loss_beside_another_failure() {
+    write_outbox "$TEST_DIR/outbox.json" null 1 "" 5
+    python3 - "$TEST_DIR/outbox.json" <<'PY' || return 1
+import json, sys
+o = json.load(open(sys.argv[1])); o["items"].append({"id": "short", "type": "fix"}); json.dump(o, open(sys.argv[1], "w"))
+PY
+    local out rc; out="$(FAKE_OUTBOX="$TEST_DIR/outbox.json" FAKE_READS_EXIT=3 job)"; rc=$?
+    assert_eq 1 "$rc" "exit" || return 1
+    assert_contains "$out" "failed — the ledger refused 1 malformed item" || return 1
+    assert_contains "$out" "the reader lost 1 call"
+}
+
+test_job_weighs_the_real_readers_losses() {
+    with_real_reader || return 1
+    local out rc
+    out="$(FAKE_FAIL_KIND=thing job --minutes 5)"; rc=$?
+    assert_eq 0 "$rc" "a first loss, with the line: $out" || return 1
+    assert_contains "$out" "attention — the reader lost 1 call" || return 1
+    out="$(FAKE_FAIL_KIND=thing job --minutes 5)"; rc=$?
+    assert_eq 1 "$rc" "the same job lost again, with the line: $out" || return 1
+    assert_contains "$out" "failed — the reader lost 1 call, repeating an earlier run's loss of cycle thing:"
 }
 
 test_job_fails_when_the_gauge_could_not_be_read() {
@@ -601,7 +655,9 @@ echo
 printf "${BOLD}knowledge reads job${RESET}\n"
 run_test "job: reads, takes, prints one line"            test_job_reads_takes_and_prints_one_line
 run_test "job: hands the reader every held line"         test_job_hands_the_reader_every_line_the_ledger_holds
-run_test "job: lost calls fail, items kept"              test_job_fails_on_lost_calls_but_keeps_the_items
+run_test "job: an isolated loss warns, items kept"       test_job_warns_on_an_isolated_loss_and_keeps_the_items
+run_test "job: a loss that is not isolated fails"        test_job_fails_on_a_loss_that_is_not_isolated
+run_test "job: a loss is named beside another failure"   test_job_names_a_loss_beside_another_failure
 run_test "job: unreadable gauge fails, with the reason"  test_job_fails_when_the_gauge_could_not_be_read
 run_test "job: an outbox is taken whatever the exit"     test_job_takes_an_outbox_whatever_the_exit
 run_test "job: a held reader lock is named, a failure"   test_job_names_a_run_holding_the_readers_lock
@@ -628,6 +684,7 @@ run_test "resolve: the ledger takes the resolved outbox" test_resolve_the_ledger
 run_test "resolve: --no-resolve takes the reader's"      test_resolve_off_takes_the_readers_outbox
 run_test "resolve: a crash takes the reader's outbox"    test_resolve_a_crash_still_takes_the_readers_outbox
 run_test "seam: the real reader, outbox in, item out"    test_job_meets_the_real_reader
+run_test "seam: the real reader's loss, once and again"  test_job_weighs_the_real_readers_losses
 
 echo
 if [[ $TESTS_FAILED -eq 0 ]]; then
