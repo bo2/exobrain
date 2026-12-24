@@ -27,7 +27,7 @@ Crucially, an exobrain is **one implementation of a shared concept, not a fork o
 | [`domains.md`](domains.md) | How to structure a knowledge domain — directory layout, scope design, the `TIMELINE.md` convention |
 | [`writing.md`](writing.md) | What holds for anything written here — the reader lens, spec craft (what stays in an auto-loaded spec), file names, branches, commits, and PRs |
 | [`authoring.md`](authoring.md) | How to write well-formed knowledge domains — horizon, current-state, synthesis, citations |
-| [`knowledge-reads.md`](knowledge-reads.md) | The reads of the domains — a reader that finds what the pages say two ways, leave open or lack: its outbox as the contract, why nothing is raised twice, its settings, the usage pace, the intake gate that runs the change read at every land, the scheduled job and its resolve step |
+| [`knowledge-reads.md`](knowledge-reads.md) | The reads of the domains — a reader that finds what the pages say two ways, leave open or lack: its outbox as the contract, why nothing is raised twice, its settings, the usage pace, the intake gate that runs the change read at every land |
 | [`grill.md`](grill.md) | The interview discipline — distilling and curating knowledge through adversarial, one-question-at-a-time interrogation |
 | [`propagation.md`](propagation.md) | How exobrains share improvements — the read-target/feed model, the borrow workflow, invariants |
 | [`mounts.md`](mounts.md) | Mounts — shared, content-only knowledge repositories read from a local checkout, each with a charter (audience, purpose, held domains, what never goes there): the index, routing, the isolation gate, freshness |
