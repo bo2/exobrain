@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # covers: scripts/land.sh (the one-command land from a worktree, its gates — the verification gate by kind of change and the domain conflict gate included — and resume paths, --detach, and --sweep)
+# shards: 5
 # test-land.sh — tests for land.sh: the one-command land from a worktree
 # onto the default branch, and its --sweep over pending worktrees. Exercises the
 # framework script in <repo>/scripts/ of whichever instance this suite is
@@ -25,7 +26,10 @@ SCRIPTS_DIR="$REPO_DIR/scripts"                       # framework scripts under 
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; DIM='\033[0;90m'; RESET='\033[0m'
 
+TEST_NO=0
 run_test() {
+    TEST_NO=$((TEST_NO + 1))   # UNIT_SHARD=<k>/<n>: this part runs every n-th test from the k-th
+    [[ -z "${UNIT_SHARD:-}" ]] || (( (TEST_NO - 1) % ${UNIT_SHARD#*/} == ${UNIT_SHARD%/*} - 1 )) || return 0
     local name="$1"; shift
     [[ -n "$FILTER" && "$name" != *"$FILTER"* ]] && return 0
     TESTS_RUN=$((TESTS_RUN + 1))
@@ -66,7 +70,7 @@ setup_repo() {
     REC="$TEST_DIR/calls"; : > "$REC"
     cat > "$seed/scripts/validate-exobrain.sh" <<EOF
 #!/usr/bin/env bash
-echo validate >> "$REC"; exit "\${FAKE_VALIDATE_EXIT:-0}"
+echo validate >> "$REC"; [[ -z "\${LATE_HOOK:-}" ]] || bash "\$LATE_HOOK"; exit "\${FAKE_VALIDATE_EXIT:-0}"
 EOF
     cat > "$seed/scripts/exobrain-healthcheck.sh" <<EOF
 #!/usr/bin/env bash
@@ -1316,6 +1320,46 @@ test_sweep_lands_claimed_and_quiet_skips_fresh_and_dirty() {
     assert_file "$dirty"
 }
 
+# A foreground land that a gate stopped leaves a claim and a session fixing what it named.
+# The sweep takes neither its half-done files nor a commit it has just made.
+test_sweep_leaves_a_stopped_foreground_land_to_its_session() {
+    setup_repo
+    local wt out; wt="$(add_worktree sw-stopped)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    FAKE_REVIEW_EXIT=1 run_land "$wt" >/dev/null 2>&1 && { echo "the review should stop the land"; return 1; }
+    printf 'half done\n' > "$wt/knowledge/plain/half.md"
+    out="$(sweep EXOBRAIN_LAND_QUIET_MINUTES=0 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "sweep: 0 landed, 1 skipped" "a dirty claimed worktree" || return 1
+    assert_eq "half done" "$(cat "$wt/knowledge/plain/half.md")" || return 1
+    rm "$wt/knowledge/plain/half.md"
+    out="$(sweep EXOBRAIN_LAND_QUIET_MINUTES=60 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "sweep: 0 landed, 1 skipped" "a clean one committed to just now" || return 1
+    out="$(sweep EXOBRAIN_LAND_QUIET_MINUTES=0 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "sweep: 1 landed" "abandoned, it lands after the quiet period"
+}
+
+# Work that arrives in the worktree while its land runs is in no commit the gates read.
+# The validator stub makes it, standing in for a session that went on working.
+test_work_done_during_a_land_is_kept() {
+    setup_repo
+    local wt out rc
+    wt="$(add_worktree feat-during)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    printf '#!/usr/bin/env bash\necho late > knowledge/plain/late.md\n' > "$TEST_DIR/late.sh"
+    out="$(LATE_HOOK="$TEST_DIR/late.sh" run_land "$wt" 2>&1)" || { echo "$out"; return 1; }
+    assert_eq "Change x (#1)" "$(origin_log | head -1)" "the judged commit landed" || return 1
+    assert_eq "late" "$(cat "$wt/knowledge/plain/late.md" 2>/dev/null)" "the late file is still there" || return 1
+    assert_contains "$out" "changed while its land ran" || return 1
+    wt="$(add_worktree feat-late)"
+    commit_in "$wt" knowledge/plain/y.md "y" "Change y"
+    printf '#!/usr/bin/env bash\necho late > knowledge/plain/z.md; git add -A; git commit -qm "Change z"\n' > "$TEST_DIR/late.sh"
+    out="$(LATE_HOOK="$TEST_DIR/late.sh" run_land "$wt" 2>&1)"; rc=$?
+    assert_eq 1 "$rc" "a commit the gates did not read stops the land" || return 1
+    assert_contains "$out" "committed to while its gates ran" || return 1
+    origin_has_branch feat-late && { echo "pushed a commit no gate read"; return 1; }
+    return 0
+}
+
 test_sweep_honors_a_claim_that_asserted_machinery() {
     setup_repo
     local asserted bare
@@ -1527,6 +1571,8 @@ run_test detach_refuses_unverified_machinery_in_the_foreground test_detach_refus
 run_test detached_land_posts_findings_as_a_pr_review test_detached_land_posts_findings_as_a_pr_review
 run_test detached_land_still_blocks_on_the_proof_gate test_detached_land_still_blocks_on_the_proof_gate
 run_test sweep_lands_claimed_and_quiet_skips_fresh_and_dirty test_sweep_lands_claimed_and_quiet_skips_fresh_and_dirty
+run_test sweep_leaves_a_stopped_foreground_land      test_sweep_leaves_a_stopped_foreground_land_to_its_session
+run_test work_done_during_a_land_is_kept             test_work_done_during_a_land_is_kept
 run_test sweep_honors_a_claim_that_asserted_machinery test_sweep_honors_a_claim_that_asserted_machinery
 run_test sweep_lands_a_verified_spec_change          test_sweep_lands_a_verified_spec_change
 run_test sweep_never_vouches_for_machinery           test_sweep_never_vouches_for_machinery

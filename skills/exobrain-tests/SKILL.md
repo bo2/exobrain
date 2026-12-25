@@ -61,6 +61,7 @@ $SUITE/run.sh --harnesses connect-agent          # selected harnesses
 $SUITE/run.sh --harnesses connect-agent --filter seed_scope   # name filter, passed through
 $SUITE/run.sh --affected main                    # the harnesses this branch's change reaches
 $SUITE/run.sh --list --affected main             # which those are, without running them
+$SUITE/run.sh --jobs 1                           # one at a time, to rule out interference
 ```
 
 `land.sh` runs the suite itself with `--affected` (when: the `exobrain-land`
@@ -79,7 +80,8 @@ script, `<skill>/tests/unit/` for code under one skill, `<scope>/tests/unit/` fo
 scope's own — and make its second line `# covers: <what it tests>`, the line `--list`
 prints. `run.sh` discovers it there by name; the validator refuses a harness without
 the line. A harness takes an optional name filter as `$1` and exits non-zero on
-failure. Keep it hermetic and seed-agnostic: build fixtures in
+failure. One that takes over a minute can split itself with a `# shards: <n>` line
+(`run.sh --help`). Keep it hermetic and seed-agnostic: build fixtures in
 a temp dir rather than reading the real tree, so the harness is portable to any
 instance — a case needing a `seed/` scope creates a fake one.
 
