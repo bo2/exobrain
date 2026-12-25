@@ -129,7 +129,9 @@ security_report() {
 # that needed it).
 # Reads the MAIN checkout's gitignored tmp/ entries and every _cache/ under
 # knowledge/ and workspaces/, finding each with no file touched in
-# EXOBRAIN_SCRATCH_DAYS days (30). A stale tmp/ entry is deleted and named;
+# EXOBRAIN_SCRATCH_DAYS days (30). Touched means written here or arrived here: a copy that
+# keeps its dates and an unpacked archive carry old modification times, so the later of
+# a file's modification and change times counts. A stale tmp/ entry is deleted and named;
 # EXOBRAIN_SCRATCH_PRUNE=0, or a window that is not a whole number of days ≥ 1, keeps
 # it and names it instead. A stale _cache/ dir belongs to its domain or workspace, so
 # it is only named. A symlink is never followed.
@@ -138,15 +140,16 @@ scratch_report() {
     local prune=1
     [[ "${EXOBRAIN_SCRATCH_PRUNE:-1}" == 0 || ! "$days" =~ ^[1-9][0-9]*$ ]] && prune=0
     # BSD stat on macOS, GNU stat elsewhere.
-    local STAT_MTIME; if stat -f %m / >/dev/null 2>&1; then STAT_MTIME=(stat -f %m); else STAT_MTIME=(stat -c %Y); fi
+    local STAT_TIMES; if stat -f %m / >/dev/null 2>&1; then STAT_TIMES=(stat -f '%m %c'); else STAT_TIMES=(stat -c '%Y %Z'); fi
     local stale=() deleted=() deleted_kb=0
     while IFS= read -r entry; do
         [[ -n "$entry" && -e "$entry" ]] || continue
-        # Anything touched inside the window clears the entry; the walk stops at the first.
+        # Anything written inside the window clears the entry; the walk stops at the first.
         [[ -z "$(find "$entry" -type f -mtime "-$days" -print -quit 2>/dev/null)" ]] || continue
-        newest="$(find "$entry" -type f -print0 2>/dev/null | xargs -0 "${STAT_MTIME[@]}" 2>/dev/null | sort -n | tail -1)"
+        newest="$(find "$entry" -type f -print0 2>/dev/null | xargs -0 "${STAT_TIMES[@]}" 2>/dev/null | tr ' ' '\n' | sort -n | tail -1)"
         [[ -n "$newest" ]] || continue   # no files at all: an empty directory holds nothing
         age=$(( ( $(date +%s) - newest ) / 86400 ))
+        (( age >= days )) || continue
         size="$(du -sh "$entry" 2>/dev/null | cut -f1)"
         rel="${entry#"$MAIN"/}"
         if (( prune )) && [[ "$entry" == "$MAIN/tmp/"* && ! -L "$entry" ]]; then
