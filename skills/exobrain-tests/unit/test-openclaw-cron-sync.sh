@@ -118,8 +118,10 @@ test_check_valid_registry() {
 }
 
 test_check_needs_no_openclaw_binary() {
-    local repo; repo=$(setup_repo); write_registry "$repo"
-    PATH="/usr/bin:/bin" "$repo/scripts/openclaw-cron-sync.py" --check >/dev/null 2>&1 \
+    local repo bin; repo=$(setup_repo); write_registry "$repo"
+    # python3 from the caller's PATH: a system copy may be a stub that refuses to run.
+    bin="$TEST_DIR/tools"; mkdir -p "$bin"; ln -s "$(command -v python3)" "$bin/python3"
+    PATH="$bin:/usr/bin:/bin" "$repo/scripts/openclaw-cron-sync.py" --check >/dev/null 2>&1 \
         || { echo "--check should not need the openclaw binary"; return 1; }
 }
 

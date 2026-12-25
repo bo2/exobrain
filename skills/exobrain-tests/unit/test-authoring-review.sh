@@ -149,10 +149,13 @@ lens_review() {
 # never-topics there, so no engine, an engine error, or an empty answer exits 3 and
 # says so. The same under a lens targeting the instance, or no lens, stays open.
 test_mount_lens_fails_closed() {
-    local r o rc; r="$(setup_repo)"; make_fake_engine
-    # No engine: an empty PATH dir stands in for a machine without one.
+    local r o rc bin tool; r="$(setup_repo)"; make_fake_engine
+    # No engine: the system directories hold none. The tools come from the caller's PATH,
+    # linked by name: a system copy may be a stub that refuses to run.
+    bin="$TEST_DIR/tools"; mkdir -p "$bin"
+    for tool in git jq python3; do ln -s "$(command -v "$tool")" "$bin/$tool"; done
     printf 'Audience lens: this diff lands in fx, readable by alice, bob.\n' > "$TEST_DIR/lens.txt"
-    o="$(cd "$r" && PATH="/usr/bin:/bin" bash scripts/authoring-review.sh base --lens "$TEST_DIR/lens.txt" 2>&1)" && rc=0 || rc=$?
+    o="$(cd "$r" && PATH="$bin:/usr/bin:/bin" bash scripts/authoring-review.sh base --lens "$TEST_DIR/lens.txt" 2>&1)" && rc=0 || rc=$?
     assert_eq 3 "$rc" "no engine under a mount lens exits 3" || return 1
     assert_contains "$o" "no claude/codex engine on PATH" "and names the cause" || return 1
     assert_contains "$o" "the land goes into fx" "and the target" || return 1
