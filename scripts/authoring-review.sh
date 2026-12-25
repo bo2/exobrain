@@ -49,6 +49,10 @@
 # file anywhere, _raw/ included, since guarded material leaks through a script or a
 # raw capture as readily as through a domain page.
 #
+# A diff longer than one prompt takes (EXOBRAIN_AUTHORING_REVIEW_CHARS) is reviewed in
+# parts, one engine call each. The review happened only when every part was answered:
+# under a closed review one lost part exits 3, whatever the others found.
+#
 # Opt out:  EXOBRAIN_SKIP_AUTHORING_REVIEW=1 skips the model review (§1–4), saying so;
 #           the deterministic proof gate (§0) runs regardless, except under --before-run.
 #           Under --required it does not skip: it exits 3, and land.sh does not land.
@@ -339,11 +343,42 @@ else
     fi
 fi
 [[ -z "$(printf '%s' "$diff_text" | tr -d '[:space:]')" ]] && { echo "authoring-review: the files in scope show no diff — nothing to review." >&2; exit 0; }
-# Bound the prompt size; very large diffs get truncated (the deterministic hook
-# still covers the whole change).
-if [[ ${#diff_text} -gt 120000 ]]; then
-    diff_text="${diff_text:0:120000}"$'\n[diff truncated for review]'
-fi
+
+# split_diff <dir> <max chars> — the diff on stdin as <dir>/part-001, part-002 …, each at
+# most that long. A part that starts inside a file repeats the file's header and its hunk's,
+# so the reviewer knows what it reads; a line too long for a part is cut across several.
+split_diff() {
+    awk -v dir="$1" -v max="$2" '
+        function open_part() { n++; out = sprintf("%s/part-%03d", dir, n); size = 0; printf "" > out }
+        function put(s) { print s > out; size += length(s) + 1 }
+        function emit(s,   lead, room) {
+            if (size > 0 && size + length(s) + 1 > max) {
+                close(out); open_part()
+                if (header != "") put(header)
+                if (hunk != "" && s != hunk) put(hunk)
+            }
+            room = max - size - 1; if (room < 200) room = 200
+            if (length(s) > room) {
+                lead = substr(s, 1, 1)
+                put(substr(s, 1, room)); emit(lead substr(s, room + 1)); return
+            }
+            put(s)
+        }
+        BEGIN { open_part() }
+        /^diff --git / { header = ""; hunk = ""; in_header = 1 }
+        /^@@/ { hunk = substr($0, 1, 300); in_header = 0; emit($0); next }
+        in_header { emit($0); header = (header == "" ? "" : header "\n") substr($0, 1, 300); next }
+        { emit($0) }
+    '
+}
+PART_CHARS="${EXOBRAIN_AUTHORING_REVIEW_CHARS:-120000}"
+[[ "$PART_CHARS" =~ ^[0-9]+$ ]] && (( PART_CHARS >= 2000 )) \
+    || { echo "authoring-review: EXOBRAIN_AUTHORING_REVIEW_CHARS must be a whole number, 2000 or more" >&2; exit 2; }
+PARTS_DIR="$(mktemp -d)" || exit 2
+trap 'rm -rf "$PARTS_DIR"' EXIT
+printf '%s\n' "$diff_text" | split_diff "$PARTS_DIR" "$PART_CHARS" || did_not_review "the diff could not be split into parts"
+PARTS=("$PARTS_DIR"/part-*)
+PART_COUNT=${#PARTS[@]}
 
 # ---------------------------------------------------------------------------
 # 2. Prompt — conservative, sentinel-delimited output. The rubric is a quoted
@@ -437,7 +472,14 @@ PROMPT="$(emit_rubric)"
 if [[ -n "$LENS_FILE" ]]; then
     PROMPT="$PROMPT"$'\n'"$(cat "$LENS_FILE")"$'\n'
 fi
-PROMPT="$PROMPT"$'\n'"Diff under review:"$'\n'"$diff_text"
+
+# prompt_for <n> — the whole prompt for part n.
+prompt_for() {
+    printf '%s\n' "$PROMPT"
+    (( PART_COUNT == 1 )) || printf 'The change is long and is reviewed in parts; this is part %d of %d. Judge what is here.\n\n' "$1" "$PART_COUNT"
+    printf 'Diff under review:\n'
+    cat "${PARTS[$(( $1 - 1 ))]}"
+}
 
 # ---------------------------------------------------------------------------
 # 3. Run the review (claude → codex → degrade open). Time-bounded.
@@ -456,9 +498,10 @@ NOPROXY=(env -u ALL_PROXY -u HTTPS_PROXY -u HTTP_PROXY -u all_proxy -u https_pro
 run_engine() {
     local -a cmd
     cmd=("${NOPROXY[@]}" ${TIMEOUT[@]+"${TIMEOUT[@]}"} "$@")
-    printf '%s' "$PROMPT" | "${cmd[@]}" 2>/dev/null
+    "${cmd[@]}" 2>/dev/null
 }
 
+# run_review — one prompt on stdin to the engine, its answer on stdout.
 run_review() {
     if command -v claude >/dev/null 2>&1; then
         run_engine claude -p --permission-mode plan
@@ -469,26 +512,45 @@ run_review() {
     fi
 }
 
-# A review that did not happen (rc=3: no engine on PATH; any other non-zero: the
-# engine errored or timed out; or nothing came back) is open or closed per did_not_review.
-output="$(run_review)"; rc=$?
-if [[ $rc -eq 3 ]]; then
-    did_not_review "no claude/codex engine on PATH"
-elif [[ $rc -ne 0 ]]; then
-    did_not_review "engine errored or timed out (rc=$rc)"
-fi
-output="$(printf '%s\n' "$output" | sed '/^[[:space:]]*$/d')"
-[[ -z "$output" ]] && did_not_review "empty result"
+# Each part's answer and exit code go to files, four calls at a time.
+n=1
+while (( n <= PART_COUNT )); do
+    pids=()
+    for (( k = n; k < n + 4 && k <= PART_COUNT; k++ )); do
+        ( prompt_for "$k" | run_review > "$PARTS_DIR/answer-$k"; echo "${PIPESTATUS[1]}" > "$PARTS_DIR/rc-$k" ) &
+        pids+=("$!")
+    done
+    wait ${pids[@]+"${pids[@]}"}
+    n=$k
+done
 
 # ---------------------------------------------------------------------------
 # 4. Verdict. The token counts only as a whole line — a finding that happens to
 # quote it is still a finding — and a finding-shaped line beside it still blocks.
+# A part that was not answered (rc=3: no engine on PATH; any other non-zero: the engine
+# errored or timed out; or nothing came back) is open or closed per did_not_review.
 # ---------------------------------------------------------------------------
-if grep -qE '^[[:space:]]*AUTHORING-OK[[:space:]]*$' <<<"$output"; then
-    findings="$(grep -vE '^[[:space:]]*AUTHORING-OK[[:space:]]*$' <<<"$output" | grep -E '^[^[:space:]]+: .* -- ' || true)"
-    [[ -z "$findings" ]] && exit 0
-    output="$findings"
+output=""; missed=""
+for (( n = 1; n <= PART_COUNT; n++ )); do
+    rc="$(cat "$PARTS_DIR/rc-$n" 2>/dev/null)"; rc="${rc:-1}"
+    part=""; (( PART_COUNT == 1 )) || part="part $n of $PART_COUNT: "
+    answer="$(sed '/^[[:space:]]*$/d' "$PARTS_DIR/answer-$n" 2>/dev/null)"
+    if [[ $rc -eq 3 ]]; then missed="${missed:-${part}no claude/codex engine on PATH}"; continue
+    elif [[ $rc -ne 0 ]]; then missed="${missed:-${part}engine errored or timed out (rc=$rc)}"; continue
+    elif [[ -z "$answer" ]]; then missed="${missed:-${part}empty result}"; continue; fi
+    if grep -qE '^[[:space:]]*AUTHORING-OK[[:space:]]*$' <<<"$answer"; then
+        answer="$(grep -vE '^[[:space:]]*AUTHORING-OK[[:space:]]*$' <<<"$answer" | grep -E '^[^[:space:]]+: .* -- ' || true)"
+    fi
+    [[ -z "$answer" ]] || output="${output:+$output$'\n'}$answer"
+done
+if [[ -n "$missed" ]]; then
+    # Exit 1 would let an unattended land merge with the findings as a comment, so a
+    # closed review says what it found and still exits 3.
+    if [[ -z "$output" ]]; then did_not_review "$missed"; fi
+    if (( FAIL_CLOSED || REQUIRED )); then printf 'Found in the parts that were answered:\n%s\n' "$output" >&2; did_not_review "$missed"; fi
+    echo "authoring-review: $missed — that part is not reviewed." >&2
 fi
+[[ -z "$output" ]] && exit 0
 
 echo "" >&2
 echo "Authoring review flagged possible issues in the changed files:" >&2

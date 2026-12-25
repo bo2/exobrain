@@ -448,6 +448,42 @@ test_unreadable_change_is_not_an_empty_one() {
     assert_contains "$o" "nothing to review"
 }
 
+# A long diff is reviewed whole, in parts: every added line reaches the engine, each part
+# names its file, a finding in any part counts, and one unanswered part is no review.
+test_long_diff_is_reviewed_in_parts() {
+    local r o rc n; r="$(setup_repo)"
+    { printf '# Long\n\n'; for (( n = 1; n <= 400; n++ )); do echo "Line number $n of a long page, end$n."; done
+      printf 'WIDE%05000dEND\n' 0; } > "$r/knowledge/sample/long.md"
+    printf '# Last\n\nThe LASTLINE of the change.\n' > "$r/knowledge/sample/zlast.md"
+    git -C "$r" add -A; git -C "$r" commit -q -m long --no-gpg-sign
+    FAKE_BIN="$TEST_DIR/bin"; mkdir -p "$FAKE_BIN" "$TEST_DIR/prompts"
+    cat > "$FAKE_BIN/claude" <<EOF
+#!/usr/bin/env bash
+f="\$(mktemp "$TEST_DIR/prompts/XXXXXX")"; cat > "\$f"
+if grep -q LASTLINE "\$f"; then \${LAST_FAILS:-false} && exit 7; echo "knowledge/sample/zlast.md: horizon -- cut it."; else echo "\${OTHER_OUT:-AUTHORING-OK}"; fi
+EOF
+    chmod +x "$FAKE_BIN/claude"
+    local go=(env "PATH=$FAKE_BIN:$PATH" EXOBRAIN_AUTHORING_REVIEW_CHARS=4000 bash scripts/authoring-review.sh base)
+    o="$(cd "$r" && "${go[@]}" --required 2>&1)" && rc=0 || rc=$?
+    assert_eq 1 "$rc" "a finding in the last part" || return 1
+    assert_contains "$o" "zlast.md: horizon" || return 1
+    cat "$TEST_DIR"/prompts/* > "$TEST_DIR/all"
+    for (( n = 1; n <= 400; n++ )); do grep -q ", end$n\\.\$" "$TEST_DIR/all" || { echo "line $n reached no part"; return 1; }; done
+    assert_eq 5000 "$(grep -oE '^\+(WIDE)?0{20,}(END)?$' "$TEST_DIR/all" | tr -cd 0 | wc -c | tr -d ' ')" "a line wider than a part is whole across them" || return 1
+    for o in "$TEST_DIR"/prompts/*; do
+        grep -q '^+++ b/knowledge/sample/' "$o" || { echo "a part names no file"; return 1; }
+        n="$(sed '1,/^Diff under review:/d' "$o" | wc -c)"; (( n <= 4300 )) || { echo "a part of $n characters"; return 1; }
+    done
+    o="$(cd "$r" && LAST_FAILS=true "${go[@]}" --required 2>&1)" && rc=0 || rc=$?
+    assert_eq 3 "$rc" "one part lost, no findings" || return 1
+    assert_contains "$o" "engine errored or timed out (rc=7)" || return 1
+    o="$(cd "$r" && LAST_FAILS=true OTHER_OUT="knowledge/sample/long.md: horizon -- cut it." "${go[@]}" --required 2>&1)" && rc=0 || rc=$?
+    assert_eq 3 "$rc" "one part lost beside findings" || return 1
+    assert_contains "$o" "long.md: horizon" "and says what the others found" || return 1
+    o="$(cd "$r" && LAST_FAILS=true "${go[@]}" 2>&1)" && rc=0 || rc=$?
+    assert_eq 0 "$rc" "by hand it stays open"
+}
+
 # --diff reviews a diff file as given, in-scope files only, as prose: the proof gate
 # reads the branch, so an unproven skill on the branch does not block a diff review.
 test_diff_file_is_reviewed_as_prose() {
@@ -491,6 +527,7 @@ run_test "a gated lens fails closed and reads every file" test_gated_lens_fails_
 run_test "opt-out skips only the model review"      test_opt_out_skips_only_the_model
 run_test "--working-tree reviews uncommitted changes" test_working_tree_reviews_uncommitted_changes
 run_test "--diff reviews a diff file as prose"       test_diff_file_is_reviewed_as_prose
+run_test "a long diff is reviewed whole, in parts"  test_long_diff_is_reviewed_in_parts
 run_test "--required fails closed (exit 3)"         test_required_fails_closed
 run_test "an unreadable change is not an empty one" test_unreadable_change_is_not_an_empty_one
 
