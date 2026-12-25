@@ -34,7 +34,7 @@ This is a NON-INTERACTIVE run. Do not ask questions; use these interview answers
 - Agent to connect: __AGENT__
 
 Run the procedure to completion, including: copying the framework, the
-meta-domain, and the three shipped skills; creating the scope directories and the
+two framework domains, and the global skills; creating the scope directories and the
 adopted-feed.md ledger; then `git init`, `scripts/validate-exobrain.sh` (must
 pass), and `scripts/connect-agent.sh __AGENT__ --handle test-user --host test-host`
 (which establishes the connection and writes .exobrain.json).

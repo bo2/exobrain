@@ -6,11 +6,17 @@ INST="$1"
 
 ( cd "$INST" && scripts/validate-exobrain.sh --quiet ) || fail "validate-exobrain.sh failed"
 
-# Framework files.
-for f in AGENTS.md scopes.json skills.json skills.schema.json models.json models.schema.json .exobrain.json \
-         scripts/validate-exobrain.sh scripts/connect-agent.sh; do
+# Framework files: the seed's own tree, from the cache the instance was built from, is the
+# list, so a file added there and forgotten in create-instance fails here.
+SEED="$INST/src/exobrain-seed"
+[[ -d "$SEED/.git" ]] || fail "no seed cache at src/exobrain-seed to compare with"
+[[ -e "$INST/.exobrain.json" ]] || fail "missing .exobrain.json"
+while IFS= read -r f; do
+    case "$f" in
+        seed/*|.github/*|workspaces/2*|README.md|LICENSE.md) continue ;;      # the seed's own
+    esac
     [[ -e "$INST/$f" ]] || fail "missing framework file: $f"
-done
+done < <(git -C "$SEED" ls-files)
 
 # Meta-domain copied (concept docs only — the feed is seed-only, not shipped).
 for f in knowledge/exobrain/entities.md knowledge/exobrain/scopes.md \
@@ -22,9 +28,9 @@ done
 # The seed's feed of cards must never ship into an instance.
 [[ ! -e "$INST/knowledge/exobrain/feed" ]] || fail "knowledge/exobrain/feed/ should not ship (cards are seed-only)"
 
-# The three shipped skills are present.
-for s in exobrain-land exobrain-evolve exobrain-authoring-audit; do
-    [[ -f "$INST/skills/$s/SKILL.md" ]] || fail "missing shipped skill: $s"
+# Every global skill of the seed is registered.
+for s in $(jq -r '.skills[].name' "$SEED/skills.json"); do
+    jq -e --arg s "$s" 'any(.skills[]; .name == $s)' "$INST/skills.json" >/dev/null || fail "skill not registered: $s"
 done
 # The seed-local area (generator + tests) must never be copied into an instance.
 [[ ! -e "$INST/seed" ]] || fail "seed/ (generator + tests) should not ship into the instance"
@@ -38,8 +44,8 @@ done
 [[ -f "$INST/.claude/CLAUDE.md" || -e "$INST/.codex" || -f "$INST/CODEX.md" ]] \
     || fail "connect-agent.sh did not generate an agent surface (.claude/CLAUDE.md or .codex)"
 
-# At least two durable domains beyond the meta-domain.
-dcount="$(find "$INST/knowledge" -mindepth 1 -maxdepth 1 -type d ! -name exobrain 2>/dev/null | wc -l | tr -d ' ')"
+# At least two durable domains beyond the framework's.
+dcount="$(find "$INST/knowledge" -mindepth 1 -maxdepth 1 -type d ! -name exobrain ! -name harness-engineering 2>/dev/null | wc -l | tr -d ' ')"
 [[ "$dcount" -ge 2 ]] || fail "expected >=2 starter domains, found $dcount"
 
 pass "instance well-formed ($dcount starter domains)"

@@ -39,7 +39,7 @@ Installed by `connect-agent.sh`, refreshed idempotently on every relink.
 |---|---|
 | `post-merge` | After a fast-forward/merge `git pull`: `scripts/mounts.sh sync` when `mounts.json` or `local/mounts.json` exists, then `connect-agent.sh <agent> --relink` for each connected agent; for OpenClaw, the relink also reconciles the scheduled jobs. Main checkout only: in a linked worktree it does nothing. |
 | `post-rewrite` | The same mount sync and relink after a rebase-based pull (`git pull --rebase`); guarded to skip plain `commit --amend`, and doing nothing in a linked worktree. |
-| `pre-push` | First the land guard: a push carrying a path `exobrain-land` step 3 gates is refused unless it comes from `land.sh`, whose pushes carry the land's mark; the refusal names how to land it. Then `scripts/validate-exobrain.sh` (deterministic) — blocks the push on a violation. A branch deletion passes. |
+| `pre-push` | First the land guard: a push carrying a path `exobrain-land` step 3 gates is refused unless it comes from `land.sh`, whose pushes carry the land's mark; the refusal names how to land it. Then `scripts/validate-exobrain.sh` (deterministic), run in the checkout that holds each pushed branch — blocks the push on a violation, and refuses a branch checked out nowhere. A branch deletion passes. |
 | `commit-msg` | `scripts/strip-agent-attribution.sh` — rewrites the message in place; never blocks a commit. |
 
 ## Session hooks (Claude)

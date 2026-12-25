@@ -607,9 +607,10 @@ fi
 # added_lines <path> — the lines the branch's commits add to <path>, each as
 # "<line number>:<text>", read off a zero-context diff against the default branch.
 # A check reading these refuses only what a branch writes: a line already on the
-# default branch is grandfathered even when the branch edits its file.
+# default branch is grandfathered even when the branch edits its file. Git's own diff,
+# whatever external tool or textconv filter the reader's git config names.
 added_lines() {
-    git -C "$REPO_DIR" -c core.quotePath=false diff --no-color -U0 "$default_ref...HEAD" -- ":(literal)$1" 2>/dev/null \
+    git -C "$REPO_DIR" -c core.quotePath=false diff --no-color --no-ext-diff --no-textconv -U0 "$default_ref...HEAD" -- ":(literal)$1" 2>/dev/null \
     | awk '/^@@ /              { n = $3; sub(/^\+/, "", n); sub(/,.*/, "", n); n += 0; hunk = 1; next }
            /^\+\+\+ / && !hunk { next }
            /^\+/               { printf "%d:%s\n", n, substr($0, 2); n++; next }'

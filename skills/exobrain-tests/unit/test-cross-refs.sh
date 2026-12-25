@@ -82,6 +82,22 @@ test_dead_section_reference_is_refused() {
     assert_contains "$out" "§ Remove a case is not a section of skills/triage/SKILL.md" "the skill form resolves to its SKILL.md"
 }
 
+# The added lines come from git's own diff, whatever tool or filter the git config names.
+test_a_configured_diff_tool_hides_nothing() {
+    make_repo || return 1
+    printf 'More.\nSee `README.md` § Absent.\n' >> knowledge/health/legacy.md
+    commit_all
+    printf '#!/bin/sh\necho "a side-by-side view"\n' > "$TEST_DIR/view"; chmod +x "$TEST_DIR/view"
+    local out
+    git config diff.external "$TEST_DIR/view"
+    out="$(check)" && { echo "an external diff tool hid it: $out"; return 1; }
+    assert_contains "$out" "§ Absent is not a section" || return 1
+    git config --unset diff.external
+    git config diff.doc.textconv "$TEST_DIR/view"; printf '*.md diff=doc\n' > .git/info/attributes
+    out="$(check)" && { echo "a textconv filter hid it: $out"; return 1; }
+    assert_contains "$out" "§ Absent is not a section"
+}
+
 test_references_that_resolve_pass() {
     make_repo || return 1
     {
@@ -167,6 +183,7 @@ test_workspace_guide_links_records_and_old_links_pass() {
 }
 
 run_test "a dead section reference is refused"              test_dead_section_reference_is_refused
+run_test "a configured diff tool hides nothing"        test_a_configured_diff_tool_hides_nothing
 run_test "references that resolve pass"                      test_references_that_resolve_pass
 run_test "grandfathered, workspace, test and feed lines pass" test_section_references_are_grandfathered_and_scoped
 run_test "a knob's default beside its name is refused"       test_knob_default_beside_its_name_is_refused

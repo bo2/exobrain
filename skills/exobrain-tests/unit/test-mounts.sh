@@ -625,6 +625,28 @@ test_land_repo_lands_a_framework_removal() {
     assert_no_file "$h/src/fx/scripts/x.sh" || return 1
 }
 
+# With a mount declared, a gate that cannot run or a charter that cannot be read stops the
+# land: skipped, it would read as "no mount declared".
+test_land_stops_when_the_gate_cannot_run() {
+    make_remote >/dev/null; local h wt out; h="$(make_host)"
+    mounts "$h" enable fx >/dev/null || return 1
+    detach_origin "$h/src/fx"
+    wt="$(mounts "$h" worktree fx no-gate 2>/dev/null)" || return 1
+    printf 'A fact.\n' > "$wt/knowledge/projects/fact.md"
+    mv "$h/scripts/mount-isolation.py" "$TEST_DIR/gate.py"
+    out="$(run_land "$h" --repo "$wt" -m "Add a fact")" && { echo "landed with no gate: $out"; return 1; }
+    assert_contains "$out" "scripts/mount-isolation.py is missing" || return 1
+    mv "$TEST_DIR/gate.py" "$h/scripts/mount-isolation.py"
+    cp "$h/mounts.json" "$TEST_DIR/charter"; printf '{"mounts": [' > "$h/mounts.json"
+    out="$(run_land "$h" --repo "$wt" -m "Add a fact")" && { echo "landed on an unreadable charter: $out"; return 1; }
+    assert_contains "$out" "does not parse" || return 1
+    assert_eq "base" "$(git -C "$h/src/fx" log -1 --format=%s dev)" "nothing landed" || return 1
+    # Lost execute permission is no reason to skip it either.
+    cp "$TEST_DIR/charter" "$h/mounts.json"; chmod -x "$h/scripts/mount-isolation.py"
+    out="$(run_land "$h" --repo "$wt" -m "Add a fact")" || { echo "$out"; return 1; }
+    assert_contains "$out" "mount-isolation: clean" "the gate ran"
+}
+
 test_land_repo_blocks_on_validation() {
     make_remote >/dev/null; local h wt out; h="$(make_host)"
     mounts "$h" enable fx >/dev/null || return 1
@@ -715,6 +737,9 @@ test_gate_blocks_leak_classes() {
     git -C "$wt" add -A && git -C "$wt" commit -qm "add things"
     printf 'Tracked before.\nHas Secretword now.\n' > "$wt/README.md"
     printf 'Uncommitted Secretword.\n' > "$wt/knowledge/projects/черновик.md"
+    # An external diff tool in the git config prints no added line; the gate reads git's own diff.
+    printf '#!/bin/sh\necho "a side-by-side view"\n' > "$TEST_DIR/extdiff"; chmod +x "$TEST_DIR/extdiff"
+    git -C "$wt" config diff.external "$TEST_DIR/extdiff"
     out="$(gate "$h" --worktree "$wt" --base dev)" && { echo "should fail: $out"; return 1; }
     assert_contains "$out" "knowledge/projects/заметка.md:1 — never term: 'Secretword'" "a committed file with a Cyrillic name is scanned" || return 1
     assert_contains "$out" "knowledge/projects/черновик.md:1 — never term: 'Secretword'" "an uncommitted file with a Cyrillic name is scanned" || return 1
@@ -1096,6 +1121,7 @@ run_test "validate mounts.json shape"                   test_validate_mounts_sha
 run_test "validate escaping relative link"              test_validate_escaping_link
 run_test "validate mount citations"                     test_validate_mount_citations
 run_test "worktree of a mount, landed with land.sh --repo" test_worktree_and_land_repo
+run_test "a land stops when the gate cannot run"      test_land_stops_when_the_gate_cannot_run
 run_test "land --repo blocks on validation"          test_land_repo_blocks_on_validation
 run_test "gate plan: shared mount gated on entry, private mount on exit" test_gate_plan
 run_test "gate blocks every leak class into a mount"    test_gate_blocks_leak_classes
