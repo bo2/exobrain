@@ -21,32 +21,9 @@ The catalog says *"the calendar tool needs an OAuth token"*; the state says *"ca
 
 ## One doc per tool
 
-Each tool is a single self-contained markdown file, `<name>.md`, where the filename stem is the tool's name. There is no JSON entry and no separate connector doc — the file *is* the connector, and its presence at a scope *is* its registration. The file opens with a one-line purpose and an **At a glance** block, then carries the setup contract. Its first sentence is the tool's row in the generated tools index, held to the word cap ([`skills.md`](skills.md) § Index rows), so it must be a **complete, self-contained one-liner** (not a wrapped or buried sentence).
+Each tool is a single self-contained markdown file, `<name>.md`, where the filename stem is the tool's name. There is no JSON entry and no separate connector doc — the file *is* the connector, and its presence at a scope *is* its registration. Its shape, the scopes a file can sit at and how they resolve, and the use-case glossary onboarding maps goals against are the catalog's own page, [`tools/README.md`](../../tools/README.md).
 
-| Part | Holds |
-|---|---|
-| **At a glance** | `Prerequisites` (upstream tool names), `Platforms` (`all` or e.g. `darwin`), `Credentials` (where each value lives), `Scripts` (helpers the tool ships), `Reach` (read-only / private write / public-capable — publishing power, see `AGENTS.md` § Security), `Use cases` (goal tags) |
-| **Prerequisites** | full human setup requirements — accounts, VPN, installs — when non-trivial |
-| **Setup** | the steps a human walks through |
-| **Verify** | a command (and pass criteria) that proves the tool works; omitted for credential-only tools |
-| **Troubleshooting** | the failure modes the maintainer has seen |
-
-The `Credentials` line names *where* each value lives — `.env`, `keychain:<service>`, OAuth (browser flow), `config:<path>`, or SSH — never the value itself. The agent reads these at use-time, never ingesting secrets into context (see [`/AGENTS.md`](../../AGENTS.md) § Security).
-
-## Scopes and resolution
-
-Tools live at every scope, like skills — a file's location is its scope:
-
-| Scope | Location |
-|---|---|
-| global | `tools/<name>.md` |
-| shared | `<scope>/tools/<name>.md` (`teams/ads/`, …) |
-| person | `people/<id>/tools/<name>.md` |
-| host   | `people/<id>/hosts/<host>/tools/<name>.md` |
-
-A user's available tool set is the union across their resolved scopes — global, each connected shared scope, their person and host. On a name collision the deeper scope wins (`global < … < person < host`), the same precedence `scripts/skills-registry.sh` applies to skills. This is how team-specific and host-specific tools appear only where they belong.
-
-The use-case glossary that onboarding maps goals against lives in [`tools/README.md`](../../tools/README.md).
+`connect-agent.sh` regenerates the auto-loaded **tools index** on every relink: one row per tool, its name and the first sentence of its purpose, capped and grouped under the doc path the rows share ([`skills.md`](skills.md) § Index rows). There is no hand-maintained summary table — the index is a pure function of the committed docs.
 
 ## State: `.exobrain.json`
 
@@ -60,15 +37,10 @@ Connecting is per-machine. To connect a tool, follow its doc's **Setup**, then r
 
 ## Adding a new tool
 
-1. **Decide scope.** Useful everywhere → `tools/<name>.md`. Useful only to the people of one shared scope → `<scope>/tools/<name>.md`. Personal or machine-specific → the person/host `tools/` directory.
-2. **Write the tool doc** following the shape above (and in [`tools/README.md`](../../tools/README.md)): one-line purpose, **At a glance** block, then **Prerequisites / Setup / Verify / Troubleshooting** — omit **Verify** for credential-only tools. Reuse an existing credential where one already covers the system; don't introduce a parallel one.
-3. **`.env.example`.** Add any `.env` variables with placeholder values. Keychain/OAuth credentials are documented in the tool doc, not `.env.example`.
-4. **Test the flow** from a fresh checkout: walk the doc's Setup, then confirm Verify passes.
-
-The tool doc is the single source — its presence at a scope is its registration. Humans browse `tools/`; the `exobrain-tools` skill reads the docs on demand; and `connect-agent.sh` regenerates the auto-loaded **tools index** (one row per tool: its name and the first sentence of its purpose, capped and grouped under the doc path the rows share — [`skills.md`](skills.md) § Index rows; deepest scope wins on a name collision) on every relink. There is no hand-maintained summary table — the index is a pure function of the committed docs.
+Follow [`tools/README.md`](../../tools/README.md) § Adding a tool.
 
 ## Cross-references
 
 - [`/AGENTS.md`](../../AGENTS.md) → *Tools* — the opt-in rule and per-tool-doc entry point
-- [`/tools/`](../../tools/) — the per-tool catalog; [`/tools/README.md`](../../tools/README.md) — primitive overview + use-case glossary
+- [`/tools/`](../../tools/) — the per-tool catalog; [`/tools/README.md`](../../tools/README.md) — a tool file's shape, scopes, use-case glossary, how to add one
 - [`scopes.md`](./scopes.md) — how the scope hierarchy resolves tools alongside skills

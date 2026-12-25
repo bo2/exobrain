@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
+# covers: seed/skills/seed-harvest/scripts/ — the instance list, the candidate picker, and what scan.sh lists and reports as drift
 # test-seed-harvest.sh — tests for the seed-harvest helpers: instance-list
 # resolution (lib/instances.sh), the candidate picker (pick.sh), and scan.sh's
 # --list/--drift reporting.
 #
-#   seed/skills/seed-harvest/tests/test-seed-harvest.sh            # run all
-#   seed/skills/seed-harvest/tests/test-seed-harvest.sh <pattern>  # filter by name
+#   seed/skills/seed-harvest/tests/unit/test-seed-harvest.sh            # run all
+#   seed/skills/seed-harvest/tests/unit/test-seed-harvest.sh <pattern>  # filter by name
 #
 # Every test builds a fake seed and fake instances in a temp dir, so nothing
 # reads the real tree and no test touches the network.
@@ -13,8 +14,8 @@ set -uo pipefail
 
 TESTS_RUN=0; TESTS_PASSED=0; TESTS_FAILED=0; FAILURES=()
 FILTER="${1:-}"
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"          # .../seed-harvest/tests
-SKILL_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"          # .../seed-harvest/tests/unit
+SKILL_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 SCAN="$SKILL_DIR/scripts/scan.sh"
 PICK="$SKILL_DIR/scripts/pick.sh"
 

@@ -99,7 +99,7 @@ Skills are the only resolver that uses `off` to actively shadow a shallower scop
 You don't edit a shallower scope — you add a deeper, higher-priority entry that wins resolution:
 
 ```bash
-scripts/skills-promote.sh <skill> --scope=<path> --owner=<id> --to=always
+scripts/skills-promote.sh <skill> --from=<home-scope> --to=always [--into=<scope>]
 scripts/connect-agent.sh <agent> --relink
 ```
 
