@@ -597,7 +597,7 @@ test_land_repo_detached_with_a_relative_path() {
     assert_contains "$out" "the sweep does not retry a land into another repository" || return 1
     local logf="$h/src/fx/.git/land-logs/bg-fact.log"
     for i in $(seq 1 120); do
-        grep -qE 'landed bg-fact|land: .*(failed|blocked|needs)' "$logf" 2>/dev/null && break; sleep 0.5
+        grep -qE 'landed bg-fact|^land: [^/]*(failed|blocked|needs)' "$logf" 2>/dev/null && break; sleep 0.5
     done
     assert_contains "$(cat "$logf" 2>/dev/null)" "landed bg-fact onto dev (local)" "the detached land finished" || return 1
     assert_eq "Add a background fact" "$(git -C "$h/src/fx" log -1 --format=%s dev)"
