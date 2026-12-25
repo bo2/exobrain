@@ -63,36 +63,40 @@ Create under `$DST`:
   and is wrong for an instance). Replace `{{OWNER}}` with the user's handle or the
   group/org name, set the `connect-agent.sh` line to the agent(s) they chose, and
   delete the leading template comment.
-- Per-agent root sidecar — copy `$SRC/CLAUDE.md` (and/or `CODEX.md`/`OPENCLAW.md`)
-  for the agents they chose.
+- `CLAUDE.md`, `CODEX.md`, `OPENCLAW.md` — copy all three from `$SRC`, whichever agents
+  they chose: each agent reads only its own, and the meta-domain links to them.
 - `scopes.json`, `scopes.schema.json` — copy from `$SRC` (collection→type labels and the optional auto-load word budgets).
 - `tools/` — copy `$SRC/tools/` (the catalog `README.md` + the `example-tool.md` template).
 - `skills.schema.json` — copy `$SRC/skills.schema.json`.
 - `models.json`, `models.schema.json` — copy from `$SRC`: the production (and fast)
   model each agent's behavior and A/B runs default to; `models.json` is instance data,
   edited when the people of this exobrain run other models.
-- `skills.json` — register the copied global skills. Each is a declaration with
-  `force: true` (a global skill reaches everyone; there is **no `scope` field** — the
-  home scope is wherever the `skills.json` lives): `{ "$schema": "./skills.schema.json", "skills": [ { "name": "exobrain-authoring-audit", "owner": "", "tier": "optional", "force": true }, { "name": "exobrain-evolve", "owner": "", "tier": "optional", "force": true }, { "name": "exobrain-land", "owner": "", "tier": "optional", "force": true }, { "name": "exobrain-knowledge", "owner": "", "tier": "optional", "force": true }, { "name": "exobrain-ab", "owner": "", "tier": "optional", "force": true }, { "name": "exobrain-tools", "owner": "", "tier": "optional", "force": true }, { "name": "exobrain-tests", "owner": "", "tier": "optional", "force": true }, { "name": "exobrain-audit", "owner": "", "tier": "optional", "force": true } ] }`.
+- `skills.json` — copy `$SRC/skills.json` with every `owner` set to `""`: it registers
+  each global skill `force: true`, so it reaches everyone (there is **no `scope` field** —
+  the home scope is wherever the `skills.json` lives).
+- `mounts.schema.json`, `security.schema.json`, `.gitleaks.toml` — copy from `$SRC`: the
+  shapes of the mount charters and the security ledger, and the secret scan's rules.
+- `knowledge-reads.json` — copy from `$SRC`: whom the knowledge reads serve, for the
+  instance to edit.
+- `.claude/settings.json` — copy from `$SRC`: the session-start hooks (the healthcheck
+  among them), which `connect-agent.sh` does not write.
 - `.gitignore`, `.env.example` — copy from `$SRC`.
 - `scripts/` — copy the whole `$SRC/scripts/` directory. These are the framework
   (`connect-agent.sh`, `skills-registry.sh`, `validate-exobrain.sh`,
   `skills-validate.sh`, `skills-status.sh`, `skills-promote.sh`, …). `chmod +x scripts/*.sh`.
-- `skills/` — copy each global skill dir from `$SRC/skills/`: `exobrain-authoring-audit`,
-  `exobrain-evolve`, `exobrain-land`, `exobrain-knowledge`, `exobrain-ab`,
-  `exobrain-tools`, `exobrain-tests`, `exobrain-audit`. These ship *in* the instance — e.g.
-  `exobrain-evolve` pulls future changes, and `exobrain-tests` lets the instance
-  self-test its own agent behavior. (Match this set to what `skills.json` registers.)
+- `skills/` — copy the whole `$SRC/skills/` directory, the set `skills.json` registers.
+  These ship *in* the instance — e.g. `exobrain-evolve` pulls future changes, and
+  `exobrain-tests` lets the instance self-test its own agent behavior.
 - **Never copy `$SRC/seed/`.** Everything under `seed/` is seed-local — the
-  `create-instance` generator and the behavioral test harness — and lives only in
-  the canonical seed. An instance has nothing to generate or test, so `seed/` must
-  not appear in `$DST`.
+  `create-instance` generator, the feed, the seed's own test driver — and lives only in
+  the canonical seed, so `seed/` must not appear in `$DST`.
 
 ## 3. Copy the concept (the meta-domain)
 
-Copy `$SRC/knowledge/exobrain/` into `$DST/knowledge/exobrain/` — entities,
-scopes, agents, skills, tools, authoring, propagation. This is what makes the new
-exobrain self-documenting. The feed of cards is **not** part of the meta-domain: it
+Copy two domains whole: `$SRC/knowledge/exobrain/` — entities, scopes, agents, skills,
+tools, authoring, propagation — which makes the new exobrain self-documenting, and
+`$SRC/knowledge/harness-engineering/`, the doctrine `AGENTS.md`, the meta-domain and the
+skills link to. The feed of cards is **not** part of the meta-domain: it
 lives under `$SRC/seed/`, which never ships into an instance, so there's nothing to
 copy — the instance reads the feed from the seed cache when it evolves.
 
