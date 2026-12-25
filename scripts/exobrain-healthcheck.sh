@@ -12,9 +12,6 @@
 #   - compat shim past its removal date → name it; the fix is a change, not a command
 #     (the ledger: knowledge/exobrain/compat.md)
 #   - security findings needing a person → list them (scripts/security-findings.py)
-#   - items waiting in the needs-human ledger → count them per person and name the
-#     exobrain-needs-human skill (scripts/needs-human.py); a note, not a warning.
-#     Answers recorded whose change no agent has made yet → count them, same skill
 #   - scratch (tmp/ entries, _cache/ dirs) untouched for 30 days → delete a tmp/ entry
 #     (EXOBRAIN_SCRATCH_PRUNE=0 keeps it) and name it; name a _cache/ dir — a working
 #     copy is deleted with the work that needed it
@@ -125,30 +122,6 @@ security_report() {
     echo "⚠ $(head -1 <<<"$out") — needs attention:"
     sed '1d; s/^  /  - /' <<<"$out"
     echo "  Details: scripts/security-findings.py list"
-}
-
-# Items waiting for a person in the needs-human ledger: scripts/needs-human.py counts, over
-# the main checkout's gitignored local/needs-human/. This line is how a person hears of
-# them, so it is a note (•), not a warning. A second note counts the answers recorded
-# whose change waits for an agent. Silent when nothing waits and when the ledger cannot
-# be read.
-needs_report() {
-    local script="$here/scripts/needs-human.py" out
-    [[ -f "$script" ]] && command -v python3 >/dev/null || return 0
-    out="$(python3 "$script" counts 2>/dev/null)" || return 0
-    python3 -c '
-import json, sys
-counts = json.load(sys.stdin)
-per = counts.get("waiting") or {}
-total = sum(per.values())
-if total:
-    who = ", ".join(f"{p} {n}" for p, n in sorted(per.items(), key=lambda kv: (-kv[1], kv[0])))
-    print(f"• needs-human: {total} item(s) wait for an answer ({who}) — the exobrain-needs-human skill asks them, one at a time")
-late = counts.get("unapplied") or 0
-if late:
-    print(f"• needs-human: {late} answer(s) recorded, the change not made yet — the exobrain-needs-human skill applies them")
-' <<<"$out" 2>/dev/null
-    return 0
 }
 
 # Scratch past its session (knowledge/exobrain/entities.md § Synthesized, not raw: a
@@ -338,7 +311,6 @@ if [[ ! -f "$MAIN/.exobrain.json" ]]; then
     echo "  Run: scripts/connect-agent.sh <claude|codex|openclaw>"
     compat_due_report
     security_report
-    needs_report
     scratch_report
     echo "$AGENT_LINE"
     exit 0
@@ -363,7 +335,6 @@ if [[ ${#agents[@]} -eq 0 ]]; then
     echo "  Run: scripts/connect-agent.sh <claude|codex|openclaw>"
     compat_due_report
     security_report
-    needs_report
     scratch_report
     echo "$AGENT_LINE"
     exit 0
@@ -502,11 +473,10 @@ if [[ -f "$here/scripts/skills-registry.sh" ]] && command -v jq >/dev/null 2>&1 
 fi
 
 # Output — connection problems, the freshness advisory, mount notes, due compat shims,
-# security findings, items waiting for a person, stale scratch and an oversized context are
+# security findings, stale scratch and an oversized context are
 # independent; print whichever fired, else (verbose) the all-clear.
 compat="$(compat_due_report)"
 security="$(security_report)"
-needs="$(needs_report)"
 scratch="$(scratch_report)"
 context="$(context_report)"
 
@@ -523,11 +493,10 @@ if [[ ${#mount_notes[@]} -gt 0 ]]; then
 fi
 [[ -n "$compat" ]] && echo "$compat"
 [[ -n "$security" ]] && echo "$security"
-[[ -n "$needs" ]] && echo "$needs"
 [[ -n "$scratch" ]] && echo "$scratch"
 [[ -n "$context" ]] && echo "$context"
 
-if [[ ${#problems[@]} -eq 0 && -z "$fresh" && ${#mount_notes[@]} -eq 0 && -z "$compat" && -z "$security" && -z "$needs" && -z "$scratch" && -z "$context" ]]; then
+if [[ ${#problems[@]} -eq 0 && -z "$fresh" && ${#mount_notes[@]} -eq 0 && -z "$compat" && -z "$security" && -z "$scratch" && -z "$context" ]]; then
     $VERBOSE && echo "✓ exobrain: ${agents[*]} connected and linked ($here), trunk current ($MAIN)."
 else
     echo "$AGENT_LINE"

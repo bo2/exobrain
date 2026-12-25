@@ -77,7 +77,7 @@ A contradiction between sources is settled, not recorded:
 - **By the person present**, when that does not settle it, asked one question at a time. An answer they keep against contrary evidence is a fact of its own, written as [`grill.md`](grill.md) § Challenge discipline says.
 - **With nobody present**, a new statement the sources dispute is left out, and lines already on the pages that disagree stay as they are.
 
-What a run could not settle goes into that run's workspace, never into the domain; an item that waits on a person can also go to the needs-human ledger ([`needs-human.md`](needs-human.md)). No line is added to a domain's `open-questions.md`: the validator refuses one. An item in such a file is deleted once a page answers it.
+What a run could not settle goes into that run's workspace, never into the domain. No domain gains an `open-questions.md`, or a line in one: the validator refuses both.
 
 ## Don't duplicate drift-prone facts
 

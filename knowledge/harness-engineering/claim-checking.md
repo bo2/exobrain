@@ -2,7 +2,7 @@
 
 Keeping a body of prose true with a model as the judge: is each statement shown by its source, does it agree with the others, and what is missing. Use it on any text agents answer from, such as a knowledge profile or a policy. These rules held on one corpus and one judge model; measure where you run.
 
-*Resident implementations: the `audit` mode of the `exobrain-knowledge` skill, and the scheduled reads of the domains ([`../exobrain/knowledge-reads.md`](../exobrain/knowledge-reads.md)).*
+*Resident implementations: the `audit` mode of the `exobrain-knowledge` skill, and the reads of the domains ([`../exobrain/knowledge-reads.md`](../exobrain/knowledge-reads.md)).*
 
 ## The whole view before retrieval
 

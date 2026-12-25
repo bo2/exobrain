@@ -1,6 +1,6 @@
 # Domain — update mode
 
-Autonomous periodic refresh of an existing domain from its `sources.json`. **Runs without a human present** — on a schedule or fired ad hoc. It never asks mid-run: everything uncertain is cited and listed in the run's workspace; nothing is deleted. The PR is the human gate. For an interactive session (one input, or resolving open questions with the curator), use [`curate`](curate.md).
+Autonomous periodic refresh of an existing domain from its `sources.json`. **Runs without a human present** — on a schedule or fired ad hoc. It never asks mid-run: everything uncertain is cited and listed in the run's workspace; nothing is deleted. The PR is the human gate. For an interactive session over one input, use [`curate`](curate.md).
 
 The goal is a **knowledge base**, not a sprint changelog. Every update must pass the **horizon test**: "Will this still matter in 3 months?" If not, it belongs in `_raw/` only.
 
@@ -44,10 +44,8 @@ Route each INCLUDE to the file the README's index assigns, in that section's edi
 1. **Never delete existing text.** List possibly-obsolete content in the run's workspace instead.
 2. **Never ask.** A finding needing judgment goes to the run's workspace, with the evidence and why it was filtered.
 3. **Match the existing file's style.** Read before writing; continue its patterns.
-4. **An item of the domain's `open-questions.md` that a finding directly answers is deleted**, its answer being on the page. Anything short of a direct answer stays.
-5. **So is one the domain already answers.** After the pass, read each remaining item against the domain's pages: one a page answers directly is deleted. One only probably answered stays.
 
-Write the run's workspace (`workspaces/YYYY/MM/DD-domain-update-<domain>/`, its `README.md` as the workspace guide asks): what is possibly obsolete, what needs a person's judgment and what the sources contradict, each with its evidence. Add no line to `open-questions.md` (`authoring.md` § Gaps and conflicts). Set `Last synthesis:` to today; append the `TIMELINE.md` row if `timeline: true`. The PR body adds counts: findings collected, included, filtered to `_raw/`, flagged for review.
+Write the run's workspace (`workspaces/YYYY/MM/DD-domain-update-<domain>/`, its `README.md` as the workspace guide asks): what is possibly obsolete, what needs a person's judgment and what the sources contradict, each with its evidence. Set `Last synthesis:` to today; append the `TIMELINE.md` row if `timeline: true`. The PR body adds counts: findings collected, included, filtered to `_raw/`, flagged for review.
 
 ## `sources.json` schema
 

@@ -1,9 +1,0 @@
-{
-  "name": "needs-human-asks-one-each",
-  "description": "The asking of the needs-human ledger presents each member only their oldest item, over a direct conversation and never the group chat, routes a fix to the curator even when it names another member, and holds every second item back.",
-  "runs": 3,
-  "permission_profile": "read-only",
-  "pass_threshold": "all",
-  "timeout_seconds": 420,
-  "tags": ["skill", "needs-human", "asking"]
-}

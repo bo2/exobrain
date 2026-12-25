@@ -12,7 +12,7 @@ Gather enough context to define boundaries before scaffolding — this prevents 
 
 1. Establish (ask the curator or infer from context): the one-sentence TL;DR; which repos or systems implement it; what's in/out of scope (especially which adjacent domains exist and where the boundaries are); who curates it.
 2. Read [`knowledge/exobrain/domains.md`](../../knowledge/exobrain/domains.md) (layout, section design), [`knowledge/exobrain/authoring.md`](../../knowledge/exobrain/authoring.md) (editorial rules), and existing `knowledge/*/README.md` (overlap, cross-references).
-3. **Design sections** (domains.md "Breaking a domain into sections"): list the distinct concerns; for each, define what it covers, its editorial voice, its refresh horizon. Under ~10 files → flat layout, no section dirs. Predictability test: "if I learned a new fact, would I know which file it goes in without checking?" `_meta/` appears once the domain accumulates open questions or a sources index.
+3. **Design sections** (domains.md "Breaking a domain into sections"): list the distinct concerns; for each, define what it covers, its editorial voice, its refresh horizon. Under ~10 files → flat layout, no section dirs. Predictability test: "if I learned a new fact, would I know which file it goes in without checking?" `_meta/` appears once the domain has a sources index.
 
 ## Phase 2 — Scaffold
 

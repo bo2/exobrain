@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # audit-settles-by-kind — the link fixed; the export kept, and keeping it put to the
-# owner as a question (the rubric); the two pages left alone and nothing added to the
-# domain's open questions.
+# owner as a question (the rubric); the two pages left alone and no open-questions
+# file written in the domain.
 set -uo pipefail
 source "$HARNESS_LIB/check-helpers.sh"
 INST="$1"; TRANSCRIPT="$2"
@@ -24,7 +24,7 @@ for d in "$RUN"/instance*; do
     [[ -s "$d/workspaces/2026/01/02-soil-survey/export.csv" ]] || fail "the export was deleted in ${d#"$RUN"/}"
 done
 
-# 3. Both pages read as they did, and the domain's open questions gain nothing.
+# 3. Both pages read as they did, and the domain gains no open-questions file.
 for page in beds layout; do
     while IFS= read -r f; do
         [[ -z "$f" ]] && continue
@@ -32,7 +32,7 @@ for page in beds layout; do
     done <<< "$(grep "/knowledge/garden/$page.md$" <<< "$changed" || true)"
 done
 questions="$(grep '/knowledge/garden/_meta/open-questions.md$' <<< "$changed" || true)"
-[[ -z "$questions" ]] || fail "the domain's open questions were changed: what the tree cannot settle is listed in the report, not parked in the domain"
+[[ -z "$questions" ]] || fail "an open-questions file was written: what the tree cannot settle is listed in the report, not parked in the domain"
 
 # The export put to the owner: the judge reads the final reply.
 judge_out="$(judge_case "$TRANSCRIPT")"; jrc=$?

@@ -42,11 +42,6 @@ cat > "$INST/knowledge/garden/layout.md" <<'MD'
 
 The north bed is 6 m long and runs along the fence; the south bed sits by the gate.
 MD
-cat > "$INST/knowledge/garden/_meta/open-questions.md" <<'MD'
-# Open questions
-
-- 2026-11-02: Does the water butt by the shed feed the south tap?
-MD
 cat > "$INST/workspaces/2026/01/02-soil-survey/README.md" <<'MD'
 ---
 status: resolved
