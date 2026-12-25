@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # covers: scripts/land.sh (the one-command land from a worktree, its gates — the verification gate by kind of change and the domain conflict gate included — and resume paths, --detach, and --sweep)
+# shards: 5
 # test-land.sh — tests for land.sh: the one-command land from a worktree
 # onto the default branch, and its --sweep over pending worktrees. Exercises the
 # framework script in <repo>/scripts/ of whichever instance this suite is
@@ -25,7 +26,10 @@ SCRIPTS_DIR="$REPO_DIR/scripts"                       # framework scripts under 
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; DIM='\033[0;90m'; RESET='\033[0m'
 
+TEST_NO=0
 run_test() {
+    TEST_NO=$((TEST_NO + 1))   # UNIT_SHARD=<k>/<n>: this part runs every n-th test from the k-th
+    [[ -z "${UNIT_SHARD:-}" ]] || (( (TEST_NO - 1) % ${UNIT_SHARD#*/} == ${UNIT_SHARD%/*} - 1 )) || return 0
     local name="$1"; shift
     [[ -n "$FILTER" && "$name" != *"$FILTER"* ]] && return 0
     TESTS_RUN=$((TESTS_RUN + 1))
