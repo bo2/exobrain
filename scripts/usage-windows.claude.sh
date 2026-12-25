@@ -38,7 +38,8 @@ fi
 
 cache="$config_dir/usage-windows.jsonl"
 stamp="$cache.stamp"
-file_mtime() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null || echo 0; }
+# GNU's form first: GNU stat takes -f as "the file system", and prints that before it fails.
+file_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0; }
 
 serve() {   # print the cache with its age and window length when it is younger than $1 seconds
   [ -s "$cache" ] || return 1

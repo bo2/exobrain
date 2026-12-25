@@ -74,9 +74,12 @@ own_dirs() {
 # system's base PATH, not this process's, so what the profile adds is all that
 # comes back.
 login_path() {
-    local sh="${SHELL:-/bin/zsh}"
+    local sh="${SHELL:-/bin/zsh}" got=""
     [[ -x "$sh" ]] || sh=/bin/zsh
-    PATH="$SYSTEM_PATH" "$sh" -lc 'printf %s "$PATH"' 2>/dev/null </dev/null || true
+    [[ -x "$sh" ]] || sh=/bin/bash
+    got="$(PATH="$SYSTEM_PATH" "$sh" -lc 'printf %s "$PATH"' 2>/dev/null </dev/null)"
+    # A shell that says nothing would make every entry one the starter put in front.
+    printf %s "${got:-$SYSTEM_PATH}"
 }
 
 # split_session — a live session's PATH in two parts. LEAD: the agent's entries
