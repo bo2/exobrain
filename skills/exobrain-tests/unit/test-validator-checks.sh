@@ -197,6 +197,21 @@ test_unit_harness_covers_line() {
         "${head}tests/unit/test-empty.sh"
 }
 
+# The checks scoped to the branch's change cannot pass on a change they could not read.
+test_unreadable_change_is_a_violation() {
+    make_repo || return 1
+    validate
+    [[ "$OUT" == *"clean (0 violations)"* ]] || { echo "the fixture must start clean:"; echo "$OUT"; return 1; }
+    # origin/main with no history in common with HEAD: there is no merge base to diff from.
+    git update-ref refs/remotes/origin/main "$(git commit-tree -m other "$(git mktree </dev/null)")"
+    OUT="$(bash scripts/validate-exobrain.sh 2>&1)"
+    [[ "$OUT" == *"the checks on what the branch changes did not run"* ]] || { echo "no merge base:"; echo "$OUT"; return 1; }
+    git update-ref refs/remotes/origin/main HEAD
+    mkdir -p "$TEST_DIR/broken"; printf '#!/bin/sh\necho "git: refused" >&2; exit 69\n' > "$TEST_DIR/broken/git"; chmod +x "$TEST_DIR/broken/git"
+    OUT="$(PATH="$TEST_DIR/broken:$PATH" bash scripts/validate-exobrain.sh 2>&1)"
+    [[ "$OUT" == *"git cannot read this checkout"* ]] || { echo "a git that fails:"; echo "$OUT"; return 1; }
+}
+
 test_clean_tree_is_clean() {
     make_repo || return 1
     printf '#!/usr/bin/env bash\nset -euo pipefail\necho ok\n' > scripts/fine.sh
@@ -214,6 +229,7 @@ run_test "bash 4 constructs"                            test_bash4_constructs
 run_test "unguarded empty-array expansions"             test_unguarded_empty_arrays
 run_test "COMPAT markers in every file kind"            test_compat_markers_found_in_every_file_kind
 run_test "unit harness covers line"                     test_unit_harness_covers_line
+run_test "an unreadable change is a violation"          test_unreadable_change_is_a_violation
 run_test "a clean tree is clean"                        test_clean_tree_is_clean
 
 echo

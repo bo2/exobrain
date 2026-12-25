@@ -562,6 +562,9 @@ fi
 # scope (which worktrees don't carry) is still found.
 # ---------------------------------------------------------------------------
 
+if [[ -e "$REPO_DIR/.git" ]] && ! git -C "$REPO_DIR" rev-parse --git-dir >/dev/null 2>&1; then
+    record "git cannot read this checkout — the checks on what the branch changes did not run"
+fi
 common="$(git -C "$REPO_DIR" rev-parse --git-common-dir 2>/dev/null || true)"
 MAIN_ROOT="$REPO_DIR"
 if [[ -n "$common" ]]; then
@@ -590,6 +593,10 @@ changed_files() {
 }
 if [[ -n "$default_ref" && ! -f "$INSTANCE_DIR/scripts/changed-paths.sh" ]]; then
     record "missing scripts/changed-paths.sh — the diff-scoped checks read the changed paths through it"
+    default_ref=""
+fi
+if [[ -n "$default_ref" ]] && ! paths_err="$(bash "$INSTANCE_DIR/scripts/changed-paths.sh" --committed "$REPO_DIR" "$default_ref" 2>&1 >/dev/null)"; then
+    record "the checks on what the branch changes did not run — $paths_err"
     default_ref=""
 fi
 

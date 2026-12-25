@@ -849,6 +849,10 @@ land() {
         git -C "$main" fetch --quiet origin "$default" 2>/dev/null || warn "fetch failed; measuring against the last known $base"
     fi
 
+    # Every path-scoped gate below reads this list in a subshell, where a failure to
+    # read it would pass for a change that touches nothing.
+    bash "$SCRIPT_DIR/changed-paths.sh" "$wt" "$base" >/dev/null || die "cannot read what $branch changes — nothing was checked"
+
     # ---- verification gate -------------------------------------------------
     local refusal
     refusal="$(gate_refusal "$wt" "$base")"
@@ -939,7 +943,7 @@ land() {
     elif [[ -x "$SCRIPT_DIR/authoring-review.sh" && "$target_label" != "this instance" ]]; then review_script="$SCRIPT_DIR/authoring-review.sh"
     fi
     if [[ -n "$review_script" ]] && (( ! DRY_RUN )); then
-        local -a review_args=()
+        local -a review_args=("$base")
         # A land into this instance carries the land status, which says the review
         # answered; a land into a mount keeps its own rule (mounts.md).
         [[ "$target_label" == "this instance" ]] && review_args+=(--required)
