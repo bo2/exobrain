@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # covers: scripts/knowledge-reads.py — which pages a read takes and leaves out (raw, timeline, generated), the knowledge folder, what an incremental read narrows to, how flags are pooled, decided and capped, the bar a fix must meet, the shape and addressee of a question, `tried` on every item, item ids and skipping, the outbox, settings and members, the model, the pace, budget and clock guards, and the routine's state
+# shards: 2
 # test-knowledge-reads.sh — tests for scripts/knowledge-reads.py with stand-ins for the agent
 # CLI and the usage gauge: the slices a run reads (a raw capture, a change log and a generated
 # page left out, a large domain read by sub-folder), the knowledge folder, an incremental read, flags pooled with duplicates and unanchored flags dropped, a call that
@@ -27,7 +28,10 @@ READS="${KNOWLEDGE_READS_UNDER_TEST:-$REPO_DIR/scripts/knowledge-reads.py}"
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; DIM='\033[0;90m'; BOLD='\033[1m'; RESET='\033[0m'
 
+TEST_NO=0
 run_test() {
+    TEST_NO=$((TEST_NO + 1))   # UNIT_SHARD=<k>/<n>: this part runs every n-th test from the k-th
+    [[ -z "${UNIT_SHARD:-}" ]] || (( (TEST_NO - 1) % ${UNIT_SHARD#*/} == ${UNIT_SHARD%/*} - 1 )) || return 0
     local name="$1"; shift
     [[ -n "$FILTER" && "$name" != *"$FILTER"* ]] && return 0
     TESTS_RUN=$((TESTS_RUN + 1))
