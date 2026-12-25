@@ -84,6 +84,10 @@
 #     hygiene): "Co-Authored-By: Claude" trailers, "Generated with" footers.
 #   - Machine-specific absolute paths in changed files, at any scope: they break on
 #     every other machine and name a local account. Diff-scoped, so existing paths are grandfathered.
+#   - Bash-4-only constructs in *.sh (`declare -A`, `mapfile`, `readarray`); a script
+#     opts out with `# exobrain-allow-bash4`.
+#   - Unguarded expansion of an array some script assigns empty: bash 3.2 errors on it
+#     under `set -u`. Write ${name[@]+"${name[@]}"}.
 #   - Scope validator hooks: every connected scope (plus ancestors and the
 #     auto-joined seed scope) may carry a same-named hook at
 #     <scope>/scripts/validate-exobrain.sh; each runs with the checkout under

@@ -26,7 +26,7 @@ What a spec change needs before it lands: the `exobrain-land` skill, step 3.
 
 ## Names
 
-A Markdown file is lowercase kebab-case. UPPERCASE is reserved for recognized conventional names — `README.md`, `AGENTS.md`, `CLAUDE.md` / `CODEX.md` / `OPENCLAW.md`, `SKILL.md`, `MEMORY.md`, `TIMELINE.md`, `CONTRIBUTING.md`, `LICENSE.md`, `CHANGELOG.md`; don't invent others. A capture under `_raw/` keeps its source filename. The validator refuses the rest at push.
+A Markdown file is lowercase kebab-case. UPPERCASE is reserved for recognized conventional names — `README.md`, `AGENTS.md`, `CLAUDE.md` / `CODEX.md` / `OPENCLAW.md`, `SKILL.md`, `MEMORY.md`, `TIMELINE.md`, `CONTRIBUTING.md`, `LICENSE.md`, `CHANGELOG.md`, and the other open-source names `ALLOWED_UPPERCASE` in `scripts/validate-exobrain.sh` lists; don't invent others. A capture under `_raw/` keeps its source filename. The validator refuses the rest at push.
 
 ## Branches, commits, and PRs
 

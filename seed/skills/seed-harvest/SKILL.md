@@ -192,7 +192,7 @@ how the *other* instances get it.
 
 ```bash
 scripts/validate-exobrain.sh
-seed/skills/seed-harvest/tests/test-seed-harvest.sh
+seed/skills/seed-harvest/tests/unit/test-seed-harvest.sh
 ```
 
 Append a row to the ledger (§4) for every candidate you **presented** — date,

@@ -55,7 +55,7 @@ Full model: [`knowledge/exobrain/`](knowledge/exobrain/).
 | Path | What it is |
 |------|-----------|
 | [`knowledge/exobrain/`](knowledge/exobrain/) | **The concept** — entities, scopes, agents, skills, tools, authoring, propagation, written for an agent to read |
-| [`seed/`](seed/) | **Seed-local** — the `create-instance` generator, the behavioral test harness, and the change feed (`seed/feed/`). Operates on the seed itself; never copied into an instance |
+| [`seed/`](seed/) | **Seed-local** — the `create-instance` generator, the driver that tests it, and the change feed (`seed/feed/`). Operates on the seed itself; never copied into an instance |
 | [`skills/exobrain-evolve/`](skills/exobrain-evolve/) | Bring an instance up to date — read this repo's feed, copy/rewire each change, record it. Copied into every instance. |
 | [`seed/feed/`](seed/feed/) | **The feed** — the changelog of dated pattern-cards `exobrain-evolve` reads (from the seed cache) to bring instances forward. Seed-only |
 | [`scripts/`](scripts/) | The framework `create-instance` copies into a new instance (`connect-agent`, `skills-registry`, validators) |

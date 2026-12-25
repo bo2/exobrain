@@ -102,7 +102,7 @@ A mount is read as of its last sync. Pulling this instance syncs its mounts: the
 
 ## The `exobrain-mounts` skill
 
-The judgment layer over these scripts is the `exobrain-mounts` skill (`skills/exobrain-mounts/SKILL.md`). Its behavior cases in the `exobrain-tests` suite are the `mount-*` cases, seeded by `behavior/lib/seed-mount.sh`.
+The judgment layer over these scripts is the `exobrain-mounts` skill (`skills/exobrain-mounts/SKILL.md`). Its behavior cases are the `mount-*` cases in `skills/exobrain-mounts/tests/behavior/`, seeded by `skills/exobrain-tests/behavior/lib/seed-mount.sh`.
 
 ## `mounts.sh`
 
