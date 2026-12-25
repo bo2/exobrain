@@ -831,7 +831,7 @@ mount_fetched_age() {
     if [[ -s "$gd/FETCH_HEAD" ]]; then touch -r "$gd/FETCH_HEAD" "$gd/exobrain-last-fetch" 2>/dev/null || true; fi
     [[ -f "$gd/exobrain-last-fetch" ]] || return 0
     now="$(date +%s)"
-    t="$(stat -f %m "$gd/exobrain-last-fetch" 2>/dev/null || stat -c %Y "$gd/exobrain-last-fetch" 2>/dev/null)" || return 0
+    t="$(stat -c %Y "$gd/exobrain-last-fetch" 2>/dev/null || stat -f %m "$gd/exobrain-last-fetch" 2>/dev/null)" || return 0
     [[ "$now" =~ ^[0-9]+$ && "$t" =~ ^[0-9]+$ ]] || return 0
     echo $(( now - t ))
 }

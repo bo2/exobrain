@@ -1119,7 +1119,7 @@ dirty_age_days() {
     local wt="$1" f newest=0 m
     while IFS= read -r f; do
         [[ -n "$f" && -e "$wt/$f" ]] || continue
-        m="$(stat -f %m "$wt/$f" 2>/dev/null || stat -c %Y "$wt/$f" 2>/dev/null || echo 0)"
+        m="$(stat -c %Y "$wt/$f" 2>/dev/null || stat -f %m "$wt/$f" 2>/dev/null || echo 0)"
         (( m > newest )) && newest=$m
     done < <(changed_paths "$wt")
     (( newest > 0 )) || { echo 0; return; }

@@ -682,7 +682,11 @@ G
     assert_contains "$out" "repository: org/fx (public)" "slug from any URL spelling" || return 1
     assert_contains "$out" "! org/fx is public — every land into it is a public publish" || return 1
     assert_contains "$out" "collaborators: alice carol" || return 1
-    out="$(cd "$h" && env "PATH=$TEST_DIR/empty:/usr/bin:/bin" bash scripts/mounts.sh audience fx)" && { echo "should exit 1 without gh: $out"; return 1; }
+    # A PATH holding the system's commands except gh, which Linux keeps in /usr/bin.
+    mkdir -p "$TEST_DIR/nogh"; local d c
+    for d in /bin /usr/bin; do for c in "$d"/*; do [[ "${c##*/}" == gh ]] || ln -sf "$c" "$TEST_DIR/nogh/"; done; done
+    ln -sf "$(command -v jq)" "$(command -v git)" "$(command -v python3)" "$TEST_DIR/nogh/"
+    out="$(cd "$h" && env "PATH=$TEST_DIR/nogh" bash scripts/mounts.sh audience fx)" && { echo "should exit 1 without gh: $out"; return 1; }
     assert_contains "$out" "gh is not installed"
 }
 

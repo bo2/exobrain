@@ -72,6 +72,14 @@ test_own_scripts_root_first_then_deepest_scope() {
     has_not "$p" "$c/local/scripts"
 }
 
+# A login shell that is missing or silent leaves the order as it is.
+test_no_login_path_keeps_the_scripts_first() {
+    local c="$TEST_DIR/inst" p; make_checkout "$c"
+    printf '#!/bin/bash\nexit 1\n' > "$TEST_DIR/silent"; chmod +x "$TEST_DIR/silent"
+    p="$(env -i HOME="$TEST_DIR/home" SHELL="$TEST_DIR/silent" PATH="$BARE" /bin/bash "$c/scripts/session-path.sh")"
+    [[ "$p" == "$c/scripts:"* ]] || { echo "got $p"; return 1; }
+}
+
 test_other_checkouts_relative_and_missing_dropped() {
     local c="$TEST_DIR/inst" o="$TEST_DIR/other"; make_checkout "$c"; make_checkout "$o"
     mkdir -p "$o/skills/harness/stubs"
@@ -198,6 +206,7 @@ test_zdotdir_keeps_the_users_own_zsh() {
 
 echo ""; echo -e "${BOLD}session-path.sh${RESET}"; echo ""
 run_test "own scripts: root first, then deepest scope"     test_own_scripts_root_first_then_deepest_scope
+run_test "no login PATH: scripts still first"              test_no_login_path_keeps_the_scripts_first
 run_test "other checkouts, relative, missing dropped"      test_other_checkouts_relative_and_missing_dropped
 run_test "login shell PATH, ~/.zshrc not read"             test_login_shell_path_without_zshrc
 run_test "profile entries ahead of a bare PATH"            test_profile_entries_ahead_of_a_bare_path
