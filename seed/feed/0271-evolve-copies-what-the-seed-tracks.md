@@ -4,7 +4,7 @@ title: Define the files an update copies by rule, and give repeated text one own
 date: 2026-12-25
 tags: [evolve, docs, land]
 touches_invariant: false
-files: [skills/exobrain-evolve/SKILL.md, scripts/land.sh, scripts/validate-exobrain.sh, knowledge/exobrain/machinery.md, knowledge/exobrain/tools.md, knowledge/exobrain/scopes.md, knowledge/exobrain/writing.md, knowledge/exobrain/domains.md, knowledge/exobrain/mounts.md, knowledge/exobrain/propagation.md, knowledge/harness-engineering/principles.md, skills/exobrain-repair-findings/SKILL.md, skills/exobrain-tools/SKILL.md, skills/exobrain-mounts/SKILL.md]
+files: [skills/exobrain-evolve/SKILL.md, scripts/land.sh, scripts/validate-exobrain.sh, knowledge/exobrain/machinery.md, knowledge/exobrain/tools.md, knowledge/exobrain/scopes.md, knowledge/exobrain/writing.md, knowledge/exobrain/domains.md, knowledge/exobrain/mounts.md, knowledge/exobrain/propagation.md, knowledge/exobrain/README.md, knowledge/harness-engineering/principles.md, skills/exobrain-repair-findings/SKILL.md, skills/exobrain-tools/SKILL.md, skills/exobrain-mounts/SKILL.md]
 ---
 
 ## Problem
