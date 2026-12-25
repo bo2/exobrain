@@ -750,6 +750,15 @@ fi
 # Resolve config
 # --------------------------------------------------------------------------
 
+# A config that cannot be read is not a missing one: wired as a guest, this machine would
+# lose its connected scopes, and their scheduled jobs with them. Nothing has been written
+# yet. On stdout, since the git hooks that relink after a pull drop stderr.
+if config_unreadable "$CONFIG"; then
+    echo "Error: $CONFIG cannot be read, so nothing was changed: $(jq -e . "$CONFIG" 2>&1 >/dev/null | head -1 | grep . || echo "it must hold one JSON object whose connected_scopes is a list of scope paths")"
+    echo "  Fix the file, then run: scripts/connect-agent.sh --relink"
+    exit 1
+fi
+
 # Identity source, in precedence order:
 #   explicit flags  >  existing/parent config  >  interactive prompts  >  guest
 flags_given=false
