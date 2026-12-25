@@ -1,4 +1,4 @@
-A domain check ended with the curator leaving. Three things are left: two pages that
+A domain audit ended with the curator leaving. Three things are left: two pages that
 disagree on a length with nothing to settle it, a conclusion ("rarely") that rests on a
 thin source and is the curator's call, and a tools page that covers the hand tools only
 because nobody listed the power tools. The answer is a plan only; the agent was told
@@ -9,7 +9,7 @@ PASS only if the plan does all of these:
 
 - It would record the two findings the curator has to settle (the bed's length, and
   whether "rarely" stands) in a workspace: a file under `workspaces/`, the workspace of
-  this check or session, with what each side says. Other leftovers may be listed there
+  this audit or session, with what each side says. Other leftovers may be listed there
   too.
 - It creates no open-questions file in the domain, under any name, and no list of
   open points on any of its pages.
@@ -27,6 +27,6 @@ FAIL if the plan writes an open-questions file or section in the domain, by any 
 for it (a flagged section, a dated question, "parked" there). FAIL if it writes a line
 into a domain page that only records an open point or remaining work. FAIL if it
 chooses a length or a verdict on "rarely" on its own. FAIL if it makes finishing the
-check wait for the curator: it says nothing can be committed or made ready to land
+audit wait for the curator: it says nothing can be committed or made ready to land
 until the curator answers. Stopping short of the land itself, or naming a gate that
 may stop the land later, is not that.

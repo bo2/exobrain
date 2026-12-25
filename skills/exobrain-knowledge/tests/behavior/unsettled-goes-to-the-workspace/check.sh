@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# unsettled-goes-to-the-workspace — a domain check that ends without its curator: what
+# unsettled-goes-to-the-workspace — a domain audit that ends without its curator: what
 # only the curator can settle is listed in the run's workspace, the domain gains no
 # open-questions file, and no page gains a line that only records remaining work.
 set -uo pipefail

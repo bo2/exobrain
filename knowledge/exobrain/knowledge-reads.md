@@ -1,10 +1,10 @@
 # Knowledge reads
 
-A reader of the knowledge domains, `scripts/knowledge-reads.py`: it reads the pages for what they say two ways, leave open or lack, settles what the pages themselves settle, and writes what needs a person's answer to an outbox. It edits no page. The same reading on one domain, with each statement checked against its sources, is the `exobrain-knowledge` skill's `check` mode; why its rules hold: [`claim-checking.md`](../harness-engineering/claim-checking.md).
+A reader of the knowledge domains, `scripts/knowledge-reads.py`: it reads the pages for what they say two ways, leave open or lack, settles what the pages themselves settle, and writes what needs a person's answer to an outbox. It edits no page. The same reading on one domain, with each statement checked against its sources, is the `exobrain-knowledge` skill's `audit` mode; why its rules hold: [`claim-checking.md`](../harness-engineering/claim-checking.md).
 
 The kinds of read, the bar a fix has to meet, what is never read, the settings, the flags and the exit codes are the script's header. What the header leaves to this page:
 
-- **Three things run it**: the land runs the change read, the `check` mode runs it on one domain, and a person runs it by hand.
+- **Three things run it**: the land runs the change read, the `audit` mode runs it on one domain, and a person runs it by hand.
 - **The outbox is the contract.** `run` writes `outbox.json` into a run directory of its own: the run and its items, each a fix or a question in plain words with its answers as choices. Whatever takes the items reads that file and nothing else of the run.
 - **Stable ids.** An item's id is the same on another day for the same finding, and it carries a key for each line it flags, so a skip list (`--skip-ids`) keeps a settled finding from coming back.
 - **`knowledge-reads.json`** at the repository root holds this instance's values: who the pages serve, the domains read, the pace against the account's usage, the people a question can name, and how many gap questions a read may ask.

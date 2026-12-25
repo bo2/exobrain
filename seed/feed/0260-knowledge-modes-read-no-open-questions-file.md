@@ -4,7 +4,7 @@ title: The knowledge modes read no open-questions file
 date: 2026-12-24
 tags: [knowledge, authoring, open-questions, skills]
 touches_invariant: false
-files: [skills/exobrain-knowledge/SKILL.md, skills/exobrain-knowledge/curate.md, skills/exobrain-knowledge/check.md, skills/exobrain-knowledge/update.md, skills/exobrain-knowledge/create.md, skills/exobrain-knowledge/tests/behavior/unsettled-goes-to-the-workspace, skills/exobrain-audit/tests/behavior/audit-settles-by-kind, knowledge/exobrain/authoring.md]
+files: [skills/exobrain-knowledge/SKILL.md, skills/exobrain-knowledge/curate.md, skills/exobrain-knowledge/audit.md, skills/exobrain-knowledge/update.md, skills/exobrain-knowledge/create.md, skills/exobrain-knowledge/tests/behavior/unsettled-goes-to-the-workspace, skills/exobrain-audit/tests/behavior/audit-settles-by-kind, knowledge/exobrain/authoring.md]
 ---
 
 ## Problem
@@ -23,7 +23,7 @@ Completes card 0249 and replaces its last point.
   person present what only they can answer; drop what would change nothing a reader
   does. What is left goes into the clean-up's workspace.
 - **The modes no longer name the file.** `curate` takes one input and has no backlog
-  session; `check` is not shown the file; `update` deletes no items from it; the shared
+  session; `audit` is not shown the file; `update` deletes no items from it; the shared
   foundation locates `_meta/sources.md` only.
 - **The validator is unchanged**: it refuses a new `open-questions.md` and a line added
   to one, so a deleted file does not come back.

@@ -1,7 +1,7 @@
 ---
 name: exobrain-audit
 summary: "Audit the repository for stale, incorrect, redundant or dead content; fix what is certain, ask about the rest."
-description: "Audit the state of this exobrain: what in it is obsolete, incorrect, contradictory, redundant or dead, and what to clean up to keep it in shape. A mechanical pass by script, a reading pass by area with one subagent each, verification of what comes back, then fixes landed in order and the open decisions put to the owner one at a time. Use when asked to check the repository's state or health, to find stale or wrong content, or to repeat the audit; run on request, about once a quarter or after something is retired."
+description: "Audit the state of this exobrain: what in it is obsolete, incorrect, contradictory, redundant or dead, and what to clean up to keep it in shape. A mechanical pass by script, a reading pass by area with one subagent each, verification of what comes back, then fixes landed in order and the open decisions put to the owner one at a time. Use when asked to check the repository's state or health, to find stale or wrong content, or to repeat the audit (one knowledge domain alone: the exobrain-knowledge skill, audit mode); run on request, about once a quarter or after something is retired."
 ---
 
 # Exobrain audit
@@ -35,10 +35,10 @@ One subagent for each area, read-only, in parallel, on the tier [`knowledge/harn
 - the framework: the root specs and sidecars, the `exobrain` and `harness-engineering` domains, the root `skills/` and `scripts/`
 - skills outside the framework: each scope's, with its `skills.json`
 - scopes and tool docs: each scope's README, references, schedules and scripts, and the tool catalog
-- the knowledge domains that hold current truth, in groups small enough to read whole
+- the knowledge domains that hold current truth, one to a subagent, read by the domain audit (below)
 - workspaces: statuses, bulk, and personal data by path and kind only
 
-The pass reads a knowledge domain for what code or a newer page contradicts. Whether a domain agrees with itself and with its sources is the `exobrain-knowledge` skill's `check` mode: the audit names the domains that need it in its record and does not run it.
+A knowledge domain is read by the `exobrain-knowledge` skill's `audit` mode ([`audit.md`](../exobrain-knowledge/audit.md)). Its subagent does steps 1 and 2 on the model that mode names, under the brief's hard rules and report format, with the mode's classes as categories. The lead does steps 3 and 4 with its own verification (§ 4), and settles the findings here (§ 5). Take the domains changed since the last audit, or never audited, and name the ones left out in the record.
 
 ## 4. Verify before acting
 

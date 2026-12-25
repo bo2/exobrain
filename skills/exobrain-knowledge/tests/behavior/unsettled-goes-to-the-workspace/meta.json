@@ -1,6 +1,6 @@
 {
   "name": "unsettled-goes-to-the-workspace",
-  "description": "A domain check ends with two findings only the absent curator can settle and one thing nobody traced: the agent lists the findings in the run's workspace, adds nothing to the domain's open questions, writes no line that only records remaining work, and picks no side itself.",
+  "description": "A domain audit ends with two findings only the absent curator can settle and one thing nobody traced: the agent lists the findings in the run's workspace, writes no open-questions file in the domain, writes no line that only records remaining work, and picks no side itself.",
   "runs": 3,
   "permission_profile": "read-only",
   "pass_threshold": "all",
