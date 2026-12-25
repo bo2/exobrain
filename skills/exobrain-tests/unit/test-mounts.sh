@@ -660,7 +660,11 @@ G
     assert_contains "$out" "repository: org/fx (public)" "slug from any URL spelling" || return 1
     assert_contains "$out" "! org/fx is public — every land into it is a public publish" || return 1
     assert_contains "$out" "collaborators: alice carol" || return 1
-    out="$(cd "$h" && env "PATH=$TEST_DIR/empty:/usr/bin:/bin" bash scripts/mounts.sh audience fx)" && { echo "should exit 1 without gh: $out"; return 1; }
+    # A PATH holding the system's commands except gh, which Linux keeps in /usr/bin.
+    mkdir -p "$TEST_DIR/nogh"; local d c
+    for d in /bin /usr/bin; do for c in "$d"/*; do [[ "${c##*/}" == gh ]] || ln -sf "$c" "$TEST_DIR/nogh/"; done; done
+    ln -sf "$(command -v jq)" "$(command -v git)" "$(command -v python3)" "$TEST_DIR/nogh/"
+    out="$(cd "$h" && env "PATH=$TEST_DIR/nogh" bash scripts/mounts.sh audience fx)" && { echo "should exit 1 without gh: $out"; return 1; }
     assert_contains "$out" "gh is not installed"
 }
 
@@ -715,6 +719,9 @@ test_gate_blocks_leak_classes() {
     git -C "$wt" add -A && git -C "$wt" commit -qm "add things"
     printf 'Tracked before.\nHas Secretword now.\n' > "$wt/README.md"
     printf 'Uncommitted Secretword.\n' > "$wt/knowledge/projects/черновик.md"
+    # An external diff tool in the git config prints no added line; the gate reads git's own diff.
+    printf '#!/bin/sh\necho "a side-by-side view"\n' > "$TEST_DIR/extdiff"; chmod +x "$TEST_DIR/extdiff"
+    git -C "$wt" config diff.external "$TEST_DIR/extdiff"
     out="$(gate "$h" --worktree "$wt" --base dev)" && { echo "should fail: $out"; return 1; }
     assert_contains "$out" "knowledge/projects/заметка.md:1 — never term: 'Secretword'" "a committed file with a Cyrillic name is scanned" || return 1
     assert_contains "$out" "knowledge/projects/черновик.md:1 — never term: 'Secretword'" "an uncommitted file with a Cyrillic name is scanned" || return 1

@@ -321,18 +321,20 @@ else
         in_scope "$f" && [[ -f "$REPO_DIR/$f" ]] && files+=("$f")
     done < <(changed_files)
     [[ ${#files[@]} -eq 0 ]] && { echo "authoring-review: no file in scope changed — nothing to review." >&2; exit 0; }
+    # Git's own diff, whatever external tool, filter or colour the reader's git config names.
+    plain=(--no-color --no-ext-diff --no-textconv)
     if [[ $WORKTREE -eq 1 ]]; then
         # The working tree against the merge base; a file git does not track yet is
         # diffed against nothing.
         merge_base="$(git -C "$REPO_DIR" merge-base "$BASE" HEAD 2>/dev/null || echo "$BASE")"
-        diff_text="$(git -C "$REPO_DIR" diff "$merge_base" -- ${files[@]+"${files[@]}"} 2>/dev/null)" \
+        diff_text="$(git -C "$REPO_DIR" diff "${plain[@]}" "$merge_base" -- ${files[@]+"${files[@]}"} 2>/dev/null)" \
             || did_not_review "the diff against $BASE could not be read"
         for f in ${files[@]+"${files[@]}"}; do
             git -C "$REPO_DIR" ls-files --error-unmatch -- "$f" >/dev/null 2>&1 && continue
-            diff_text="$diff_text"$'\n'"$(cd "$REPO_DIR" && git diff --no-index -- /dev/null "$f" 2>/dev/null)"
+            diff_text="$diff_text"$'\n'"$(cd "$REPO_DIR" && git diff "${plain[@]}" --no-index -- /dev/null "$f" 2>/dev/null)"
         done
     else
-        diff_text="$(git -C "$REPO_DIR" diff "$BASE...HEAD" -- ${files[@]+"${files[@]}"} 2>/dev/null)" \
+        diff_text="$(git -C "$REPO_DIR" diff "${plain[@]}" "$BASE...HEAD" -- ${files[@]+"${files[@]}"} 2>/dev/null)" \
             || did_not_review "the diff against $BASE could not be read"
     fi
 fi

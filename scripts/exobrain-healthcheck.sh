@@ -371,7 +371,7 @@ fetch_age_s() {
     local now last=0
     now="$(date +%s)"; [[ "$now" =~ ^[0-9]+$ ]] || now=0
     if [[ -f "$1/FETCH_HEAD" ]]; then
-        last="$(stat -f %m "$1/FETCH_HEAD" 2>/dev/null || stat -c %Y "$1/FETCH_HEAD" 2>/dev/null || echo 0)"
+        last="$(stat -c %Y "$1/FETCH_HEAD" 2>/dev/null || stat -f %m "$1/FETCH_HEAD" 2>/dev/null || echo 0)"
     fi
     [[ "$last" =~ ^[0-9]+$ ]] || last=0
     echo $(( now - last ))

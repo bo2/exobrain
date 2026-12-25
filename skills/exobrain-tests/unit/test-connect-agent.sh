@@ -1143,6 +1143,7 @@ test_pre_push_refuses_a_gated_change_pushed_by_hand() {
         branch_with "$r" "b-${f//\//-}" "$f"
         git -C "$r" push -q origin "b-${f//\//-}" >/dev/null 2>&1 && { echo "a push of $f went through"; return 1; }
     done
+    git -C "$r" checkout -q spec
     EXOBRAIN_LAND=land git -C "$r" push -q origin spec >/dev/null 2>&1 || { echo "the land's push was refused"; return 1; }
     assert_file "$TEST_DIR/validated" "the validator ran on the land's push" || return 1
     # COMPAT 0001 (remove after 2027-03-13) — the mark's old value passes too.
@@ -1160,6 +1161,31 @@ test_pre_push_lets_other_changes_through_to_the_validator() {
     branch_with "$r" note2 knowledge/notes/other.md
     FAKE_VALIDATE_EXIT=1 git -C "$r" push -q origin note2 >/dev/null 2>&1 && { echo "a validator violation did not block"; return 1; }
     git -C "$r" push -q origin --delete note >/dev/null 2>&1 || { echo "a branch deletion was refused"; return 1; }
+    return 0
+}
+
+# The validator reads a working tree, so each pushed branch is checked where it is checked
+# out, never in the checkout the push was typed in.
+test_pre_push_validates_the_branch_that_is_pushed() {
+    local r out; r="$(push_fixture)" || return 1
+    # The stub refuses a checkout that holds the file `bad`.
+    printf '#!/usr/bin/env bash\npwd -P >> "%s/validated"\n[[ ! -e knowledge/notes/bad.md ]]\n' "$TEST_DIR" > "$r/scripts/validate-exobrain.sh"
+    git -C "$r" -c user.email=t@t -c user.name=t -c core.hooksPath=/dev/null commit -qam stub && git -C "$r" -c core.hooksPath=/dev/null push -q origin main || return 1
+    branch_with "$r" bad knowledge/notes/bad.md
+    git -C "$r" checkout -q main
+    out="$(git -C "$r" push -q origin bad 2>&1)" && { echo "a branch checked out nowhere was pushed"; return 1; }
+    assert_contains "$out" "bad is checked out nowhere" || return 1
+    git -C "$r" worktree add -q "$TEST_DIR/wt" bad
+    rm -f "$TEST_DIR/validated"
+    out="$(git -C "$r" push -q origin bad 2>&1)" && { echo "a bad branch was pushed from main"; return 1; }
+    assert_eq "$(cd "$TEST_DIR/wt" && pwd -P)" "$(cat "$TEST_DIR/validated")" "validated in its own worktree" || return 1
+    # From the bad worktree, a sound branch is judged by its own checkout too.
+    branch_with "$r" good knowledge/notes/good.md
+    git -C "$TEST_DIR/wt" push -q origin good >/dev/null 2>&1 || { echo "a sound branch was refused"; return 1; }
+    # A tag on published history passes; one on an unpublished commit nobody stands at does not.
+    git -C "$r" tag old main && git -C "$r" push -q origin old >/dev/null 2>&1 || { echo "a tag on main was refused"; return 1; }
+    git -C "$r" worktree remove --force "$TEST_DIR/wt"; git -C "$r" tag new bad
+    git -C "$r" push -q origin new >/dev/null 2>&1 && { echo "a tag on an unread commit was pushed"; return 1; }
     return 0
 }
 
@@ -2167,6 +2193,7 @@ run_test "local scope auto-joins chain"        test_local_scope_auto_joins_chain
 run_test "no seed scope without seed/"         test_no_seed_scope_without_seed_dir
 run_test "seed scope in manifest"              test_seed_scope_in_manifest
 run_test "pre-push refuses a gated hand push"   test_pre_push_refuses_a_gated_change_pushed_by_hand
+run_test "pre-push validates the pushed branch"  test_pre_push_validates_the_branch_that_is_pushed
 run_test "pre-push passes other changes"      test_pre_push_lets_other_changes_through_to_the_validator
 run_test "rule text hash: whitespace, links"   test_rule_text_hash_ignores_only_whitespace_and_link_targets
 run_test "skill tiers from every scope"       test_skill_tiers_reads_every_scope
