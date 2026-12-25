@@ -386,7 +386,9 @@ def added_lines(worktree, base, path):
         tracked_at_base = r.returncode == 0
     if not tracked_at_base:
         return list(enumerate(lines, 1))
-    diff = git(worktree, "diff", "-U0", "--no-color", base, "--", path, check=False)
+    # Git's own diff: an external diff tool or a textconv filter in somebody's git config
+    # would print something with no added lines to scan.
+    diff = git(worktree, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", base, "--", path)
     if not any(line.startswith("Binary files") for line in diff.split("\n")):
         # Hunk state, not a "+++" prefix test, decides what is an added line: the
         # header's "+++ b/<path>" comes before the first hunk, and an added line that

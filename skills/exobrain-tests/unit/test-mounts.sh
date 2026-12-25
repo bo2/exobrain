@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # covers: scripts/mounts.sh, the mounted knowledge index, the mount checks in the healthcheck and validator, and the isolation gate (scripts/mount-isolation.py) through the land
+# shards: 3
 # test-mounts.sh — mounts: scripts/mounts.sh, the mounted sections of the
 # knowledge index connect-agent.sh composes, the mount checks in
 # exobrain-healthcheck.sh, and the mounts.json and escaping-link gates in
@@ -24,7 +25,10 @@ SCRIPTS_DIR="$REPO_DIR/scripts"
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; DIM='\033[0;90m'; RESET='\033[0m'
 
+TEST_NO=0
 run_test() {
+    TEST_NO=$((TEST_NO + 1))   # UNIT_SHARD=<k>/<n>: this part runs every n-th test from the k-th
+    [[ -z "${UNIT_SHARD:-}" ]] || (( (TEST_NO - 1) % ${UNIT_SHARD#*/} == ${UNIT_SHARD%/*} - 1 )) || return 0
     local name="$1"; shift
     [[ -n "$FILTER" && "$name" != *"$FILTER"* ]] && return 0
     TESTS_RUN=$((TESTS_RUN + 1))
@@ -711,6 +715,9 @@ test_gate_blocks_leak_classes() {
     git -C "$wt" add -A && git -C "$wt" commit -qm "add things"
     printf 'Tracked before.\nHas Secretword now.\n' > "$wt/README.md"
     printf 'Uncommitted Secretword.\n' > "$wt/knowledge/projects/черновик.md"
+    # An external diff tool in the git config prints no added line; the gate reads git's own diff.
+    printf '#!/bin/sh\necho "a side-by-side view"\n' > "$TEST_DIR/extdiff"; chmod +x "$TEST_DIR/extdiff"
+    git -C "$wt" config diff.external "$TEST_DIR/extdiff"
     out="$(gate "$h" --worktree "$wt" --base dev)" && { echo "should fail: $out"; return 1; }
     assert_contains "$out" "knowledge/projects/заметка.md:1 — never term: 'Secretword'" "a committed file with a Cyrillic name is scanned" || return 1
     assert_contains "$out" "knowledge/projects/черновик.md:1 — never term: 'Secretword'" "an uncommitted file with a Cyrillic name is scanned" || return 1

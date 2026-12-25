@@ -491,7 +491,7 @@ def copy_notes(root, domains, dest, commit):
 def changed_lines(root, since, to):
     """{page path: set of line numbers added or changed from one commit to another}, from git. A caller keeps
     the pages its copy holds: a generated page is told only by its text."""
-    r = git(root, "diff", "-U0", "--no-color", "--no-ext-diff", f"{since}..{to}", "--", f"{FOLDER}/")
+    r = git(root, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", f"{since}..{to}", "--", f"{FOLDER}/")
     if r.returncode != 0:
         sys.exit(f"knowledge-reads: git diff {since}..{to} failed: {r.stderr.strip()[:200]}")
     out, cur = defaultdict(set), None

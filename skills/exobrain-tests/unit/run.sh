@@ -7,6 +7,7 @@
 #   run.sh --affected main                 # the harnesses a change against <base> can reach
 #   run.sh --list --affected main          # which those are, without running them
 #   run.sh --filter seed_scope             # pass a name filter through to each harness
+#   run.sh --jobs 1                        # one harness at a time (default: half the cores, 8 at most)
 #   run.sh -h|--help
 #
 # A harness is a test-<name>.sh beside what it tests, and the runner discovers it:
@@ -18,6 +19,12 @@
 # scripts under test directly. No agent CLI, no network, no credentials,
 # no usage — so unlike the behavior/ and onboarding/ suites this one is safe to run
 # on every change to the machinery it covers.
+#
+# Harnesses run side by side, each in temp dirs of its own, and print in discovery order,
+# each one whole. A harness that ends without reporting an exit code counts as failed.
+# A long harness with a "# shards: <n>" line among its first five is started n times at
+# once with UNIT_SHARD=<k>/<n>, and its run_test runs every n-th test from the k-th; the
+# parts together run each test once and count as one harness.
 #
 # --affected <base> runs the harnesses a change can reach: of what the branch changes
 # (its commits since <base> and the working tree, scripts/changed-paths.sh), each
@@ -33,6 +40,8 @@ set -uo pipefail
 # A caller's opt-out (land.sh run with the review skipped) must not reach the
 # harnesses that test the review gate itself.
 unset EXOBRAIN_SKIP_AUTHORING_REVIEW
+# Set per part below; one inherited from an outer run would drop tests silently.
+unset UNIT_SHARD
 # A harness that runs the real exobrain-healthcheck.sh resolves the main checkout from a
 # worktree, and the healthcheck deletes its stale tmp/ scratch: no harness deletes it.
 export EXOBRAIN_SCRATCH_PRUNE=0
@@ -43,8 +52,14 @@ if real_git="$(git --exec-path 2>/dev/null)/git" && [ -x "$real_git" ]; then
     GIT_SHIM_DIR="$(mktemp -d)"
     ln -s "$real_git" "$GIT_SHIM_DIR/git"
     export PATH="$GIT_SHIM_DIR:$PATH"
-    trap 'rm -rf "$GIT_SHIM_DIR"' EXIT
 fi
+RUN_DIR=""; POOL=""
+cleanup() {
+    [[ -z "$POOL" ]] || kill "$POOL" 2>/dev/null
+    rm -rf ${GIT_SHIM_DIR:+"$GIT_SHIM_DIR"} ${RUN_DIR:+"$RUN_DIR"}
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 INSTANCE_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"   # repo root: unit→exobrain-tests→skills→root
@@ -54,6 +69,9 @@ RED='\033[0;31m'; GREEN='\033[0;32m'; DIM='\033[0;90m'; BOLD='\033[1m'; RESET='\
 # harness_covers <path> — the "# covers:" line among the harness's first five,
 # else empty.
 harness_covers() { awk 'NR <= 5 && sub(/^# covers: /, "") { print; exit }' "$1"; }
+
+# harness_shards <path> — the number on its "# shards:" line, else 1.
+harness_shards() { awk 'NR <= 5 && /^# shards: [1-9][0-9]*$/ { print $3; f = 1; exit } END { if (!f) print 1 }' "$1"; }
 
 # harness_dirs — every directory holding harnesses: this suite's own, then each
 # tests/unit/ of the root, of a scope (a directory holding an AGENTS.md), or of a
@@ -83,7 +101,16 @@ while IFS= read -r d; do
     done
 done < <(harness_dirs)
 
-SEL=""; FILTER=""; LIST=0; AFFECTED=""
+# default_jobs — half the cores, between 1 and 8: a harness forks constantly, and the
+# machine is somebody's while the suite runs.
+default_jobs() {
+    local n; n="$(getconf _NPROCESSORS_ONLN 2>/dev/null)"
+    [[ "$n" =~ ^[0-9]+$ ]] || n=2
+    n=$(( n / 2 )); (( n >= 1 )) || n=1; (( n <= 8 )) || n=8
+    echo "$n"
+}
+
+SEL=""; FILTER=""; LIST=0; AFFECTED=""; JOBS="$(default_jobs)"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --harnesses)   SEL="$2"; shift 2 ;;
@@ -91,12 +118,16 @@ while [[ $# -gt 0 ]]; do
         --filter)      FILTER="$2"; shift 2 ;;
         --filter=*)    FILTER="${1#*=}"; shift ;;
         --list)        LIST=1; shift ;;
+        --jobs)        JOBS="${2:-}"; shift; shift ;;
+        --jobs=*)      JOBS="${1#*=}"; shift ;;
         --affected)    AFFECTED="${2:-}"; [[ -n "$AFFECTED" ]] || { echo "--affected needs a base ref" >&2; exit 2; }; shift 2 ;;
         --affected=*)  AFFECTED="${1#*=}"; shift ;;
         -h|--help)     grep '^#' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)             echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
+
+[[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || { echo "--jobs needs a whole number, 1 or more" >&2; exit 2; }
 
 # affected_harnesses <base> — the comma-separated harness names the change against
 # <base> can reach, or nothing (and the reason on stderr) when every harness should run.
@@ -166,20 +197,50 @@ fi
 
 printf "${BOLD}exobrain-tests / unit${RESET}  ${DIM}%s${RESET}\n\n" "$INSTANCE_DIR"
 
-ran=0; failed=0; FAILED_NAMES=()
+ran=0; failed=0; FAILED_NAMES=(); NAMES=(); PATHS=(); COVERS=()
 while IFS='|' read -r name path covers; do
     [[ -n "$name" ]] || continue
     if [[ -n "$SEL" ]]; then
         [[ " ${SEL//,/ } " == *" $name "* ]] || continue
     fi
-    printf "${DIM}── %s  (%s)${RESET}\n" "$covers" "${path#"$INSTANCE_DIR"/}"
-    if bash "$path" ${FILTER:+"$FILTER"}; then :; else
-        failed=$((failed + 1)); FAILED_NAMES+=("$name")
-    fi
-    ran=$((ran + 1)); echo ""
+    NAMES+=("$name"); PATHS+=("$path"); COVERS+=("$covers")
 done <<< "$HARNESSES"
+if [[ ${#NAMES[@]} -eq 0 ]]; then echo "no harnesses selected" >&2; exit 2; fi
 
-if [[ $ran -eq 0 ]]; then echo "no harnesses selected" >&2; exit 2; fi
+# The pool: xargs keeps JOBS parts going, the harnesses that split themselves first since
+# they are the long ones. Each part writes <n>.<k>.log and, once it has ended, <n>.<k>.rc.
+# The loop below prints the harnesses in order, waiting for the one that is next.
+RUN_DIR="$(mktemp -d)" || exit 2
+SHARDS=(); : > "$RUN_DIR/long"; : > "$RUN_DIR/short"
+for (( i = 0; i < ${#NAMES[@]}; i++ )); do
+    n="$(harness_shards "${PATHS[$i]}")"; SHARDS+=("$n")
+    q=short; (( n > 1 )) && q=long
+    for (( k = 1; k <= n; k++ )); do printf '%s\0%s\0%s\0' "$i.$k" "${PATHS[$i]}" "$k/$n"; done >> "$RUN_DIR/$q"
+done
+cat "$RUN_DIR/long" "$RUN_DIR/short" > "$RUN_DIR/queue"
+RUN_DIR="$RUN_DIR" FILTER="$FILTER" xargs -0 -n 3 -P "$JOBS" bash -c '
+    [[ "$3" == 1/1 ]] || export UNIT_SHARD="$3"
+    bash "$2" ${FILTER:+"$FILTER"} > "$RUN_DIR/$1.log" 2>&1 < /dev/null
+    echo $? > "$RUN_DIR/$1.part"; mv "$RUN_DIR/$1.part" "$RUN_DIR/$1.rc"
+' harness < "$RUN_DIR/queue" &
+POOL=$!
+
+for (( i = 0; i < ${#NAMES[@]}; i++ )); do
+    printf "${DIM}── %s  (%s)${RESET}\n" "${COVERS[$i]}" "${PATHS[$i]#"$INSTANCE_DIR"/}"
+    ok=1
+    for (( k = 1; k <= SHARDS[i]; k++ )); do
+        part="$RUN_DIR/$i.$k"
+        while [[ ! -f "$part.rc" ]] && kill -0 "$POOL" 2>/dev/null; do sleep 0.1; done
+        [[ ! -f "$part.log" ]] || cat "$part.log"
+        rc="$(cat "$part.rc" 2>/dev/null)"
+        [[ -n "$rc" ]] || echo "the harness ended without an exit code"
+        [[ "$rc" == 0 ]] || ok=0
+    done
+    if (( ! ok )); then failed=$((failed + 1)); FAILED_NAMES+=("${NAMES[$i]}"); fi
+    ran=$((ran + 1)); echo ""
+done
+wait "$POOL" 2>/dev/null; POOL=""
+
 plural=""; [[ $ran -ne 1 ]] && plural="es"
 if [[ $failed -gt 0 ]]; then
     printf "${RED}${BOLD}%d/%d harness%s failed${RESET}: %s\n" "$failed" "$ran" "$plural" ${FAILED_NAMES[*]+"${FAILED_NAMES[*]}"}
