@@ -123,6 +123,9 @@ test_repo_and_lens() {
     git -C "$repo" add -A; git -C "$repo" commit -q -m ws --no-gpg-sign
     printf 'Audience lens: this diff lands in fx, readable by alice, bob.\n' > "$TEST_DIR/lens.txt"
     make_prompt_engine
+    # An external diff tool in the git config must not stand between the review and the text.
+    printf '#!/bin/sh\necho "a side-by-side view"\n' > "$TEST_DIR/extdiff"; chmod +x "$TEST_DIR/extdiff"
+    git -C "$repo" config diff.external "$TEST_DIR/extdiff"
     # From outside the repo, through the framework copy: --repo names the checkout.
     (cd "$TEST_DIR" && PATH="$FAKE_BIN:$PATH" bash "$SCRIPTS_DIR/authoring-review.sh" base --repo "$repo" --lens "$TEST_DIR/lens.txt") || return 1
     assert_file "$FAKE_REC" "engine invoked" || return 1
