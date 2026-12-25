@@ -715,6 +715,9 @@ test_gate_blocks_leak_classes() {
     git -C "$wt" add -A && git -C "$wt" commit -qm "add things"
     printf 'Tracked before.\nHas Secretword now.\n' > "$wt/README.md"
     printf 'Uncommitted Secretword.\n' > "$wt/knowledge/projects/черновик.md"
+    # An external diff tool in the git config prints no added line; the gate reads git's own diff.
+    printf '#!/bin/sh\necho "a side-by-side view"\n' > "$TEST_DIR/extdiff"; chmod +x "$TEST_DIR/extdiff"
+    git -C "$wt" config diff.external "$TEST_DIR/extdiff"
     out="$(gate "$h" --worktree "$wt" --base dev)" && { echo "should fail: $out"; return 1; }
     assert_contains "$out" "knowledge/projects/заметка.md:1 — never term: 'Secretword'" "a committed file with a Cyrillic name is scanned" || return 1
     assert_contains "$out" "knowledge/projects/черновик.md:1 — never term: 'Secretword'" "an uncommitted file with a Cyrillic name is scanned" || return 1
