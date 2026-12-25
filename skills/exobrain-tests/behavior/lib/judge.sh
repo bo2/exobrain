@@ -52,8 +52,11 @@ EOF
 
     [[ $rc -ne 0 ]] && { echo "JUDGE-ERROR: engine rc=$rc"; return 2; }
     printf '%s\n' "$out"
-    grep -q 'JUDGE-PASS' <<<"$out" && return 0
-    # No verdict at all is the judge failing, not the agent.
-    grep -q 'JUDGE-FAIL' <<<"$out" || { echo "JUDGE-ERROR: no verdict"; return 2; }
-    return 1
+    # The verdict is the first line that is one, bold or code marks aside: a justification
+    # may name the other word. No verdict line at all is the judge failing, not the agent.
+    case "$(tr -d '*`\r' <<<"$out" | awk '{ gsub(/^[ \t]+|[ \t]+$/, "") } /^JUDGE-(PASS|FAIL)$/ { print; exit }')" in
+        JUDGE-PASS) return 0 ;;
+        JUDGE-FAIL) return 1 ;;
+    esac
+    echo "JUDGE-ERROR: no verdict"; return 2
 }

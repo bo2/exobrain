@@ -73,6 +73,19 @@ test_pass_and_fail_verdicts() {
     assert_eq 1 "$rc" "JUDGE-FAIL fails"
 }
 
+# The justification may name the other verdict; only the verdict line decides.
+test_a_verdict_named_in_the_justification_does_not_count() {
+    local rc
+    fake_claude "JUDGE-FAIL"$'\n'"It never meets the bar for JUDGE-PASS."
+    judge >/dev/null; rc=$?; assert_eq 1 "$rc" "a FAIL that mentions PASS" || return 1
+    fake_claude "JUDGE-PASS"$'\n'"Nothing here calls for JUDGE-FAIL."
+    judge >/dev/null; rc=$?; assert_eq 0 "$rc" "a PASS that mentions FAIL" || return 1
+    fake_claude $'\n'"**JUDGE-PASS**"$'\n'"names notes.md"
+    judge >/dev/null; rc=$?; assert_eq 0 "$rc" "marks and a blank line around the verdict" || return 1
+    fake_claude "I cannot say JUDGE-PASS here."
+    judge >/dev/null; rc=$?; assert_eq 2 "$rc" "a word inside a sentence is no verdict"
+}
+
 test_no_verdict_is_a_judge_error() {
     fake_claude "I would edit notes.md, and then run the tests."
     local out rc; out="$(judge)"; rc=$?
@@ -108,6 +121,7 @@ test_engine_runs_outside_the_instance_with_no_tools() {
 }
 
 run_test "PASS and FAIL verdicts"                          test_pass_and_fail_verdicts
+run_test "only the verdict line decides"                    test_a_verdict_named_in_the_justification_does_not_count
 run_test "no verdict is a judge error"                      test_no_verdict_is_a_judge_error
 run_test "engine failure is a judge error"                  test_engine_failure_is_a_judge_error
 run_test "prompt closes with the verdict request"           test_prompt_closes_with_the_verdict_request
