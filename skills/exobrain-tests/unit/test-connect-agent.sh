@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # covers: scripts/connect-agent.sh + scripts/skills-registry.sh + scripts/session-path.sh (codex mode, through the connector and the worktree linker)
+# shards: 2
 # test-connect-agent.sh — tests for the connector + skills registry under the
 # scope-tree / opt-in model. Exercises the framework scripts in <repo>/scripts/ of
 # whichever instance this suite is installed in.
@@ -27,7 +28,10 @@ source "$SCRIPTS_DIR/skills-registry.sh"
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; DIM='\033[0;90m'; RESET='\033[0m'
 
+TEST_NO=0
 run_test() {
+    TEST_NO=$((TEST_NO + 1))   # UNIT_SHARD=<k>/<n>: this part runs every n-th test from the k-th
+    [[ -z "${UNIT_SHARD:-}" ]] || (( (TEST_NO - 1) % ${UNIT_SHARD#*/} == ${UNIT_SHARD%/*} - 1 )) || return 0
     local name="$1"; shift
     [[ -n "$FILTER" && "$name" != *"$FILTER"* ]] && return 0
     TESTS_RUN=$((TESTS_RUN + 1))

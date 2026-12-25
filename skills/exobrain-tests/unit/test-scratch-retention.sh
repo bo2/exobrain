@@ -58,10 +58,26 @@ setup_repo() {
 # old <file> [days] — create <file> last touched <days> (default 60) ago.
 old() { mkdir -p "$(dirname "$1")"; printf 'x\n' > "$1"; touch -t "$(date -v-"${2:-60}"d +%Y%m%d%H%M 2>/dev/null || date -d "-${2:-60} days" +%Y%m%d%H%M)" "$1"; }
 
+# A test can set a file's modification time and not its change time, which is always now.
+# This `stat` answers the healthcheck's question with the modification time for both, except
+# under a path holding "arrived", where the real change time stands. Anything else passes on.
+fake_stat() {
+    local real; real="$(command -v stat)"; mkdir -p "$TEST_DIR/bin"
+    cat > "$TEST_DIR/bin/stat" <<EOF
+#!/usr/bin/env bash
+case "\${2:-}" in '%m %c') one=%m ;; '%Y %Z') one=%Y ;; *) exec "$real" "\$@" ;; esac
+flag="\$1" both="\$2"; shift 2
+for f in "\$@"; do
+    if [[ "\$f" == *arrived* ]]; then "$real" "\$flag" "\$both" "\$f"; else m="\$("$real" "\$flag" "\$one" "\$f")"; echo "\$m \$m"; fi
+done
+EOF
+    chmod +x "$TEST_DIR/bin/stat"; PATH="$TEST_DIR/bin:$PATH"
+}
+
 healthcheck() { (cd "$1" && bash scripts/exobrain-healthcheck.sh 2>&1); }
 
 test_stale_tmp_deleted_and_cache_named() {
-    local r o rc; r="$(setup_repo)"
+    local r o rc; r="$(setup_repo)"; fake_stat
     old "$r/tmp/dump/db.sql" 60
     old "$r/workspaces/2026/01/01-w/_cache/export.csv" 45
     printf 'fresh\n' > "$r/tmp/today.txt"
@@ -80,8 +96,19 @@ test_stale_tmp_deleted_and_cache_named() {
         "the report closes with what the agent does with it" || return 1
 }
 
+# Files that carry old dates but came here today: `cp -p`, an unpacked archive.
+test_old_dates_on_a_new_arrival_are_kept() {
+    local r o; r="$(setup_repo)"; fake_stat
+    old "$r/tmp/arrived/doc.pdf" 700
+    old "$r/tmp/left/doc.pdf" 700
+    o="$(healthcheck "$r")"
+    [[ -e "$r/tmp/arrived/doc.pdf" ]] || { echo "a file that arrived today was deleted"; return 1; }
+    assert_not_contains "$o" "tmp/arrived" "nor named as stale" || return 1
+    [[ ! -e "$r/tmp/left" ]] || { echo "the control, old by both times, is still there"; return 1; }
+}
+
 test_prune_off_names_instead() {
-    local r o; r="$(setup_repo)"
+    local r o; r="$(setup_repo)"; fake_stat
     old "$r/tmp/dump/db.sql" 60
     o="$(cd "$r" && EXOBRAIN_SCRATCH_PRUNE=0 bash scripts/exobrain-healthcheck.sh 2>&1)"
     [[ -e "$r/tmp/dump/db.sql" ]] || { echo "deleted with EXOBRAIN_SCRATCH_PRUNE=0"; return 1; }
@@ -101,7 +128,7 @@ test_window_below_one_day_never_deletes() {
 }
 
 test_symlink_never_followed() {
-    local r o; r="$(setup_repo)"
+    local r o; r="$(setup_repo)"; fake_stat
     old "$TEST_DIR/outside/keep.txt" 60
     ln -s "$TEST_DIR/outside" "$r/tmp/link"
     o="$(healthcheck "$r")"
@@ -110,7 +137,7 @@ test_symlink_never_followed() {
 }
 
 test_one_fresh_file_clears_a_directory() {
-    local r o; r="$(setup_repo)"
+    local r o; r="$(setup_repo)"; fake_stat
     old "$r/tmp/mixed/old.bin" 90
     printf 'new\n' > "$r/tmp/mixed/new.bin"
     o="$(healthcheck "$r")"
@@ -120,7 +147,7 @@ test_one_fresh_file_clears_a_directory() {
 }
 
 test_window_is_configurable_and_listing_capped() {
-    local r o i; r="$(setup_repo)"
+    local r o i; r="$(setup_repo)"; fake_stat
     for i in $(seq 1 12); do old "$r/tmp/e$i/f" 20; done
     o="$(healthcheck "$r")"
     assert_not_contains "$o" "deleted" "20 days is inside the default window" || return 1
@@ -140,6 +167,7 @@ test_quiet_when_nothing_is_stale() {
 
 echo -e "\n${BOLD}scratch retention — exobrain-healthcheck.sh${RESET}\n"
 run_test "stale tmp/ deleted; _cache/ only named"         test_stale_tmp_deleted_and_cache_named
+run_test "old dates on a new arrival are kept"     test_old_dates_on_a_new_arrival_are_kept
 run_test "EXOBRAIN_SCRATCH_PRUNE=0 names instead"        test_prune_off_names_instead
 run_test "a window below one day never deletes"          test_window_below_one_day_never_deletes
 run_test "a symlink is never followed"                   test_symlink_never_followed
