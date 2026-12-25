@@ -62,7 +62,7 @@ scripts/land.sh --repo <mount worktree> -m "<message>" --context <description>  
 scripts/land.sh -m "<message>" --context <description>                           # this instance's, from inside it
 ```
 
-A gate finding names the file, line, and what crossed: move the material to the root whose audience may read it, or cut it, amend, and re-run. The `exobrain-land` skill (step 5) is the land itself.
+A gate finding names the file, line, and what crossed: move the material to the root whose audience may read it, or cut it, amend, and re-run. The `exobrain-land` skill (step 4) is the land itself.
 
 ## `audit`
 

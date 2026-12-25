@@ -26,14 +26,18 @@ This is a procedure; follow it — the user picks what's adopted (step 3).
 
 ## Framework files
 
-The files that arrived in this instance as verbatim copies of the seed — the ones
-"copy" applies to: `scripts/*`, `skills.schema.json`, `models.schema.json`, the framework skills
-(`skills/exobrain-evolve/`, `skills/exobrain-land/`, `skills/exobrain-authoring-audit/`,
-`skills/exobrain-knowledge/`, `skills/exobrain-ab/`), `tools/README.md`,
-`knowledge/exobrain/*` (the concept), and the root spec (`AGENTS.md`, agent
-sidecars). Everything else (`people/*`, your knowledge domains, `scopes.json`, your per-tool
-docs under `tools/`, `skills.json`, `models.json`, `workspaces/*`, the adoption ledger) is
-**instance-owned — never overwrite it from the seed**.
+The files that arrived in this instance as verbatim copies of the seed — the ones "copy"
+applies to — are every tracked file of the seed (`git -C $SRC ls-files`) except:
+
+- **The seed's own**: `seed/`, `.github/`, its dated workspaces, `README.md`, `LICENSE.md`.
+- **Instance-owned, whatever the seed's copy says**: `scopes.json`, `skills.json`,
+  `models.json`, `knowledge-reads.json`.
+
+Everything the seed does not carry is instance-owned too: `people/*` and every other scope,
+your knowledge domains, your per-tool docs under `tools/`, `workspaces/*`, `mounts.json`, the
+adoption ledger. **Never overwrite an instance-owned file from the seed.** A `.gitignore`,
+`.gitleaks.toml`, `.env.example` or `.claude/settings.json` the instance has added to is
+merged by hand.
 
 ## 1. Fetch the seed
 

@@ -22,6 +22,6 @@ The doctrine the rest of this domain embodies. Each principle recurs across inde
 
 **Reach must be earned.** Anything imposed beyond its author — auto-loaded context, a forced capability, a standing bot — requires committed proof of value (enforcement: [`gates-and-proof.md`](gates-and-proof.md)).
 
-**Degrade open for advisories, strict for verdicts.** An advisory checker that's missing or erroring must never block; a test judge must never let engine failure read as a verdict — ERROR is a third state distinct from PASS and FAIL.
+**Degrade open for advisories, strict for verdicts.** An advisory checker that's missing or erroring must never block; a review a gate requires must stop it ([`gates-and-proof.md`](gates-and-proof.md)); a test judge must never let engine failure read as a verdict — ERROR is a third state distinct from PASS and FAIL.
 
 **The agent proposes; the human executes the irreversible.** Dry-run by default, writes behind explicit flags, AI-drafted artifacts labeled until a person reviews them. This is the default posture; a deliberate deviation carries confidence floors, monitoring, and an accounting of its error cost.

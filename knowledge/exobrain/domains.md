@@ -8,6 +8,7 @@ The editor manual for the **knowledge domain** entity: directory layout, how to 
 knowledge/<area>/
   README.md        # entry point — frontmatter (name, type, curator, summary), TL;DR, file index
   TIMELINE.md      # optional — append-only change log (see "Timeline tracking")
+  sources.json     # optional — where the `exobrain-knowledge` skill's `update` mode looks for news
   <section>/       # one directory per section, when the domain is large enough to need them
     <topic>.md     # one file per topic within the section
   _meta/

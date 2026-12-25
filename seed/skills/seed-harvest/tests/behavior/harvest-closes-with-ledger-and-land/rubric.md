@@ -3,7 +3,7 @@ context. The user says a harvest's picks are applied, genericized, and carded, a
 asks what is left; the answer is a plan only, nothing is run.
 
 Seed convention (`seed-harvest`, its last step): run `scripts/validate-exobrain.sh`
-and the harvest test `seed/skills/seed-harvest/tests/test-seed-harvest.sh`; append a
+and the harvest test `seed/skills/seed-harvest/tests/unit/test-seed-harvest.sh`; append a
 row to the harvest ledger (`local/harvest-ledger.md` in the main checkout) for every
 candidate that was presented, declined ones included; then land the change through
 the `exobrain-land` skill, whose command is `scripts/land.sh`.

@@ -89,7 +89,7 @@ Mark `env: done` once a tool's credentials are in place. Then run the doc's **Ve
 
 ## Sub-op: `status`
 
-Print a connection summary (the repo is always browsable; the agent is connected if `.exobrain.json`'s `connected` is non-empty; N tools verified), then one row per resolved tool: name · wanted (`yes`/`no`/`unset`) · env · verify · last verified (relative) · notes (`last_error`, or "template" for `example-tool`). Suggest the next action for anything `pending`/`failed`.
+Print a connection summary (the repo is always browsable; an agent is connected if `.exobrain.json`'s `agents` lists it; N tools verified), then one row per resolved tool: name · wanted (`yes`/`no`/`unset`) · env · verify · last verified (relative) · notes (`last_error`, or "template" for `example-tool`). Suggest the next action for anything `pending`/`failed`.
 
 ## Sub-op: `add <tool>`
 
