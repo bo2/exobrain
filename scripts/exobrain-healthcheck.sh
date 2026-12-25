@@ -319,6 +319,14 @@ if [[ ! -f "$MAIN/.exobrain.json" ]]; then
     exit 0
 fi
 
+# A config that is there and cannot be read leaves every reader of it without the
+# connected scopes, their validator hooks included.
+if command -v jq >/dev/null 2>&1 && [[ -f "$MAIN/scripts/skills-registry.sh" ]] \
+   && ( source "$MAIN/scripts/skills-registry.sh"; declare -F config_unreadable >/dev/null && config_unreadable "$MAIN/.exobrain.json" ); then
+    echo "⚠ $MAIN/.exobrain.json cannot be read, so this machine's scopes are not connected — fix the file, then run: scripts/connect-agent.sh --relink"
+    (( CONNECTION_ONLY )) && exit 1
+fi
+
 # 2. Which agents to check — the named one, else every connected agent.
 agents=()
 if [[ -n "$AGENT" ]]; then
