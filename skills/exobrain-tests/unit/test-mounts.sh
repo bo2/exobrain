@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # covers: scripts/mounts.sh, the mounted knowledge index, the mount checks in the healthcheck and validator, and the isolation gate (scripts/mount-isolation.py) through the land
+# shards: 3
 # test-mounts.sh — mounts: scripts/mounts.sh, the mounted sections of the
 # knowledge index connect-agent.sh composes, the mount checks in
 # exobrain-healthcheck.sh, and the mounts.json and escaping-link gates in
@@ -24,7 +25,10 @@ SCRIPTS_DIR="$REPO_DIR/scripts"
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; DIM='\033[0;90m'; RESET='\033[0m'
 
+TEST_NO=0
 run_test() {
+    TEST_NO=$((TEST_NO + 1))   # UNIT_SHARD=<k>/<n>: this part runs every n-th test from the k-th
+    [[ -z "${UNIT_SHARD:-}" ]] || (( (TEST_NO - 1) % ${UNIT_SHARD#*/} == ${UNIT_SHARD%/*} - 1 )) || return 0
     local name="$1"; shift
     [[ -n "$FILTER" && "$name" != *"$FILTER"* ]] && return 0
     TESTS_RUN=$((TESTS_RUN + 1))

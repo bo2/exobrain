@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# covers: skills/exobrain-tests/unit/run.sh (which harnesses it discovers and where, the covers line it lists, --harnesses, --filter, --affected, and its exit codes)
+# covers: skills/exobrain-tests/unit/run.sh (which harnesses it discovers and where, the covers line it lists, --harnesses, --filter, --affected, --jobs, and its exit codes)
 # test-unit-runner.sh — the unit suite's own runner: it holds no list of harnesses
 # but discovers every test-<name>.sh in its own unit/ and in each tests/unit/ of the
 # root, a scope, or a skill, and never one in a clone, scratch, a content tree, or a
@@ -106,6 +106,53 @@ test_a_failing_harness_fails_the_run() {
     local out; out="$(runner 2>&1)"; local rc=$?
     assert_eq 1 "$rc" "exit code" || return 1
     assert_contains "$out" "1/5 harnesses failed"
+}
+
+# Two harnesses that each wait for the other's mark pass only when they run together, and
+# their output still comes whole and in discovery order. One at a time, the first fails.
+meeting_harness() {   # <path> <own name> <other's name>
+    printf '#!/usr/bin/env bash\n# covers: %s\necho "%s begins"; touch "%s"\nfor _ in $(seq 50); do [[ -e "%s" ]] && { echo "%s ends"; exit 0; }; sleep 0.1; done\nexit 1\n' \
+        "$2" "$2" "$TEST_DIR/met-$2" "$TEST_DIR/met-$3" "$2" > "$INST/$1"
+}
+test_jobs_run_side_by_side_and_print_in_order() {
+    make_instance
+    meeting_harness tests/unit/test-root.sh root skill
+    meeting_harness skills/k/tests/unit/test-skill.sh skill root
+    local out rc=0 want
+    want="$(runner --list --harnesses root,skill | sed $'s/\x1b\\[[0-9;]*m//g' | awk '/^  [a-z]/ { print $1 " begins"; print $1 " ends" }')"
+    out="$(runner --harnesses root,skill --jobs 2 2>&1)" || rc=$?
+    assert_eq 0 "$rc" "two at once: $out" || return 1
+    assert_eq "$want" "$(grep -E '(begins|ends)$' <<< "$out")" "whole, in discovery order" || return 1
+    rm -f "$TEST_DIR"/met-*; rc=0
+    out="$(runner --harnesses root,skill --jobs 1 2>&1)" || rc=$?
+    assert_eq 1 "$rc" "one at a time, the first waits in vain" || return 1
+    runner --jobs 0 >/dev/null 2>&1; assert_eq 2 "$?" "--jobs 0 is a usage error"
+}
+
+# A harness that splits itself: its parts together run each test once, count as one
+# harness, and one failing part fails it. A part number from an outer run is not inherited.
+test_shards_run_every_test_once() {
+    make_instance
+    printf '#!/usr/bin/env bash\n# covers: split\n# shards: 3\nn=0; for t in a b c d e f g; do n=$((n+1)); [[ -z "${UNIT_SHARD:-}" ]] || (( (n - 1) %% ${UNIT_SHARD#*/} == ${UNIT_SHARD%%/*} - 1 )) || continue; echo "test $t"; [[ "$t" != "${1:-}" ]] || exit 1; done\n' \
+        > "$INST/tests/unit/test-root.sh"
+    local out rc=0; out="$(UNIT_SHARD=2/3 runner --harnesses root 2>&1)" || rc=$?
+    assert_eq 0 "$rc" "$out" || return 1
+    assert_eq "a b c d e f g" "$(sed -n 's/^test //p' <<< "$out" | sort | tr '\n' ' ' | sed 's/ $//')" "each test once" || return 1
+    assert_contains "$out" "All 1 harness passed" || return 1
+    rc=0; out="$(runner --harnesses root --filter e 2>&1)" || rc=$?
+    assert_eq 1 "$rc" "one part fails" || return 1
+    assert_contains "$out" "1/1 harness failed"
+}
+
+test_a_harness_that_never_reports_is_a_failure() {
+    make_instance
+    # It kills the shell that would record its exit code.
+    printf '#!/usr/bin/env bash\n# covers: root\necho "before the end"\nkill -9 $PPID\n' > "$INST/tests/unit/test-root.sh"
+    local out rc=0; out="$(runner --harnesses root 2>&1)" || rc=$?
+    assert_eq 1 "$rc" "exit code: $out" || return 1
+    assert_contains "$out" "ended without an exit code" || return 1
+    assert_contains "$out" "1/1 harness failed" || return 1
+    assert_contains "$out" "before the end" "what it did print is shown"
 }
 
 test_a_git_wrapper_that_reads_home_still_works_in_a_harness() {
@@ -243,6 +290,9 @@ run_test "--list prints the covers line and path"        test_list_prints_the_co
 run_test "no covers line lists the path"                 test_a_harness_without_covers_lists_its_path
 run_test "runs every harness"                            test_runs_every_harness_and_passes
 run_test "a failing harness fails the run"               test_a_failing_harness_fails_the_run
+run_test "--jobs: side by side, printed in order"        test_jobs_run_side_by_side_and_print_in_order
+run_test "shards: each test once, one harness"           test_shards_run_every_test_once
+run_test "a harness that never reports is a failure"     test_a_harness_that_never_reports_is_a_failure
 run_test "a git wrapper reading HOME works in a harness"  test_a_git_wrapper_that_reads_home_still_works_in_a_harness
 run_test "--harnesses and --filter"                      test_selection_and_filter
 run_test "an unknown selection is a harness error"       test_an_unknown_selection_is_a_harness_error
