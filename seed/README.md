@@ -13,6 +13,7 @@ exclusion is one rule: `create-instance` never copies `seed/`.
 | [`skills/seed-tests/`](skills/seed-tests/) | **The seed test driver** — builds an instance from the seed, verifies the bootstrap, and runs the built instance's own `exobrain-tests` sub-suites against it. Declared in `seed/skills.json`, owned by the seed scope. |
 | [`skills/seed-harvest/`](skills/seed-harvest/) | **The harvester** — scans the downstream instances listed in `.exobrain.json`, proposes their universally useful changes as a checkbox list, and re-synthesizes each pick into the framework body. The instance→seed direction; an instance has no downstream, so it's seed-only. |
 | [`site/`](site/) | **The website** (exobrain.diy) — an Astro/Starlight site. The home page is a picture story drawn at build time by `src/story/` (a map of nine sections, each a short run of scenes); one text page per section sits beside it; the Reference section renders `knowledge/exobrain/` and `knowledge/harness-engineering/`; the changelog renders `feed/`. `.github/workflows/site.yml` publishes it from `main`. |
+| [`.github/workflows/checks.yml`](../.github/workflows/checks.yml) | **The checks on a clean machine** — the validator and the unit suite on every pull request and each push to `main`, on Linux. Outside `seed/`, and like it never copied into an instance. |
 
 The **self-test suites** are *not* seed-local — they're the global
 [`skills/exobrain-tests/`](../skills/exobrain-tests/) skill, which ships into

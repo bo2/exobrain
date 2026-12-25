@@ -2,7 +2,7 @@ name: Checks
 
 # The gates a land runs on the author's machine, run again on a clean one: the
 # deterministic validator and the unit suite. Neither calls a model or needs a secret.
-# macOS has the bash 3.2 the scripts are written for; Linux is what a server runs.
+# Linux only: a server runs it, and a land made on a Mac has already run them there.
 on:
   push:
     branches: [main]
@@ -17,13 +17,9 @@ concurrency:
 
 jobs:
   checks:
-    name: checks (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: checks
+    runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
         with:
