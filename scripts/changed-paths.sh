@@ -16,6 +16,11 @@
 # A removed path is listed too: the caller decides whether a removal counts. A rename
 # lists its new name. Read the output with `while IFS= read -r -d '' p`, or split it
 # on NUL.
+#
+# Exit: 0 listed (an empty list means nothing changed) · 1 the changes could not be read
+# (git failed, or <base> names no commit or shares no history with HEAD), nothing printed ·
+# 2 usage. A process substitution hides the exit, so a gate that reads the list that way
+# calls this once beforehand and checks it.
 
 set -uo pipefail
 
@@ -51,13 +56,20 @@ status_paths() {
     done
 }
 
-{
-    if [[ -n "$base" ]]; then
-        filt=()
-        (( added )) && filt=(--diff-filter=A)
-        g diff --name-only -z ${filt[@]+"${filt[@]}"} "$base...HEAD" -- ${pathspec[@]+"${pathspec[@]}"} 2>/dev/null || true
-    fi
-    if (( ! committed )); then
-        g status --porcelain -z --untracked-files=all -- ${pathspec[@]+"${pathspec[@]}"} 2>/dev/null | status_paths
-    fi
-} | sort -z -u
+# Collected first, printed last: a list cut short by a failure must not read as the whole.
+out="$(mktemp -d)" || exit 1
+trap 'rm -rf "$out"' EXIT
+unreadable() { echo "changed-paths: cannot read the changes in $repo${base:+ against $base}: $(head -1 "$out/err")" >&2; exit 1; }
+
+: > "$out/diff"; : > "$out/status"
+if [[ -n "$base" ]]; then
+    filt=()
+    (( added )) && filt=(--diff-filter=A)
+    g diff --name-only -z ${filt[@]+"${filt[@]}"} "$base...HEAD" -- ${pathspec[@]+"${pathspec[@]}"} \
+        > "$out/diff" 2> "$out/err" || unreadable
+fi
+if (( ! committed )); then
+    g status --porcelain -z --untracked-files=all -- ${pathspec[@]+"${pathspec[@]}"} \
+        > "$out/status" 2> "$out/err" || unreadable
+fi
+{ cat "$out/diff"; status_paths < "$out/status"; } | sort -z -u

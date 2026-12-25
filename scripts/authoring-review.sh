@@ -313,6 +313,10 @@ if [[ -n "$DIFF_FILE" ]]; then
     [[ ${#files[@]} -eq 0 ]] && { echo "authoring-review: the diff touches no file in scope — nothing to review." >&2; exit 0; }
     diff_text="$(cat "$DIFF_FILE")"
 else
+    # An unreadable change is not an empty one: without this check a base that does not
+    # resolve, or a git that fails, would read as "nothing to review".
+    bash "$INSTANCE_DIR/scripts/changed-paths.sh" --committed "$REPO_DIR" "$BASE" >/dev/null \
+        || did_not_review "the changes against $BASE could not be read"
     while IFS= read -r f; do
         in_scope "$f" && [[ -f "$REPO_DIR/$f" ]] && files+=("$f")
     done < <(changed_files)
@@ -321,13 +325,15 @@ else
         # The working tree against the merge base; a file git does not track yet is
         # diffed against nothing.
         merge_base="$(git -C "$REPO_DIR" merge-base "$BASE" HEAD 2>/dev/null || echo "$BASE")"
-        diff_text="$(git -C "$REPO_DIR" diff "$merge_base" -- ${files[@]+"${files[@]}"} 2>/dev/null)"
+        diff_text="$(git -C "$REPO_DIR" diff "$merge_base" -- ${files[@]+"${files[@]}"} 2>/dev/null)" \
+            || did_not_review "the diff against $BASE could not be read"
         for f in ${files[@]+"${files[@]}"}; do
             git -C "$REPO_DIR" ls-files --error-unmatch -- "$f" >/dev/null 2>&1 && continue
             diff_text="$diff_text"$'\n'"$(cd "$REPO_DIR" && git diff --no-index -- /dev/null "$f" 2>/dev/null)"
         done
     else
-        diff_text="$(git -C "$REPO_DIR" diff "$BASE...HEAD" -- ${files[@]+"${files[@]}"} 2>/dev/null)"
+        diff_text="$(git -C "$REPO_DIR" diff "$BASE...HEAD" -- ${files[@]+"${files[@]}"} 2>/dev/null)" \
+            || did_not_review "the diff against $BASE could not be read"
     fi
 fi
 [[ -z "$(printf '%s' "$diff_text" | tr -d '[:space:]')" ]] && { echo "authoring-review: the files in scope show no diff — nothing to review." >&2; exit 0; }

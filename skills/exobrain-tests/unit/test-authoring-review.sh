@@ -418,6 +418,33 @@ test_required_fails_closed() {
     assert_eq 0 "$rc" "without --required an empty answer still degrades open"
 }
 
+# A change that cannot be read is not an empty one: a base naming no commit, or a git that
+# fails, blocks where the review must answer and is said aloud where it may be skipped.
+test_unreadable_change_is_not_an_empty_one() {
+    local r o rc real; r="$(setup_repo)"; make_fake_engine
+    o="$( ( cd "$r" && PATH="$FAKE_BIN:$PATH" bash scripts/authoring-review.sh no-such-base --required ) 2>&1 )" && rc=0 || rc=$?
+    assert_eq 3 "$rc" "a base that names no commit, under --required" || return 1
+    assert_contains "$o" "could not be read" || return 1
+    printf 'Audience lens: this diff lands in fx, readable by alice, bob.\n' > "$TEST_DIR/lens.txt"
+    o="$( ( cd "$r" && PATH="$FAKE_BIN:$PATH" bash scripts/authoring-review.sh no-such-base --lens "$TEST_DIR/lens.txt" ) 2>&1 )" && rc=0 || rc=$?
+    assert_eq 3 "$rc" "a base that names no commit, under a mount lens" || return 1
+    o="$( ( cd "$r" && PATH="$FAKE_BIN:$PATH" bash scripts/authoring-review.sh no-such-base ) 2>&1 )" && rc=0 || rc=$?
+    assert_eq 0 "$rc" "advisory use stays open" || return 1
+    assert_contains "$o" "could not be read — skipping" "and says why" || return 1
+    mkdir -p "$TEST_DIR/broken"; printf '#!/bin/sh\necho "git: refused" >&2; exit 69\n' > "$TEST_DIR/broken/git"; chmod +x "$TEST_DIR/broken/git"
+    o="$( ( cd "$r" && PATH="$TEST_DIR/broken:$FAKE_BIN:$PATH" bash scripts/authoring-review.sh base --required ) 2>&1 )" && rc=0 || rc=$?
+    assert_eq 3 "$rc" "a git that fails, under --required" || return 1
+    # Only the content diff fails: the list of paths was read.
+    real="$(command -v git)"
+    printf '#!/usr/bin/env bash\ncase " $* " in *" diff "*) [[ " $* " == *" --name-only "* ]] || exit 128 ;; esac\nexec "%s" "$@"\n' "$real" > "$TEST_DIR/broken/git"
+    o="$( ( cd "$r" && PATH="$TEST_DIR/broken:$FAKE_BIN:$PATH" bash scripts/authoring-review.sh base --required ) 2>&1 )" && rc=0 || rc=$?
+    assert_eq 3 "$rc" "a content diff that fails, under --required" || return 1
+    # The control: a branch that changes nothing is still nothing to review.
+    o="$( ( cd "$r" && PATH="$FAKE_BIN:$PATH" bash scripts/authoring-review.sh HEAD --required ) 2>&1 )" && rc=0 || rc=$?
+    assert_eq 0 "$rc" "no change passes" || return 1
+    assert_contains "$o" "nothing to review"
+}
+
 # --diff reviews a diff file as given, in-scope files only, as prose: the proof gate
 # reads the branch, so an unproven skill on the branch does not block a diff review.
 test_diff_file_is_reviewed_as_prose() {
@@ -462,6 +489,7 @@ run_test "opt-out skips only the model review"      test_opt_out_skips_only_the_
 run_test "--working-tree reviews uncommitted changes" test_working_tree_reviews_uncommitted_changes
 run_test "--diff reviews a diff file as prose"       test_diff_file_is_reviewed_as_prose
 run_test "--required fails closed (exit 3)"         test_required_fails_closed
+run_test "an unreadable change is not an empty one" test_unreadable_change_is_not_an_empty_one
 
 echo ""; echo "─────────────────────────────────────────────"
 if [[ $TESTS_FAILED -eq 0 ]]; then

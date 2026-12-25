@@ -303,7 +303,7 @@ test_lands_committed_branch() {
     git -C "$MAIN" rev-parse --verify --quiet refs/heads/feat-a >/dev/null && { echo "local branch survived"; return 1; }
     origin_has_branch feat-a && { echo "remote branch survived"; return 1; }
     assert_contains "$(cat "$REC")" "validate" "validator ran" || return 1
-    assert_contains "$(cat "$REC")" "review --required" "authoring review ran, failing closed" || return 1
+    assert_contains "$(cat "$REC")" "review origin/main --required" "authoring review ran against the land's base, failing closed" || return 1
     assert_not_contains "$(cat "$REC")" "unit" "no machinery, no unit suite" || return 1
     assert_no_file "$MAIN/.git/exobrain-land.lock" "lock released"
 }
