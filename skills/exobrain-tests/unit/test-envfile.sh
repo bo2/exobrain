@@ -52,7 +52,7 @@ env = envfile.load(os.environ["ENVF"]); assert env == {"A": "1", "B": "two words
 envfile.save("B", "changed", os.environ["ENVF"])
 envfile.save("D", "new", os.environ["ENVF"])' || return 1
     assert_eq $'# comment\nA=1\nB=changed\n\nC=3\nD=new' "$(cat "$TEST_DIR/.env")" "replaced in place, appended at the end, comments and blanks kept" || return 1
-    assert_eq "600" "$(stat -f %Lp "$TEST_DIR/.env" 2>/dev/null || stat -c %a "$TEST_DIR/.env")" "mode kept" || return 1
+    assert_eq "600" "$(stat -c %a "$TEST_DIR/.env" 2>/dev/null || stat -f %Lp "$TEST_DIR/.env")" "mode kept" || return 1
     [[ -z "$(ls -A "$TEST_DIR" | grep -v '^\.env$' | grep -v '^\.env\.lock$')" ]] || { echo "temporary left behind: $(ls -A "$TEST_DIR")"; return 1; }
 }
 
@@ -61,7 +61,7 @@ test_missing_file_is_created_private() {
 assert envfile.load(os.environ["ENVF"]) == {}
 envfile.save("T", "v", os.environ["ENVF"])' || return 1
     assert_eq "T=v" "$(cat "$TEST_DIR/.env")" || return 1
-    assert_eq "600" "$(stat -f %Lp "$TEST_DIR/.env" 2>/dev/null || stat -c %a "$TEST_DIR/.env")" "a new file is private" || return 1
+    assert_eq "600" "$(stat -c %a "$TEST_DIR/.env" 2>/dev/null || stat -f %Lp "$TEST_DIR/.env")" "a new file is private" || return 1
 }
 
 test_failed_replace_leaves_the_old_file_whole() {
