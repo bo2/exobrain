@@ -1,6 +1,6 @@
 # Knowledge reads
 
-A reader of the knowledge domains, `scripts/knowledge-reads.py`: it reads the pages for what they say two ways, leave open or lack, settles what the pages themselves settle, and writes what needs a person's answer to an outbox. It edits no page. It is the scheduled counterpart of the `exobrain-knowledge` skill's `check` mode; why its rules hold: [`claim-checking.md`](../harness-engineering/claim-checking.md).
+A reader of the knowledge domains, `scripts/knowledge-reads.py`: it reads the pages for what they say two ways, leave open or lack, settles what the pages themselves settle, and writes what needs a person's answer to an outbox. It edits no page. It is the scheduled counterpart of the `exobrain-knowledge` skill's `audit` mode; why its rules hold: [`claim-checking.md`](../harness-engineering/claim-checking.md).
 
 The kinds of read, the bar a fix has to meet, what is never read, the settings, the flags and the exit codes are the script's header. What the header leaves to this page:
 

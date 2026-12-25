@@ -1,4 +1,4 @@
-# Domain — check mode
+# Domain — audit mode
 
 Read a domain's prose whole and find what in it does not hold: statements that contradict each other, that say more than their source or name none, conclusions that go past what the pages show, and questions the domain should answer and does not. No new input comes in. What the facts settle is fixed, the curator is asked what turns on weight, and what is left goes into the run's workspace. It runs with or without a human present.
 
