@@ -77,23 +77,6 @@ CLI's login without a model call, so an expired login stops the run at the gauge
 A run reads the pages as they stand at the checkout's HEAD when it starts, and records that
 commit in its outbox.
 
-The routine, `run --routine`, does what is due: the change read since the commit the state
-names (a first run records the commit and reads no change), the gap read when seven days have
-passed since the last one was whole, and the full read's cycle. A change read covers the range
-it began with to its end, whatever commits land meanwhile, and the next range starts where it
-ended. The cycle's folder and thing jobs are listed when it opens; each run takes the next
-unread ones, and it opens again 30 days after it last opened. A job whose calls are lost on
-three runs in a row is given up, counted in `given_up`. The stages run in the order change, gap
-read, cycle, except that a stage a stop kept from starting goes first next time, so every due
-stage gets a turn within three runs. The state (--state, default
-local/knowledge-reads/state.json in the main checkout) is written atomically, after each job,
-together with the items that job made; those items stay in the state until an outbox holding
-them is on disk, so a run killed at any point hands them to the next outbox (`carried`), and a
-job or a change range is never marked done before its items are kept. An item whose lines are
-gone from the pages the run reports on is dropped, counted in `overtaken`. The state holds
-commits, dates, job lists, the flags of an unfinished gap read and those items, which quote the
-pages. One routine runs at a time: a run that finds the state locked does nothing and exits 5.
-
 Settings come from knowledge-reads.json at the root of the checkout read, or --settings
 <path>; a flag overrides its setting. Read here: "subject" (who the pages serve, as a common
 noun: "the team"), "members" (the people who can be asked, named as the pages name them;
@@ -104,7 +87,7 @@ the claude production tier of models.json at the root of the checkout read, else
 
   knowledge-reads.py plan  [--since <commit>] [--domains a,b] [--kinds …]       what would be read
   knowledge-reads.py run   [--since <commit>] [--domains a,b] [--kinds change,folder,gaps,thing]
-                           [--routine [--state <file>]] [--settings <file>] [--members "A,B"]
+                           [--settings <file>] [--members "A,B"]
                            [--max-gap-questions N] [--skip-ids <file>] [--pace <points> | --no-pace]
                            [--pace-wait <minutes>] [--budget <dollars>] [--minutes <n>] [--out <dir>]
                            [--jobs N] [--model <model>]
@@ -112,7 +95,7 @@ the claude production tier of models.json at the root of the checkout read, else
 `plan` calls no model: it lists each read with its size, then the calls of each kind and the words
 they would send.
 
-With --since (outside the routine) the read is of the change alone (kind `change`), one call
+With --since the read is of the change alone (kind `change`), one call
 per changed page; the other kinds can be added and are then narrowed to the slices that hold a
 changed page and the things its changed lines name.
 
@@ -122,13 +105,11 @@ pages): outbox.json — the run's record and its items, for whatever delivers th
 — the same items as a person reads them, with their lines and both calls' reasons —,
 flags.json, decisions.json, run.json and the calls' transcripts. It edits no page. outbox.json:
 
-  {"run": {"today", "commit", "did": [the routine's stages, or the kinds read], "calls", "dollars",
+  {"run": {"today", "commit", "did": [the kinds read], "calls", "dollars",
            "lost", "answered": <calls whose reply could be used>,
-           "repeated": [the routine's jobs lost on this run and on the run that read them before it],
            "stopped": null | "pace" | "budget" | "clock" | "gauge",
            "counts": {"flags", "fixes", "questions", "none", "gaps_counted", "skipped_ids",
-                      "unanchored", "refused_paths", "overtaken", "given_up", "carried"},
-           "cycle": {"done", "of", "opened"} in the routine, else null},
+                      "unanchored", "refused_paths"}},
    "items": [{"id", "keys", "type": "fix", "ask": "everyone", "domain", "question",
               "answers": [{"label": "Yes, change it", "change": <the correction>},
                           {"label": "No, leave it", "change": "nothing"}],
@@ -139,12 +120,11 @@ flags.json, decisions.json, run.json and the calls' transcripts. It edits no pag
               "question", "answers": [{"label", "change"}], "lines": [{"file", "line", "text"}],
               "tried"}]}
 
-Line numbers are the page's at the run's commit; `text` is the line as it stood. An item can
-reach two outboxes when a run dies between writing its outbox and clearing its state.
+Line numbers are the page's at the run's commit; `text` is the line as it stood.
 
 Exit: 0 the run ended in order, a stop at the pace line, the budget or the clock included;
 3 calls were lost (a retry a stop kept from starting included), whatever stopped the run;
-4 the gauge could not be read, so no further call started; 5 another routine holds the state.
+4 the gauge could not be read, so no further call started.
 
 The agent CLI is `claude`, or the path in KNOWLEDGE_READS_CLAUDE_BIN; it is called with
 Claude Code's flags and its stream-json output is read. Each call runs in a copy of the pages
@@ -161,8 +141,6 @@ also removes the copy at once, and each run removes the copies, and the CLI's pr
 directories for them, that earlier runs left.
 """
 import argparse
-import datetime
-import fcntl
 import hashlib
 import io
 import json
@@ -629,34 +607,11 @@ def plan(copy, domains, kinds, changed=None, n_pairs=PAIRS, n_things=THINGS):
     return jobs
 
 
-def spec(job):
-    """A job as the state keeps it: a thing job keeps its name and finds its lines again when it runs."""
-    kind, label, a = job
-    return [kind, label, {"name": a["name"]} if kind == "thing" else a]
-
-
-def ready(job, copy, index):
-    """The job to run on this copy, or None when nothing of it is left to read: a folder's files that still
-    exist, a thing's lines as they stand now, a change whose note still exists."""
-    kind, label, a = job
-    if kind in ("folder", "gaps"):
-        files = [f for f in a["files"] if (Path(copy) / f).is_file()]
-        return (kind, label, {"files": files}) if files else None
-    if kind == "thing":
-        rows = a.get("rows") or index()[0].get(a["name"]) or []
-        return (kind, label, {"name": a["name"], "rows": [tuple(r) for r in rows]}) if rows else None
-    if kind == "change":
-        return (kind, label, {"file": a["file"], "rows": [tuple(r) for r in a["rows"]]}) if (Path(copy) / a["file"]).is_file() else None
-    return None
-
-
 # --- the usage gauge ------------------------------------------------------------------------------
 
 GAUGE_MAX_AGE = 600       # seconds: a reading older than this is no reading (the reader's cache lives 240 s,
                           # so one failed fetch is tolerated and two are not)
 SMALL_ROOM = 2.0          # points: with less room than this on any window, one call at a time
-GIVE_UP = 3               # runs in a row a job may lose its calls before it is given up
-REPEATED = 2              # runs in a row that make a job's loss a repeated one
 
 
 class Stop(Exception):
@@ -808,13 +763,6 @@ class Runner:
         self.lock, self.cv = threading.Lock(), threading.Condition()
         self.t = {"calls": 0, "dollars": 0.0, "failed": [], "replies": 0, "unusable": 0, "stopped": None, "inflight": 0,
                   "max_cost": 0.0, "ended": 0, "why": None}
-
-    def at(self, copy, notes):
-        """This runner in another copy of the notes."""
-        r = object.__new__(Runner)
-        r.__dict__.update(self.__dict__)
-        r.copy, r.notes = Path(copy).resolve(), set(notes)
-        return r
 
     calls = property(lambda self: self.t["calls"])
     dollars = property(lambda self: self.t["dollars"])
@@ -1122,44 +1070,6 @@ def domain(loc):
     return parts[1] if len(parts) > 2 else parts[-1]
 
 
-def reanchor_locs(copy, locs):
-    """The lines found again by their text in another copy of the notes (the nearest match), or None when
-    one is gone."""
-    out = []
-    for l in locs:
-        try:
-            lines = [t.strip() for t in (Path(copy) / l["file"]).read_text(encoding="utf-8", errors="ignore").split("\n")]
-        except OSError:
-            return None
-        hits = [n for n, t in enumerate(lines, 1) if t == l["text"]]
-        if not hits:
-            return None
-        out.append(dict(l, line=min(hits, key=lambda n: abs(n - l["line"]))))
-    return out
-
-
-def reanchor(copy, flag):
-    locs = reanchor_locs(copy, flag["locations"])
-    return dict(flag, locations=locs) if locs else None
-
-
-def reanchor_item(copy, item):
-    """An item with every line found again in another copy, or None when one is gone."""
-    out = dict(item)
-    if item["type"] == "fix":
-        ch = dict(item["change"])
-        for k in ("wrong", "settled_by"):
-            ch[k] = reanchor_locs(copy, ch[k])
-            if ch[k] is None:
-                return None
-        out["change"] = ch
-    else:
-        out["lines"] = reanchor_locs(copy, item["lines"])
-        if out["lines"] is None:
-            return None
-    return out
-
-
 def prompt_of(job, subject, today):
     kind, label, a = job
     if kind == "change":
@@ -1377,8 +1287,7 @@ def decide(runner, flags, subject, today, workers, members=()):
 
 # --- a run -------------------------------------------------------------------------------------------
 
-COUNTS = ("flags", "fixes", "questions", "none", "gaps_counted", "skipped_ids", "unanchored", "refused_paths",
-          "overtaken", "given_up", "carried")
+COUNTS = ("flags", "fixes", "questions", "none", "gaps_counted", "skipped_ids", "unanchored", "refused_paths")
 TERMINATED = threading.Event()      # set on SIGTERM: no further call starts
 
 
@@ -1390,7 +1299,7 @@ class Run:
         self.runner, self.subject, self.today, self.members, self.decide = runner, subject, today, members, decide
         self.skip_ids, self.skip_keys = set(skip_ids), set(skip_keys)
         self.lock = threading.Lock()
-        self.seen, self.flags, self.decided, self.gave_up, self.repeated = set(), [], [], [], []
+        self.seen, self.flags, self.decided = set(), [], []
         self.counts = Counter({k: 0 for k in COUNTS})
 
     def count(self, k, n=1):
@@ -1441,17 +1350,13 @@ class Run:
 
 
 def do_job(run, runner, job):
-    """Read one job and decide each new flag it raised that is no gap. (how it ended, its new gap flags,
-    the (item, record) pairs it made): it ended "done" when its read and every decision got an answer,
-    "lost" when a call was lost, "stopped" when a stop came first."""
+    """Read one job and decide each new flag it raised that is no gap: (its new gap flags, the (item,
+    record) pairs it made). A lost call is the runner's to count; a stop leaves the rest undecided."""
     try:
         flags = read_one(run, runner, job)
     except Stop:
-        return "stopped", [], []
-    if flags is None:
-        return "lost", [], []
-    fresh = run.admit(flags)
-    status, made = "done", []
+        return [], []
+    fresh, made = run.admit(flags or []), []
     for f in fresh:
         if f["read"] == "gaps" or not run.decide:
             continue
@@ -1459,59 +1364,52 @@ def do_job(run, runner, job):
         got = run.add(d)
         if got:
             made.append(got)
-        if d.get("decision") is None:
-            if d.get("stopped"):
-                status = "stopped"
-                break
-            status = "lost"
-    return status, [f for f in fresh if f["read"] == "gaps"], made
+        if d.get("stopped"):
+            break
+    return [f for f in fresh if f["read"] == "gaps"], made
 
 
-def run_jobs(run, runner, jobs, workers, on_done, index=None):
-    """Each job through do_job in this runner's copy, `workers` at a time, in order; on_done(job, how it
-    ended, gap flags, made) one at a time as each ends. A job with nothing left to read ends "empty"."""
+def run_jobs(run, runner, jobs, workers, on_done):
+    """Each job through do_job, `workers` at a time, in order; on_done(gap flags, made) one at a time as
+    each ends."""
     lock = threading.Lock()
 
     def one(job):
-        prepared = ready(job, runner.copy, index or (lambda: name_index(runner.copy)))
-        if prepared is None:
-            got = ("empty", [], [])
-        elif runner.stopped:
+        if runner.stopped:
             return
-        else:
-            got = do_job(run, runner, prepared)
+        flags, made = do_job(run, runner, job)
         with lock:
-            on_done(job, *got)
+            on_done(flags, made)
     with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
         list(ex.map(one, jobs))
 
 
 def pick_gaps(run, gaps, n):
     """One call picks at most n gap flags someone acting for the notes' subject most needs closed; each
-    becomes a question naming what it blocks, the rest are counted. (done, the (item, record) pairs made):
-    not done when a call was lost or no call could start."""
+    becomes a question naming what it blocks, the rest are counted. The
+    (item, record) pairs made."""
     runner = run.runner
     gaps = [g for g in gaps if not run.skipped(g)]
     if not gaps or n <= 0:
         run.count("gaps_counted", len(gaps))
-        return True, []
+        return []
     listing = "\n\n".join(f"{i}. {g['says']}\n" + quoted(runner.copy, g["locations"]) for i, g in enumerate(gaps, 1))
     try:
         got = runner.call(GAP_PICK.format(root=FOLDER, subject=run.subject, today=run.today, gaps=listing, n=n,
                                           who=who_text(run.members)), "gaps-pick")
     except Stop:
-        return False, []
+        return []
     if not isinstance(got, list):
         if got is not None:
             runner.useless()
-        return False, []
+        return []
     picked = {}
     for p in got:
         i = p.get("gap") if isinstance(p, dict) else None
         if is_number(i) and int(i) == i and 1 <= i <= len(gaps) and int(i) not in picked \
                 and str(p.get("blocks") or "").strip() and len(picked) < n:
             picked[int(i)] = p
-    done, made = True, []
+    made = []
     for i, p in picked.items():
         g, blocks = gaps[i - 1], str(p["blocks"]).strip()
         q = question_of(p, run.members)
@@ -1520,235 +1418,14 @@ def pick_gaps(run, gaps, n):
                 q = phrase(runner, g, run.subject, run.today, run.members,
                            f"\nWhat this gap blocks: {blocks}. The question says so.\n")
             except Stop:
-                return False, made
+                return made
         if q is None:
             run.add(dict(g, decision=None, lost="question", blocks=blocks))
-            done = False
             continue
         tried = tried_of(p, q) or f"The gap read found nothing in the notes that closes it; it blocks {blocks.rstrip('.')}."
         made.append(run.add(dict(g, decision="ask", question=dict(q, tried=tried), blocks=blocks)))
     run.count("gaps_counted", len(gaps) - len(picked))
-    return done, made
-
-
-# --- the routine -------------------------------------------------------------------------------------
-
-STAGES = ("change", "gaps", "cycle")
-
-
-def key(job):
-    return f"{job[0]}:{job[1]}"
-
-
-def days_between(a, b):
-    return (datetime.date.fromisoformat(b) - datetime.date.fromisoformat(a)).days
-
-
-def new_state(old=None):
-    since = ((old or {}).get("change") or {}).get("since")
-    return {"version": 2, "runs": 0, "started": {},
-            "change": {"since": since, "to": None, "jobs": None, "done": [], "failures": {}},
-            "gaps": {"last": None, "round": None},
-            "cycle": {"opened": None, "jobs": [], "done": [], "failures": {}},
-            "pending": []}
-
-
-def load_state(path):
-    if not path.exists():
-        return new_state()
-    try:
-        state = json.loads(path.read_text(encoding="utf-8"))
-    except ValueError:
-        sys.exit(f"knowledge-reads: the state file {path} is not JSON; move it aside to start afresh")
-    if not isinstance(state, dict):
-        sys.exit(f"knowledge-reads: the state file {path} holds no object")
-    return state if state.get("version") == 2 else new_state(state)
-
-
-def save_json(path, value):
-    """Write atomically and durably: a killed run leaves the old file or the new one, never half of either,
-    and what was written survives a crash of the machine."""
-    path = Path(path)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    with open(tmp, "w", encoding="utf-8") as fh:
-        fh.write(json.dumps(value, indent=1, ensure_ascii=False) + "\n")
-        fh.flush()
-        os.fsync(fh.fileno())
-    os.replace(tmp, path)
-    fd = os.open(path.parent, os.O_RDONLY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-
-
-def take_lock(path):
-    """An exclusive lock on the file, or None when another run holds it. The kernel lets go when the holder
-    ends in any way, so a lock left by a killed run is never stale."""
-    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        os.close(fd)
-        return None
-    return fd
-
-
-def is_commit(root, sha):
-    return bool(sha) and git(root, "cat-file", "-e", f"{sha}^{{commit}}").returncode == 0
-
-
-def add_pending(state, made):
-    have = {p["item"]["id"] for p in state["pending"]}
-    for item, record in made:
-        if item["id"] not in have:
-            state["pending"].append({"item": item, "record": record})
-            have.add(item["id"])
-
-
-def settle(run, state, stage, name, job, status, made):
-    """A job's end into its stage, and what it made into the pending items, in one write of the state: a job
-    is never marked done before its items are on disk. A job whose calls were lost on GIVE_UP runs in a row
-    is given up: marked done and counted; from REPEATED on, the run names it as a repeated loss."""
-    add_pending(state, made)
-    k = key(job)
-    if status in ("done", "empty"):
-        stage["done"].append(k)
-        stage["failures"].pop(k, None)
-    elif status == "lost":
-        stage["failures"][k] = stage["failures"].get(k, 0) + 1
-        if stage["failures"][k] >= REPEATED:
-            run.repeated.append(f"{name} {k}")
-        if stage["failures"][k] >= GIVE_UP:
-            stage["done"].append(k)
-            run.count("given_up")
-            run.gave_up.append(f"{name} {k}")
-
-
-class Routine:
-    """One routine run: the commit it reads, its copies of the notes, its state and how to save it."""
-
-    def __init__(self, run, root, doms, commit, copy, notes, work, state, state_path, workers, max_gaps):
-        self.run, self.root, self.doms, self.commit, self.copy = run, root, doms, commit, copy
-        self.work, self.state, self.state_path, self.workers, self.max_gaps = work, state, state_path, workers, max_gaps
-        self.copies, self.indexes, self.notes = {commit: (copy, notes)}, {}, []
-
-    def save(self):
-        save_json(self.state_path, self.state)
-
-    def copy_at(self, commit):
-        if commit not in self.copies:
-            dest = self.work / f"notes-{commit[:12]}"
-            self.copies[commit] = (dest, copy_notes(self.root, self.doms, dest, commit))
-        return self.copies[commit]
-
-    def index(self, copy):
-        if copy not in self.indexes:
-            self.indexes[copy] = name_index(copy)
-        return lambda: self.indexes[copy]
-
-    def go(self):
-        """What is due, in order; a stage that a stop kept from starting goes first next time. (the stages
-        started, the cycle's progress)"""
-        s, run = self.state, self.run
-        s["runs"] += 1
-        ch, g, c = s["change"], s["gaps"], s["cycle"]
-        if not is_commit(self.root, ch.get("since")) or (ch.get("to") and not is_commit(self.root, ch["to"])):
-            if ch.get("since"):
-                self.notes.append(f"the change marker {str(ch['since'])[:12]} is no commit here: recorded the run's commit, read no change")
-            ch.update(since=self.commit, to=None, jobs=None, done=[], failures={})
-        if g["round"] is None and (g["last"] is None or days_between(g["last"], run.today) >= 7):
-            g["round"] = {"opened": run.today, "jobs": [spec(j) for j in plan(self.copy, self.doms, ["gaps"])],
-                          "done": [], "failures": {}, "flags": [], "pick_failures": 0}
-        closed = lambda: bool(c["opened"]) and {key(j) for j in c["jobs"]} <= set(c["done"])
-        if not c["opened"] or (closed() and days_between(c["opened"], run.today) >= 30):
-            c.update(opened=run.today, jobs=[spec(j) for j in plan(self.copy, self.doms, ["folder", "thing"])],
-                     done=[], failures={})
-        self.save()
-        due = [x for x in STAGES if {"change": bool(ch["to"]) or ch["since"] != self.commit,
-                                     "gaps": g["round"] is not None, "cycle": not closed()}[x]]
-        did = []
-        for stage in sorted(due, key=lambda x: (s["started"].get(x, 0), STAGES.index(x))):
-            if run.runner.stopped or TERMINATED.is_set():
-                break
-            did.append(stage)
-            before, calls = s["started"].get(stage, 0), run.runner.calls
-            s["started"][stage] = s["runs"]
-            self.save()
-            getattr(self, stage)()
-            if run.runner.calls == calls and run.runner.stopped:     # a stop refused its first call: no turn
-                s["started"][stage] = before
-                self.save()
-        return did, {"done": len(c["done"]), "of": len(c["jobs"]), "opened": c["opened"]}
-
-    def change(self):
-        """The change read over a pinned range: an unfinished range goes on from where it stopped, whatever
-        commits came since, and the next range starts where it ended."""
-        ch, run = self.state["change"], self.run
-        while not run.runner.stopped and (ch["to"] or ch["since"] != self.commit):
-            if not ch["to"]:
-                copy_b, notes_b = self.copy_at(self.commit)
-                changed = {f: ls for f, ls in changed_lines(self.root, ch["since"], self.commit).items()
-                           if f.split("/")[1] in self.doms and f in notes_b}
-                ch.update(to=self.commit, jobs=[spec(j) for j in plan(copy_b, self.doms, ["change"], changed, 0, 0)],
-                          done=[], failures={})
-                self.save()
-            copy_b, notes_b = self.copy_at(ch["to"])
-            moved = ch["to"] != self.commit
-
-            def ended(job, status, _, made):
-                kept = []
-                for item, record in made:
-                    if moved:                               # found again in the notes the run reports on
-                        item = reanchor_item(self.copy, item)
-                        if item is None:
-                            run.count("overtaken")
-                            continue
-                    kept.append((item, record))
-                settle(run, self.state, ch, "change", job, status, kept)
-                self.save()
-            run_jobs(run, run.runner.at(copy_b, notes_b), [j for j in ch["jobs"] if key(j) not in ch["done"]],
-                     self.workers, ended, self.index(copy_b))
-            if not {key(j) for j in ch["jobs"]} <= set(ch["done"]):
-                return
-            ch.update(since=ch["to"], to=None, jobs=None, done=[], failures={})
-            self.save()
-
-    def gaps(self):
-        r, run = self.state["gaps"]["round"], self.run
-
-        def ended(job, status, flags, made):
-            known = {f["id"] for f in r["flags"]}
-            r["flags"] += [f for f in flags if f["id"] not in known]
-            settle(run, self.state, r, "gaps", job, status, made)
-            self.save()
-        run_jobs(run, run.runner, [j for j in r["jobs"] if key(j) not in r["done"]], self.workers, ended)
-        if not {key(j) for j in r["jobs"]} <= set(r["done"]) or run.runner.stopped:
-            return
-        flags = [f for f in (reanchor(self.copy, f) for f in r["flags"]) if f]
-        run.count("skipped_ids", sum(1 for f in flags if run.skipped(f) and f["id"] not in run.seen))
-        done, made = pick_gaps(run, flags, self.max_gaps)
-        add_pending(self.state, made)
-        if not done and not run.runner.stopped:
-            r["pick_failures"] = r.get("pick_failures", 0) + 1
-            if r["pick_failures"] >= REPEATED:
-                run.repeated.append("gaps pick")
-            if r["pick_failures"] >= GIVE_UP:
-                run.count("given_up")
-                run.gave_up.append("gaps pick")
-                done = True
-        if done:
-            self.state["gaps"].update(last=run.today, round=None)       # dated by its completion
-        self.save()
-
-    def cycle(self):
-        c, run = self.state["cycle"], self.run
-
-        def ended(job, status, _, made):
-            settle(run, self.state, c, "cycle", job, status, made)
-            self.save()
-        run_jobs(run, run.runner, [j for j in c["jobs"] if key(j) not in c["done"]], self.workers, ended,
-                 self.index(self.copy))
+    return made
 
 
 # --- settings, places, leftovers ---------------------------------------------------------------------
@@ -1894,6 +1571,23 @@ def read_skips(path):
 
 # --- what a run writes -------------------------------------------------------------------------------
 
+def save_json(path, value):
+    """Write atomically and durably: a killed run leaves the old file or the new one, never half of either,
+    and what was written survives a crash of the machine."""
+    path = Path(path)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(value, indent=1, ensure_ascii=False) + "\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, path)
+    fd = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def sorted_items(got):
     return sorted(got, key=lambda p: (p[0]["type"] != "fix", p[0]["domain"], p[0]["id"]))
 
@@ -1904,8 +1598,7 @@ def write_items(got_items, out_dir, record):
     c = record["counts"]
     head = (f"Read on {record['today']} at commit {record['commit']}: {c['flags']} flags, {c['fixes']} fixes waiting "
             f"for a yes, {c['questions']} questions, {c['none']} judged no inconsistency, {c['gaps_counted']} gaps "
-            f"counted and not asked, {c['skipped_ids']} skipped as already known, {c['carried']} carried from a run "
-            f"that ended before its outbox; {record['calls']} calls, ${record['dollars']:.2f}, {record['lost']} lost"
+            f"counted and not asked, {c['skipped_ids']} skipped as already known; {record['calls']} calls, ${record['dollars']:.2f}, {record['lost']} lost"
             + (f"; stopped at the {record['stopped']}" if record["stopped"] else "") + ". Nothing was changed in the notes.")
     out = [f"# Read of {record['today']}", "", head, ""]
     for n, (it, d) in enumerate(got_items, 1):
@@ -1955,8 +1648,6 @@ def main():
     ap.add_argument("--kinds", help="default: folder,gaps,thing; with --since: change")
     ap.add_argument("--pairs", type=int, help=f"pairs of domains read together; default {PAIRS}, with --since 0")
     ap.add_argument("--things", type=int, help=f"names read across domains; default {THINGS}, with --since 20")
-    ap.add_argument("--routine", action="store_true", help="do what is due: the change read, the gap read, the cycle")
-    ap.add_argument("--state", help="the routine's state; default local/knowledge-reads/state.json in the main checkout")
     ap.add_argument("--settings", help="default: knowledge-reads.json at the root of the checkout read, when it exists")
     ap.add_argument("--members", help='"Name,Name": whom a question about their own fact goes to')
     ap.add_argument("--max-gap-questions", type=int, help="gap flags that become questions; default 3")
@@ -1994,11 +1685,6 @@ def main():
     short = git(root, "rev-parse", "--short", commit).stdout.strip()
     doms = domains_of(root, commit, a.domains.split(",") if a.domains else conf.get("domains"))
     main_root = main_checkout(root)
-    if a.routine:
-        if a.command != "run":
-            sys.exit("knowledge-reads: the routine is `run --routine`")
-        if a.since or a.kinds or a.no_decide:
-            sys.exit("knowledge-reads: the routine takes no --since, --kinds or --no-decide: it reads what is due")
     changed = None
     if a.since:
         changed = {f: ls for f, ls in changed_lines(root, a.since, commit).items() if f.split("/")[1] in doms}
@@ -2010,20 +1696,12 @@ def main():
         a.things = 20 if a.since else THINGS
     kinds = [k for k in a.kinds.split(",") if k]
     bad = [k for k in kinds if k not in ("change", "folder", "gaps", "thing")]
-    if "change" in kinds and not a.since and not a.routine:
+    if "change" in kinds and not a.since:
         sys.exit("knowledge-reads: the change read needs --since <commit>")
     if bad:
         sys.exit(f"knowledge-reads: unknown kind: {', '.join(bad)}")
     skip_ids, skip_keys = read_skips(a.skip_ids) if a.skip_ids else (set(), set())
 
-    lock = None
-    if a.routine and a.command == "run":
-        state_path = Path(a.state).resolve() if a.state else main_root / "local" / "knowledge-reads" / "state.json"
-        state_path.parent.mkdir(parents=True, exist_ok=True)
-        lock = take_lock(state_path.with_name(state_path.name + ".lock"))
-        if lock is None:
-            print(f"knowledge-reads: another run holds {state_path}.lock; nothing done", file=sys.stderr)
-            return 5
     if a.command == "run":
         if a.out:
             out_dir = Path(a.out).resolve()
@@ -2063,49 +1741,28 @@ def main():
         deadline = started + a.minutes * 60 if a.minutes is not None else None
         runner = Runner(copy, out_dir, model, a.budget, pace=pace, pace_wait=a.pace_wait, deadline=deadline, notes=notes)
         run = Run(runner, subject, a.today, members, skip_ids, skip_keys, decide=not a.no_decide)
-        cycle, state, extra = None, None, []
-        if a.routine:
-            state = load_state(state_path)
-            routine = Routine(run, root, doms, commit, copy, notes, work, state, state_path, a.jobs, max_gaps)
-            run.count("carried", len(state["pending"]))
-            did, cycle = routine.go()
-            extra = routine.notes
-            copies = [c for c, _ in routine.copies.values()]
-            got_items = []
-            for p in state["pending"]:                     # found again in the notes this run reports on
-                item = reanchor_item(copy, p["item"])
-                if item is None:
-                    run.count("overtaken")
-                else:
-                    got_items.append((item, p["record"]))
-        else:
-            made, gaps = [], []
+        made, gaps = [], []
 
-            def ended(job, status, flags, got):
-                gaps.extend(flags)
-                made.extend(got)
-            run_jobs(run, runner, plan(copy, doms, kinds, changed, a.pairs, a.things), a.jobs, ended)
-            if gaps and run.decide and not runner.stopped:
-                made.extend(pick_gaps(run, gaps, max_gaps)[1])
-            got_items, did = made, kinds
-        got_items = sorted_items(got_items)
-        record = {"today": a.today, "commit": short, "did": did, "calls": runner.calls,
+        def ended(flags, got):
+            gaps.extend(flags)
+            made.extend(got)
+        run_jobs(run, runner, plan(copy, doms, kinds, changed, a.pairs, a.things), a.jobs, ended)
+        if gaps and run.decide and not runner.stopped:
+            made.extend(pick_gaps(run, gaps, max_gaps))
+        got_items = sorted_items(made)
+        record = {"today": a.today, "commit": short, "did": kinds, "calls": runner.calls,
                   "dollars": round(runner.dollars, 4), "lost": runner.lost(), "answered": runner.answered(),
-                  "repeated": run.repeated, "stopped": runner.stopped,
-                  "counts": dict(run.counts), "cycle": cycle}
+                  "stopped": runner.stopped, "counts": dict(run.counts)}
         save_json(out_dir / "outbox.json", {"run": record, "items": [p[0] for p in got_items]})
-        if state is not None:                               # delivered: the outbox is on disk
-            state["pending"] = []
-            save_json(state_path, state)
         save_json(out_dir / "flags.json", run.flags)
         save_json(out_dir / "decisions.json", run.decided)
         write_items(got_items, out_dir, record)
         undecided = sum(1 for d in run.decided if d.get("decision") is None)
         save_json(out_dir / "run.json", dict(record, commit_full=commit, since=a.since, domains=doms, kinds=kinds,
-                                             routine=a.routine, subject=subject, members=members, pace=pace,
+                                             subject=subject, members=members, pace=pace,
                                              folder=FOLDER, model=model,
                                              failed=runner.failed, unusable=runner.unusable, undecided=undecided,
-                                             gauge=runner.t["why"], gave_up=run.gave_up, notes=extra,
+                                             gauge=runner.t["why"], 
                                              seconds=round(time.time() - started)))
         c = run.counts
         print(f"{c['flags']} flags, {c['fixes']} fixes waiting for a yes, {c['questions']} questions, {c['none']} none, "
@@ -2122,8 +1779,6 @@ def main():
             CHILDREN.close()
         forget(copies)
         shutil.rmtree(work, ignore_errors=True)
-        if lock is not None:
-            os.close(lock)
 
 
 if __name__ == "__main__":

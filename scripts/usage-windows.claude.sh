@@ -14,7 +14,7 @@
 #
 # The OAuth access token the `claude` CLI keeps in the macOS keychain is read at run time,
 # handed to curl in a config on stdin, and never printed, stored or passed as an argument;
-# curl reads no ~/.curlrc. The scheduled reads (scripts/knowledge-reads.py) call it before
+# curl reads no ~/.curlrc. The knowledge reads (scripts/knowledge-reads.py) call it before
 # every model call to keep their pace.
 #
 # The endpoint refuses frequent callers, so every caller shares one cache in the account's

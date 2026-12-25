@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# covers: scripts/knowledge-reads.py — which pages a read takes and leaves out (raw, timeline, generated), the knowledge folder, what an incremental read narrows to, how flags are pooled, decided and capped, the bar a fix must meet, the shape and addressee of a question, `tried` on every item, item ids and skipping, the outbox, settings and members, the model, the pace, budget and clock guards, and the routine's state
+# covers: scripts/knowledge-reads.py — which pages a read takes and leaves out (raw, timeline, generated), the knowledge folder, what an incremental read narrows to, how flags are pooled, decided and capped, the bar a fix must meet, the shape and addressee of a question, `tried` on every item, item ids and skipping, the outbox, settings and members, the model, the pace, budget and clock guards, and where a run writes
 # test-knowledge-reads.sh — tests for scripts/knowledge-reads.py with stand-ins for the agent
 # CLI and the usage gauge: the slices a run reads (a raw capture, a change log and a generated
 # page left out, a large domain read by sub-folder), the knowledge folder, an incremental read, flags pooled with duplicates and unanchored flags dropped, a call that
@@ -10,8 +10,7 @@
 # was tried; gap flags capped by one picking call; a stable item id and --skip-ids; the
 # outbox's exact shape; the settings file and the members it names; the model
 # from models.json; the pace guard on weekly and five-hour windows, the gauge that cannot be
-# read, the budget and the clock; the routine's change marker, gap read and cycle, its state
-# written after each job and its default places. Each test builds a small made-up tree (a
+# read, the budget and the clock; where a run writes. Each test builds a small made-up tree (a
 # garden, a workshop, an orchard) in a temp dir — no real pages, no agent, no network.
 #
 #   skills/exobrain-tests/unit/test-knowledge-reads.sh            # run all
@@ -53,8 +52,6 @@ eq() { [[ "$1" == "$2" ]] || die "${3:-value}: got '$1', expected '$2'"; }
 count() { grep -c -- "$2" "$1" || true; }
 # ob <dir> <python expression over o, the outbox>: prints its value
 ob() { python3 -c "import json,sys; o=json.load(open(sys.argv[1]+'/outbox.json')); print($2)" "$1"; }
-# st <file> <python expression over s, the state>
-st() { python3 -c "import json,sys; s=json.load(open(sys.argv[1])); print($2)" "$1"; }
 
 GIT=(git -c user.email=t@example.test -c user.name=test)
 
@@ -85,7 +82,7 @@ make_repo() {
 make_agent() {
     cat >"$TEST_DIR/agent" <<'EOF'
 #!/usr/bin/env python3
-import json, os, signal, sys, pathlib, time
+import json, os, sys, pathlib, time
 argv = sys.argv[1:]
 prompt = argv[argv.index("-p") + 1]
 if "were added or changed" in prompt:
@@ -115,10 +112,6 @@ with open(log + ".argv", "a") as fh:
     fh.write(json.dumps(argv[argv.index("-p") + 2:]) + "\n")
 with open(log + ".pids", "a") as fh:
     fh.write(f"{os.getpid()}\n")
-n = sum(1 for _ in open(log))
-if os.environ.get("FAKE_KILL_ON") == str(n) or os.environ.get("FAKE_KILL_KIND") == kind:
-    os.kill(os.getppid(), signal.SIGKILL)               # the run is killed while this call runs
-    sys.exit(1)
 if os.environ.get("FAKE_SLEEP"):
     time.sleep(float(os.environ["FAKE_SLEEP"]))
 if os.environ.get("FAKE_TIMES"):                          # when each call ran, to see calls overlap
@@ -566,13 +559,11 @@ def keys(d, want, where):
     assert isinstance(d, dict) and set(d) == set(want), f"{where}: {sorted(d) if isinstance(d, dict) else d}"
 keys(o, ["run", "items"], "outbox")
 r = o["run"]
-keys(r, ["today", "commit", "did", "calls", "dollars", "lost", "answered", "repeated", "stopped", "counts", "cycle"], "run")
-assert r["answered"] == r["calls"] and r["repeated"] == []
-keys(r["counts"], ["flags", "fixes", "questions", "none", "gaps_counted", "skipped_ids", "unanchored", "refused_paths",
-                   "overtaken", "given_up", "carried"], "counts")
+keys(r, ["today", "commit", "did", "calls", "dollars", "lost", "answered", "stopped", "counts"], "run")
+assert r["answered"] == r["calls"]
+keys(r["counts"], ["flags", "fixes", "questions", "none", "gaps_counted", "skipped_ids", "unanchored", "refused_paths"], "counts")
 assert r["today"] == "2031-01-01" and re.fullmatch(r"[0-9a-f]{7,}", r["commit"]) and r["did"] == ["folder", "thing"]
 assert isinstance(r["calls"], int) and isinstance(r["dollars"], float) and r["lost"] == 0 and r["stopped"] is None
-assert r["cycle"] is None
 loc = ["file", "line", "text"]
 kinds = set()
 for it in o["items"]:
@@ -593,7 +584,7 @@ for it in o["items"]:
 assert kinds == {"fix", "question"}, kinds
 assert [i["type"] for i in o["items"]] == ["fix", "question"]
 assert r["counts"] == {"flags": 2, "fixes": 1, "questions": 1, "none": 0, "gaps_counted": 0, "skipped_ids": 0,
-                       "unanchored": 0, "refused_paths": 0, "overtaken": 0, "given_up": 0, "carried": 0}, r["counts"]
+                       "unanchored": 0, "refused_paths": 0}, r["counts"]
 assert o["items"][0]["keys"] == [k for k in o["items"][0]["keys"]] and len(o["items"][0]["keys"]) == 2
 EOF
 }
@@ -792,140 +783,14 @@ test_a_bad_setting_is_refused_with_its_name() {
 EOF
 }
 
-# --- the routine ---
+# --- where a run writes ---
 
-routine() { reads run --root "$1" --routine --state "$TEST_DIR/state.json" --jobs "${ROUTINE_JOBS:-1}" "${@:2}"; }
-commit_change() {   # commit_change <repo> <file> <text>: replace a note and commit it
-    printf '%b' "$3" >"$1/$2"; "${GIT[@]}" -C "$1" commit -qam "change $2"
-}
-
-test_the_routine_does_what_is_due_in_order() {
-    local r; r="$(make_repo)"; make_agent
-    # a first run records HEAD and reads no change; the gap read and the cycle are due
-    routine "$r" --out "$TEST_DIR/o1" --today 2031-01-01 >/dev/null
-    local s="$TEST_DIR/state.json"
-    eq "$(st "$s" "s['change']['since']")" "$(git -C "$r" rev-parse HEAD)" "the marker"
-    lacks "$FAKE_LOG" "change|"
-    eq "$(count "$FAKE_LOG" '^gaps|')" 5 "gap reads"
-    eq "$(ob "$TEST_DIR/o1" "o['run']['did'], o['run']['cycle']")" "['gaps', 'cycle'] {'done': 7, 'of': 7, 'opened': '2031-01-01'}" "first run"
-    eq "$(st "$s" "s['gaps']['last'], s['gaps']['round']")" "2031-01-01 None" "the gap read"
-    eq "$(head -1 "$FAKE_LOG" | cut -d'|' -f1)" gaps "the gap read before the cycle"
-    # the next day: the change since the marker, nothing else is due
-    commit_change "$r" knowledge/workshop/README.md '# Workshop\n\nSeed orders for Fernhill are paid each May.\nA second plain line.\n'
-    : >"$FAKE_LOG"
-    routine "$r" --out "$TEST_DIR/o2" --today 2031-01-02 >/dev/null
-    eq "$(cat "$FAKE_LOG")" "change|knowledge/workshop/README.md:3" "the second run"
-    eq "$(ob "$TEST_DIR/o2" "o['run']['did']")" "['change']" "did"
-    eq "$(st "$s" "s['change']['since']")" "$(git -C "$r" rev-parse HEAD)" "the marker advanced"
-    # nothing changed: no call
-    : >"$FAKE_LOG"
-    routine "$r" --out "$TEST_DIR/o3" --today 2031-01-03 >/dev/null
-    eq "$(wc -l <"$FAKE_LOG" | tr -d ' ')" 0 "calls with nothing due"
-    # seven days after the last gap read opened: the gap read again; the cycle not before 30 days
-    : >"$FAKE_LOG"
-    routine "$r" --out "$TEST_DIR/o4" --today 2031-01-08 >/dev/null
-    eq "$(ob "$TEST_DIR/o4" "o['run']['did']")" "['gaps']" "a week on"
-    eq "$(count "$FAKE_LOG" '^gaps|')" 5 "gap reads a week on"
-    : >"$FAKE_LOG"
-    routine "$r" --out "$TEST_DIR/o5" --today 2031-01-30 >/dev/null
-    eq "$(ob "$TEST_DIR/o5" "o['run']['did']")" "['gaps']" "29 days on"
-    : >"$FAKE_LOG"
-    routine "$r" --out "$TEST_DIR/o6" --today 2031-01-31 >/dev/null
-    eq "$(ob "$TEST_DIR/o6" "o['run']['did'], o['run']['cycle']")" "['cycle'] {'done': 7, 'of': 7, 'opened': '2031-01-31'}" "30 days on"
-}
-
-test_the_routine_goes_on_where_a_stop_left_it() {
-    local r; r="$(make_repo)"; make_agent
-    local rc=0
-    FAKE_COST=1 routine "$r" --out "$TEST_DIR/o1" --today 2031-01-01 --budget 3 >/dev/null || rc=$?
-    eq "$rc" 0 "exit at the budget"
-    eq "$(ob "$TEST_DIR/o1" "o['run']['stopped'], o['run']['did']")" "budget ['gaps']" "stopped"
-    eq "$(st "$TEST_DIR/state.json" "len(s['gaps']['round']['done']), len(s['gaps']['round']['jobs']), s['cycle']['opened'], len(s['cycle']['done'])")" "3 5 2031-01-01 0" "the gap read part-done"
-    # the cycle, which the stop kept from starting, goes first
-    : >"$FAKE_LOG"
-    FAKE_COST=1 routine "$r" --out "$TEST_DIR/o2" --today 2031-01-02 --budget 4 >/dev/null
-    eq "$(ob "$TEST_DIR/o2" "o['run']['did'], o['run']['cycle']['done']")" "['cycle'] 4" "the starved stage first"
-    lacks "$FAKE_LOG" "gaps|"
-    # then the gap read, which waited longest, finishes; then the rest of the cycle
-    : >"$FAKE_LOG"
-    routine "$r" --out "$TEST_DIR/o3" --today 2031-01-10 >/dev/null
-    eq "$(head -1 "$FAKE_LOG" | cut -d'|' -f1)" gaps "the gap read first"
-    eq "$(count "$FAKE_LOG" '^gaps|')" 2 "the rest of the gap read"
-    eq "$(count "$FAKE_LOG" '^folder|\|^thing|')" 3 "the rest of the cycle"
-    eq "$(ob "$TEST_DIR/o3" "o['run']['did'], o['run']['cycle']['done']")" "['gaps', 'cycle'] 7" "both"
-    # a gap read is dated by the day it was whole, not the day it opened nine days before
-    eq "$(st "$TEST_DIR/state.json" "s['gaps']['last'], s['gaps']['round']")" "2031-01-10 None" "dated by completion"
-    : >"$FAKE_LOG"
-    routine "$r" --out "$TEST_DIR/o4" --today 2031-01-12 >/dev/null
-    lacks "$FAKE_LOG" "gaps|"
-}
-
-test_the_change_marker_advances_only_when_every_change_job_completed() {
-    local r; r="$(make_repo)"; make_agent
-    routine "$r" --out "$TEST_DIR/o1" --today 2031-01-01 >/dev/null
-    local before; before="$(git -C "$r" rev-parse HEAD)"
-    printf '# Garden log\n\nA changed line.\n' >"$r/knowledge/garden/log.md"
-    commit_change "$r" knowledge/workshop/README.md '# Workshop\n\nSeed orders for Fernhill are paid each May.\nA second plain line.\n'
-    : >"$FAKE_LOG"
-    local rc=0
-    FAKE_FAIL_MATCH="knowledge/garden/log.md\`" routine "$r" --out "$TEST_DIR/o2" --today 2031-01-02 >/dev/null || rc=$?
-    eq "$rc" 3 "exit with a change job lost"
-    eq "$(st "$TEST_DIR/state.json" "s['change']['since'] == '$before', s['change']['done']")" "True ['change:knowledge/workshop/README.md']" "the marker held"
-    : >"$FAKE_LOG"
-    routine "$r" --out "$TEST_DIR/o3" --today 2031-01-02 >/dev/null
-    eq "$(cat "$FAKE_LOG")" "change|knowledge/garden/log.md:3" "only the job not done"
-    eq "$(st "$TEST_DIR/state.json" "s['change']['since'], s['change']['done']")" "$(git -C "$r" rev-parse HEAD) []" "the marker advanced"
-    # a marker that is no commit here is replaced by HEAD, with a note
-    python3 - "$TEST_DIR/state.json" <<'EOF'
-import json, sys
-s = json.load(open(sys.argv[1])); s["change"]["since"] = "f" * 40; json.dump(s, open(sys.argv[1], "w"))
-EOF
-    routine "$r" --out "$TEST_DIR/o4" --today 2031-01-03 >/dev/null
-    has "$TEST_DIR/o4/run.json" "is no commit here"
-}
-
-test_a_killed_routine_loses_at_most_the_job_it_was_on() {
-    local r; r="$(make_repo)"; make_agent
-    local rc=0
-    FAKE_KILL_ON=3 routine "$r" --out "$TEST_DIR/o1" --today 2031-01-01 >/dev/null 2>&1 || rc=$?
-    [[ "$rc" != 0 ]] || die "the run was not killed"
-    local kept; kept="$(st "$TEST_DIR/state.json" "len(s['gaps']['round']['done'])")"
-    (( kept >= 2 - ${ROUTINE_JOBS:-1} + 1 && kept <= 2 )) || die "jobs kept: $kept"
-    # A log of its own for the second run: a call the killed run had just started outlives it
-    # (its own session) and still logs to the first run's file.
-    FAKE_LOG="$TEST_DIR/log2" routine "$r" --out "$TEST_DIR/o2" --today 2031-01-01 >/dev/null
-    eq "$(count "$TEST_DIR/log2" '^gaps|')" "$((5 - kept))" "the gap jobs left"
-}
-
-test_the_routine_asks_about_gaps_once_its_gap_read_is_whole() {
-    local r; r="$(make_repo)"; make_agent
-    echo '[{"kind": "open item", "says": "no renewal date", "locations": [{"file": "knowledge/workshop/README.md", "line": 3}]}]' >"$FAKE_ANSWERS/gaps.json"
-    echo '[{"gap": 1, "blocks": "paying on time", "question": "When are the seed orders due?", "answers": [{"label": "In April", "change": "a"}, {"label": "Not known", "change": "b"}], "ask": "everyone"}]' >"$FAKE_ANSWERS/pick.json"
-    # whole in one run: asked in that run
-    routine "$r" --out "$TEST_DIR/o0" --today 2031-01-01 --state "$TEST_DIR/state0.json" >/dev/null
-    eq "$(ob "$TEST_DIR/o0" "[i['question'] for i in o['items']], o['run']['counts']['flags']")" "['When are the seed orders due?'] 1" "asked in the run that read it"
-    : >"$FAKE_LOG"
-    # whole over two runs: asked when the read is whole
-    FAKE_COST=1 routine "$r" --out "$TEST_DIR/o1" --today 2031-01-01 --budget 2 >/dev/null
-    lacks "$FAKE_LOG" "pick|"
-    eq "$(st "$TEST_DIR/state.json" "len(s['gaps']['round']['flags'])")" 1 "the gap kept for the pick"
-    # the flagged line moves down before the read is whole: asked with its line as it stands
-    commit_change "$r" knowledge/workshop/README.md '# Workshop\n\nA new line.\nSeed orders for Fernhill are paid each April.\nA second plain line.\n'
-    routine "$r" --out "$TEST_DIR/o2" --today 2031-01-02 --max-gap-questions 1 >/dev/null
-    eq "$(count "$FAKE_LOG" '^pick|')" 1 "one pick"
-    eq "$(ob "$TEST_DIR/o2" "[(i['question'], i['lines'][0]['line']) for i in o['items']]")" "[('When are the seed orders due?', 4)]" "the gap question"
-    eq "$(st "$TEST_DIR/state.json" "s['gaps']['round']")" None "the round closed"
-}
-
-test_the_routine_keeps_its_state_and_runs_in_the_main_checkout() {
+test_a_run_from_a_worktree_writes_in_the_main_checkout() {
     local r; r="$(make_repo)"; make_agent
     "${GIT[@]}" -C "$r" worktree add -q "$TEST_DIR/wt" -b side
-    reads run --root "$TEST_DIR/wt" --routine --jobs 1 --today 2031-01-01 >/dev/null
-    [[ -f "$r/local/knowledge-reads/state.json" ]] || die "no state in the main checkout"
+    reads run --root "$TEST_DIR/wt" --kinds gaps --domains garden >/dev/null
     [[ -n "$(ls "$r"/tmp/knowledge-reads/*/outbox.json 2>/dev/null)" ]] || die "no run in the main checkout"
     [[ ! -e "$TEST_DIR/wt/local" && ! -e "$TEST_DIR/wt/tmp" ]] || die "the worktree was written to"
-    reads run --root "$r" --routine --kinds gaps 2>"$TEST_DIR/err" && die "the routine took --kinds"
-    has "$TEST_DIR/err" "takes no --since, --kinds"
 }
 
 # --- the review's findings ---
@@ -1041,126 +906,11 @@ test_the_notes_are_read_at_one_commit() {
     eq "$(ob "$TEST_DIR/out" "o['run']['commit']")" "$(git -C "$r" rev-parse --short HEAD)" "the commit"
 }
 
-test_a_run_has_its_own_directory_and_the_routine_its_lock() {
+test_a_run_has_its_own_directory() {
     local r; r="$(make_repo)"; make_agent
     mkdir -p "$TEST_DIR/used"; echo x >"$TEST_DIR/used/outbox.json"
     python3 "$READS" run --root "$r" --out "$TEST_DIR/used" --kinds gaps --domains garden 2>"$TEST_DIR/err" && die "a used directory was taken"
     has "$TEST_DIR/err" "is not a new or empty directory"
-    # a lock held elsewhere: nothing is done
-    python3 -c "
-import fcntl, os, sys, time
-fd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT); fcntl.flock(fd, fcntl.LOCK_EX); open(sys.argv[2], 'w').close(); time.sleep(8)" \
-        "$TEST_DIR/state.json.lock" "$TEST_DIR/held" &
-    local holder=$!
-    while [[ ! -e "$TEST_DIR/held" ]]; do sleep 0.1; done
-    local rc=0
-    routine "$r" --out "$TEST_DIR/o1" --today 2031-01-01 2>"$TEST_DIR/err" >/dev/null || rc=$?
-    eq "$rc" 5 "exit with the lock held"
-    has "$TEST_DIR/err" "another run holds"
-    eq "$(wc -l <"$FAKE_LOG" | tr -d ' ')" 0 "calls"
-    kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null || true    # killed: its status is no failure
-    # two runs at once: one does the work, the other nothing
-    local a b
-    FAKE_SLEEP=0.3 routine "$r" --out "$TEST_DIR/oa" --today 2031-01-01 >/dev/null 2>&1 & a=$!
-    FAKE_SLEEP=0.3 routine "$r" --out "$TEST_DIR/ob" --today 2031-01-01 >/dev/null 2>&1 & b=$!
-    local ra=0 rb=0; wait $a || ra=$?; wait $b || rb=$?
-    eq "$(printf '%s\n' "$ra" "$rb" | sort | tr '\n' ' ')" "0 5 " "exits of two runs at once"
-    eq "$(count "$FAKE_LOG" '^gaps|')" 5 "gap reads paid once"
-}
-
-test_a_killed_routine_hands_on_what_it_decided() {
-    local r; r="$(make_repo)"; make_agent
-    routine "$r" --out "$TEST_DIR/o0" --today 2031-01-01 >/dev/null
-    commit_change "$r" knowledge/workshop/README.md '# Workshop\n\nSeed orders for Fernhill are paid each May.\nA second plain line.\n'
-    echo '[{"kind": "x", "says": "CHANGEFLAG", "locations": [{"file": "knowledge/workshop/README.md", "line": 3}, {"file": "knowledge/garden/README.md", "line": 4}]}]' >"$FAKE_ANSWERS/change.json"
-    echo '[{"kind": "x", "says": "FOLDERFLAG", "locations": [{"file": "knowledge/garden/log.md", "line": 3}]}]' >"$FAKE_ANSWERS/folder.json"
-    echo '[{"kind": "x", "says": "THINGFLAG", "locations": [{"file": "knowledge/garden/README.md", "line": 3}]}]' >"$FAKE_ANSWERS/thing.json"
-    echo '{"decision": "ask", "question": "Which is right?", "answers": [{"label": "One", "change": "a"}, {"label": "Other", "change": "b"}], "ask": "everyone"}' >"$FAKE_ANSWERS/decide.json"
-    local rc=0
-    FAKE_KILL_KIND=thing routine "$r" --out "$TEST_DIR/o1" --today 2031-02-15 >/dev/null 2>&1 || rc=$?
-    [[ "$rc" != 0 ]] || die "the run was not killed"
-    [[ ! -e "$TEST_DIR/o1/outbox.json" ]] || die "the killed run wrote an outbox"
-    eq "$(st "$TEST_DIR/state.json" "s['change']['since']")" "$(git -C "$r" rev-parse HEAD)" "the change marker"
-    st "$TEST_DIR/state.json" "'\n'.join(p['item']['id'] for p in s['pending'])" >"$TEST_DIR/pending"
-    st "$TEST_DIR/state.json" "'\n'.join(p['record']['says'] for p in s['pending'])" >"$TEST_DIR/pending-says"
-    has "$TEST_DIR/pending-says" CHANGEFLAG                       # the change was read and its finding kept
-    [[ -n "$(ls -d "$TMPDIR"/knowledge-reads-* 2>/dev/null)" ]] || die "no copy left to sweep"
-    : >"$FAKE_LOG"
-    routine "$r" --out "$TEST_DIR/o2" --today 2031-02-15 >/dev/null
-    local id
-    while read -r id; do
-        [[ -z "$id" ]] || grep -q "\"$id\"" "$TEST_DIR/o2/outbox.json" || die "item $id decided before the kill is not in the next outbox"
-    done <"$TEST_DIR/pending"
-    eq "$(ob "$TEST_DIR/o2" "o['run']['counts']['carried']")" "$(grep -c . "$TEST_DIR/pending")" "carried"
-    eq "$(ob "$TEST_DIR/o2" "sorted(i['question'] for i in o['items'])")" "['Which is right?', 'Which is right?', 'Which is right?']" "the change, folder and thing items"
-    eq "$(st "$TEST_DIR/state.json" "s['pending']")" "[]" "delivered"
-    [[ -z "$(ls -d "$TMPDIR"/knowledge-reads-* 2>/dev/null)" ]] || die "a copy of the notes was left behind"
-}
-
-test_the_change_read_keeps_its_range_when_commits_land() {
-    local r; r="$(make_repo)"; make_agent
-    routine "$r" --out "$TEST_DIR/o0" --today 2031-01-01 >/dev/null
-    printf '# Garden log\n\nA changed line.\n' >"$r/knowledge/garden/log.md"
-    commit_change "$r" knowledge/workshop/README.md '# Workshop\n\nChanged workshop.\nA second plain line.\n'
-    local c1; c1="$(git -C "$r" rev-parse HEAD)"
-    : >"$FAKE_LOG"
-    FAKE_COST=1 routine "$r" --out "$TEST_DIR/o1" --today 2031-01-02 --budget 1 >/dev/null
-    # one job of the range: the first in order with one worker, either with several
-    local first rest marker
-    first="$(cat "$FAKE_LOG")"
-    case "$first" in
-        "change|knowledge/garden/log.md:3") rest="change|knowledge/workshop/README.md:3"; marker="3: Changed workshop." ;;
-        "change|knowledge/workshop/README.md:3") rest="change|knowledge/garden/log.md:3"; marker="3: A changed line." ;;
-        *) die "the first job of the range: $first" ;;
-    esac
-    [[ "${ROUTINE_JOBS:-1}" != 1 ]] || eq "$first" "change|knowledge/garden/log.md:3" "the first job of the range"
-    eq "$(st "$TEST_DIR/state.json" "s['change']['to']")" "$c1" "the range pinned"
-    commit_change "$r" knowledge/orchard/README.md '# Orchard\n\nOverview two.\n'
-    commit_change "$r" knowledge/workshop/README.md '# Workshop\n\nChanged workshop again.\nA second plain line.\n'
-    : >"$FAKE_LOG"; : >"$FAKE_LOG.change"
-    routine "$r" --out "$TEST_DIR/o2" --today 2031-01-03 >/dev/null
-    eq "$(head -1 "$FAKE_LOG")" "$rest" "the rest of the range first"
-    eq "$(head -1 "$FAKE_LOG.change" | cut -c1-50)" "You are checking a change to a knowledge base kept" "a change prompt"
-    python3 - "$FAKE_LOG.change" "$marker" <<'EOF'
-import sys
-prompts = open(sys.argv[1]).read().split("You are checking a change")[1:]
-assert sys.argv[2] + "\n" in prompts[0], "the range's last job is read at the commit the range ended on"
-assert any("3: Changed workshop again." in p for p in prompts[1:]) and any("Overview two." in p for p in prompts[1:]), "the next range"
-assert len(prompts) == 3, len(prompts)
-EOF
-    eq "$(st "$TEST_DIR/state.json" "s['change']['since'], s['change']['to']")" "$(git -C "$r" rev-parse HEAD) None" "the marker"
-}
-
-test_a_change_job_lost_three_runs_running_is_given_up() {
-    local r; r="$(make_repo)"; make_agent
-    routine "$r" --out "$TEST_DIR/o0" --today 2031-01-01 >/dev/null
-    local before; before="$(git -C "$r" rev-parse HEAD)"
-    commit_change "$r" knowledge/garden/log.md '# Garden log\n\nA changed line.\n'
-    local day rc
-    for day in 2 3 4; do
-        rc=0
-        FAKE_FAIL_MATCH="knowledge/garden/log.md\`" routine "$r" --out "$TEST_DIR/o$day" --today "2031-01-0$day" >/dev/null || rc=$?
-        eq "$rc" 3 "day $day: exit"
-    done
-    eq "$(ob "$TEST_DIR/o2" "o['run']['counts']['given_up'], o['run']['repeated']")" "0 []" "day 2: a first loss"
-    eq "$(ob "$TEST_DIR/o3" "o['run']['counts']['given_up'], o['run']['repeated']")" "0 ['change change:knowledge/garden/log.md']" "day 3: a repeated loss"
-    eq "$(ob "$TEST_DIR/o4" "o['run']['repeated']")" "['change change:knowledge/garden/log.md']" "day 4: repeated too"
-    eq "$(st "$TEST_DIR/state.json" "s['change']['since']")" "$(git -C "$r" rev-parse HEAD)" "the marker after three runs"
-    eq "$(ob "$TEST_DIR/o4" "o['run']['counts']['given_up']")" 1 "given up on day 4"
-    has "$TEST_DIR/o4/run.json" "change change:knowledge/garden/log.md"
-}
-
-test_the_cycle_keeps_the_jobs_it_opened_with() {
-    local r; r="$(make_repo)"; make_agent
-    FAKE_COST=1 routine "$r" --out "$TEST_DIR/o1" --today 2031-01-01 --budget 6 >/dev/null
-    local jobs; jobs="$(st "$TEST_DIR/state.json" "s['cycle']['jobs']")"
-    st "$TEST_DIR/state.json" "'thing:Fernhill' in s['cycle']['done']" | grep -q False || die "the thing job was done too soon"
-    # Fernhill leaves workshop: a plan made now would not read it; the cycle still does, with its lines as they stand
-    commit_change "$r" knowledge/workshop/README.md '# Workshop\n\nSeed orders are paid each April.\nA second plain line.\n'
-    : >"$FAKE_LOG"
-    routine "$r" --out "$TEST_DIR/o2" --today 2031-01-02 >/dev/null
-    has "$FAKE_LOG" "thing|Fernhill"
-    eq "$(st "$TEST_DIR/state.json" "s['cycle']['jobs']")" "$jobs" "the job list"
 }
 
 test_a_terminated_or_killed_run_leaves_no_agent_and_no_copy() {
@@ -1378,21 +1128,8 @@ run_test members_come_from_the_settings                    test_members_come_fro
 run_test the_model_is_the_production_tier_unless_named    test_the_model_is_the_production_tier_unless_named
 run_test plan_counts_the_calls_and_words_of_each_kind     test_plan_counts_the_calls_and_words_of_each_kind
 run_test a_terminated_or_killed_run_leaves_nothing        test_a_terminated_or_killed_run_leaves_no_agent_and_no_copy
-jobs3() { ROUTINE_JOBS=3 "$@"; }
-for J in 1 3; do
-    W=(); [[ $J == 3 ]] && W=(jobs3)
-    run_test "routine_does_what_is_due_in_order (jobs $J)"          ${W[@]+"${W[@]}"} test_the_routine_does_what_is_due_in_order
-    run_test "routine_goes_on_where_a_stop_left_it (jobs $J)"       ${W[@]+"${W[@]}"} test_the_routine_goes_on_where_a_stop_left_it
-    run_test "change_marker_only_when_all_completed (jobs $J)"      ${W[@]+"${W[@]}"} test_the_change_marker_advances_only_when_every_change_job_completed
-    run_test "a_killed_routine_loses_at_most_one_job (jobs $J)"     ${W[@]+"${W[@]}"} test_a_killed_routine_loses_at_most_the_job_it_was_on
-    run_test "routine_asks_about_gaps_once_read_whole (jobs $J)"    ${W[@]+"${W[@]}"} test_the_routine_asks_about_gaps_once_its_gap_read_is_whole
-    run_test "routine_keeps_state_in_main_checkout (jobs $J)"       ${W[@]+"${W[@]}"} test_the_routine_keeps_its_state_and_runs_in_the_main_checkout
-    run_test "a_run_has_its_own_directory_and_lock (jobs $J)"       ${W[@]+"${W[@]}"} test_a_run_has_its_own_directory_and_the_routine_its_lock
-    run_test "a_killed_routine_hands_on_its_items (jobs $J)"        ${W[@]+"${W[@]}"} test_a_killed_routine_hands_on_what_it_decided
-    run_test "change_read_keeps_its_range (jobs $J)"                ${W[@]+"${W[@]}"} test_the_change_read_keeps_its_range_when_commits_land
-    run_test "a_change_job_lost_three_runs_is_given_up (jobs $J)"   ${W[@]+"${W[@]}"} test_a_change_job_lost_three_runs_running_is_given_up
-    run_test "the_cycle_keeps_the_jobs_it_opened_with (jobs $J)"    ${W[@]+"${W[@]}"} test_the_cycle_keeps_the_jobs_it_opened_with
-done
+run_test a_run_from_a_worktree_writes_in_the_main_checkout test_a_run_from_a_worktree_writes_in_the_main_checkout
+run_test a_run_has_its_own_directory                      test_a_run_has_its_own_directory
 
 echo
 if [[ $TESTS_FAILED -eq 0 ]]; then
