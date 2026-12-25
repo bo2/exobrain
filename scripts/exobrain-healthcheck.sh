@@ -5,7 +5,9 @@
 #
 #   - not connected  → suggest: scripts/connect-agent.sh <agent>
 #   - links stale    → suggest: scripts/connect-agent.sh <agent> --relink
-#     (Codex's links in a worktree: scripts/link-worktree-context.sh)
+#     (Codex's links in a worktree: scripts/link-worktree.sh, run inside it)
+#   - a worktree without the main checkout's .env or .exobrain.json
+#     → suggest: scripts/link-worktree.sh, run inside it
 #   - trunk behind   → suggest: git pull --ff-only (in the main checkout)
 #   - mount missing, behind, dirty, off its default branch, or unreachable
 #     → suggest: scripts/mounts.sh enable|sync <name>, or name what sync won't touch
@@ -243,7 +245,7 @@ problems=()
 # the worktree linker for Codex in a worktree, whose links are the worktree's own.
 links_fix() {
     if [[ "$1" == codex && "$here" != "$MAIN" ]]; then
-        printf '%s' "restore worktree links: bash scripts/link-worktree-context.sh \"$MAIN\" \"$here\""
+        printf '%s' "run: cd \"$here\" && scripts/link-worktree.sh"
     else
         printf '%s' "run: scripts/connect-agent.sh $1 --relink"
     fi
@@ -366,6 +368,16 @@ for a in ${agents[@]+"${agents[@]}"}; do
         problems+=("$a: $broken stale link(s) under $td — $(links_fix "$a")")
     fi
 done
+
+# The main checkout's credentials and configuration, which the worktree linker brings.
+# Not a connection problem, so it holds up no land.
+if (( ! CONNECTION_ONLY )) && [[ "$here" != "$MAIN" ]]; then
+    unlinked=""
+    for f in .env .exobrain.json; do
+        [[ -e "$MAIN/$f" && ! -e "$here/$f" ]] && unlinked+=", $f"
+    done
+    [[ -z "$unlinked" ]] || problems+=("worktree: missing in $here: ${unlinked#, } — run: cd \"$here\" && scripts/link-worktree.sh")
+fi
 
 if (( CONNECTION_ONLY )); then
     (( ${#problems[@]} == 0 )) && exit 0

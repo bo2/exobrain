@@ -1,11 +1,52 @@
 #!/usr/bin/env bash
-# Link generated context and skill folders into a worktree without replacing
-# files it already owns. Usage: link-worktree-context.sh <main> <worktree>
+# link-worktree.sh — connect a worktree: link in everything the main checkout
+# holds outside git that a session there needs, without replacing a file the worktree
+# already has. Re-runnable.
+#   - .env, .env.* and .exobrain.json, at the root and one directory down
+#   - each agent's generated context surface
+#   - Codex's project config, written for the worktree
+#   - both agents' skill folders
+#
+# Usage:
+#   scripts/link-worktree.sh                      the worktree you are in
+#   scripts/link-worktree.sh <main> <worktree>    another one
 set -euo pipefail
-[[ $# -eq 2 ]] || { echo "Usage: $0 <main> <worktree>" >&2; exit 2; }
-MAIN_ROOT="$(cd "$1" && pwd -P)"
-WORKTREE_PATH="$(cd "$2" && pwd -P)"
+case $# in
+    0)  WORKTREE_PATH="$(git rev-parse --show-toplevel 2>/dev/null)" \
+            || { echo "link-worktree: not inside a git worktree" >&2; exit 2; }
+        common="$(git rev-parse --git-common-dir)"
+        [[ "$common" == /* ]] || common="$PWD/$common"
+        MAIN_ROOT="$(dirname "$common")" ;;
+    2)  MAIN_ROOT="$1"; WORKTREE_PATH="$2" ;;
+    *)  echo "Usage: $0 [<main> <worktree>]" >&2; exit 2 ;;
+esac
+MAIN_ROOT="$(cd "$MAIN_ROOT" && pwd -P)"
+WORKTREE_PATH="$(cd "$WORKTREE_PATH" && pwd -P)"
+if [[ "$MAIN_ROOT" == "$WORKTREE_PATH" ]]; then
+    echo "link-worktree: $MAIN_ROOT is the main checkout; scripts/connect-agent.sh connects that one" >&2
+    exit 2
+fi
 shopt -s nullglob
+
+# Env files, tracked ones aside (they are there already). One level down covers a
+# monorepo's api/.env.development without walking node_modules.
+link_env_files() {   # <dir relative to the root, or empty>
+    local src rel
+    for src in "$MAIN_ROOT/${1:+$1/}".env "$MAIN_ROOT/${1:+$1/}".env.* "$MAIN_ROOT/${1:+$1/}".exobrain.json; do
+        [[ -f "$src" ]] || continue
+        rel="${src#"$MAIN_ROOT"/}"
+        [[ -e "$WORKTREE_PATH/$rel" || -L "$WORKTREE_PATH/$rel" ]] && continue
+        ln -s "$src" "$WORKTREE_PATH/$rel"
+        echo "  linked $rel -> $src" >&2
+    done
+    return 0
+}
+link_env_files ""
+for sub in "$MAIN_ROOT"/*/ "$MAIN_ROOT"/.[!.]*/; do
+    sub="$(basename "$sub")"
+    [[ "$sub" != node_modules && -d "$WORKTREE_PATH/$sub" ]] || continue
+    link_env_files "$sub"
+done
 
 # Only a path the worktree's branch ignores is written: on a branch that predates
 # the ignore rule the link would show as untracked, one `git add -A` from a commit.

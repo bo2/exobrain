@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# covers: scripts/connect-agent.sh + scripts/skills-registry.sh + scripts/session-path.sh (codex mode, through the connector and the worktree linker)
+# covers: scripts/connect-agent.sh + scripts/skills-registry.sh + scripts/session-path.sh (codex mode, through the connector and the worktree linker) + scripts/link-worktree.sh + scripts/create-worktree.sh
 # shards: 2
 # test-connect-agent.sh — tests for the connector + skills registry under the
 # scope-tree / opt-in model. Exercises the framework scripts in <repo>/scripts/ of
@@ -79,8 +79,8 @@ setup_fake_exobrain() {
     cp "$SCRIPTS_DIR/create-worktree.sh"        "$repo/scripts/"
     cp "$SCRIPTS_DIR/exobrain-healthcheck.sh"   "$repo/scripts/"
     cp "$SCRIPTS_DIR/strip-agent-attribution.sh" "$repo/scripts/"
-    if [[ -f "$SCRIPTS_DIR/link-worktree-context.sh" ]]; then
-        cp "$SCRIPTS_DIR/link-worktree-context.sh" "$repo/scripts/"
+    if [[ -f "$SCRIPTS_DIR/link-worktree.sh" ]]; then
+        cp "$SCRIPTS_DIR/link-worktree.sh" "$repo/scripts/"
     fi
     cp "$SCRIPTS_DIR/session-path.sh"           "$repo/scripts/"
     cp "$REPO_DIR/skills.schema.json"          "$repo/"
@@ -1833,7 +1833,7 @@ test_codex_worktree_linker_preserves_owned_files() {
     printf 'owned context\n' > "$wt/AGENTS.override.md"
     mkdir "$wt/.agents/skills/core"
     printf 'owned skill\n' > "$wt/.agents/skills/core/SKILL.md"
-    bash "$wt/scripts/link-worktree-context.sh" "$TEST_DIR/exobrain" "$wt" >/dev/null 2>&1 || return 1
+    bash "$wt/scripts/link-worktree.sh" "$TEST_DIR/exobrain" "$wt" >/dev/null 2>&1 || return 1
     assert_eq 'owned context' "$(cat "$wt/AGENTS.override.md")" || return 1
     assert_eq 'owned skill' "$(cat "$wt/.agents/skills/core/SKILL.md")"
 }
@@ -1888,15 +1888,15 @@ test_worktree_gets_its_own_codex_config() {
 test_worktree_carries_a_bare_codex_marker_in_its_form() {
     local wt main="$TEST_DIR/exobrain"; wt="$(make_codex_worktree)" || return 1
     rm -rf "$wt/.codex" "$main/.codex"; mkdir "$main/.codex"
-    bash "$wt/scripts/link-worktree-context.sh" "$main" "$wt" >/dev/null 2>&1 || return 1
+    bash "$wt/scripts/link-worktree.sh" "$main" "$wt" >/dev/null 2>&1 || return 1
     [[ -d "$wt/.codex" && ! -L "$wt/.codex" ]] || { echo "the directory marker is missing, or not a directory"; return 1; }
     assert_no_file "$wt/.codex/config.toml" "no config written beside a Codex home" || return 1
     rm -rf "$wt/.codex" "$main/.codex"; : > "$main/.codex"
-    bash "$wt/scripts/link-worktree-context.sh" "$main" "$wt" >/dev/null 2>&1 || return 1
+    bash "$wt/scripts/link-worktree.sh" "$main" "$wt" >/dev/null 2>&1 || return 1
     [[ -f "$wt/.codex" && ! -L "$wt/.codex" ]] || { echo "the file marker is missing, or not a file"; return 1; }
     # … and that worktree's file gives way once the main checkout has the generated config.
     rm "$main/.codex"; codex_marker "$main"
-    HOME="$TEST_DIR/home" bash "$wt/scripts/link-worktree-context.sh" "$main" "$wt" >/dev/null 2>&1 || return 1
+    HOME="$TEST_DIR/home" bash "$wt/scripts/link-worktree.sh" "$main" "$wt" >/dev/null 2>&1 || return 1
     assert_contains "$(cat "$wt/.codex/config.toml" 2>/dev/null)" "PATH = \"$wt/scripts:" "the old file marker became the worktree's own config"
 }
 
@@ -1906,7 +1906,7 @@ test_worktree_linker_skips_what_the_branch_does_not_ignore() {
     local wt out; wt="$(make_codex_worktree)" || return 1
     rm -rf "$wt/AGENTS.override.md" "$wt/.codex"
     grep -vx 'AGENTS.override.md' "$wt/.gitignore" > "$wt/.gitignore.new"; mv "$wt/.gitignore.new" "$wt/.gitignore"
-    out="$(bash "$wt/scripts/link-worktree-context.sh" "$TEST_DIR/exobrain" "$wt" 2>&1)" || { echo "$out"; return 1; }
+    out="$(bash "$wt/scripts/link-worktree.sh" "$TEST_DIR/exobrain" "$wt" 2>&1)" || { echo "$out"; return 1; }
     assert_no_file "$wt/AGENTS.override.md" "not linked where the branch does not ignore it" || return 1
     assert_contains "$out" "skipped AGENTS.override.md" "the skip is named" || return 1
     assert_file "$wt/.codex" "an ignored path is still written" || return 1
@@ -1925,9 +1925,9 @@ test_codex_worktree_relinks_a_renamed_skill() {
     local wt out main="$TEST_DIR/exobrain"; wt="$(make_codex_worktree)" || return 1
     rename_core_skill "$wt" || return 1
     out="$(bash "$wt/scripts/exobrain-healthcheck.sh" --connection 2>&1)" && { echo "the check passed before the relink"; return 1; }
-    assert_contains "$out" 'link-worktree-context.sh' "the worktree linker is the repair named" || return 1
+    assert_contains "$out" 'link-worktree.sh' "the worktree linker is the repair named" || return 1
     assert_not_contains "$out" 'connect-agent.sh' "the connector is not named for a worktree's links" || return 1
-    out="$(bash "$wt/scripts/link-worktree-context.sh" "$main" "$wt" 2>&1)" || { echo "$out"; return 1; }
+    out="$(bash "$wt/scripts/link-worktree.sh" "$main" "$wt" 2>&1)" || { echo "$out"; return 1; }
     assert_eq "$(cd "$wt/skills/renamed" && pwd -P)" "$(readlink "$wt/.agents/skills/renamed")" "the new name links to the branch's copy" || return 1
     [[ ! -e "$wt/.agents/skills/core" && ! -L "$wt/.agents/skills/core" ]] || { echo "the old name is still linked"; return 1; }
     assert_contains "$out" 'skipped .agents/skills/core: not on this branch' "the skip is named" || return 1
@@ -1935,10 +1935,57 @@ test_codex_worktree_relinks_a_renamed_skill() {
     out="$(bash "$wt/scripts/exobrain-healthcheck.sh" --connection 2>&1)" || { echo "still failing: $out"; return 1; }
 }
 
+# git_pair — a repository with env files at the root and one level down, and a worktree
+# of it made with plain git: PAIR_MAIN and PAIR_WT.
+git_pair() {
+    local root; root="$(cd "$TEST_DIR" && pwd -P)"; PAIR_MAIN="$root/pair"; PAIR_WT="$root/pair-wt"
+    mkdir -p "$PAIR_MAIN/api" "$PAIR_MAIN/node_modules"; printf 'tracked\n' | tee "$PAIR_MAIN/.env.example" > "$PAIR_MAIN/api/keep"
+    git -C "$PAIR_MAIN" init -q; git -C "$PAIR_MAIN" config core.hooksPath /dev/null; git -C "$PAIR_MAIN" add -A
+    git -C "$PAIR_MAIN" -c user.name=t -c user.email=t@t.test commit -q --no-gpg-sign -m base || return 1
+    printf 'A=1\n' | tee "$PAIR_MAIN/.env" "$PAIR_MAIN/node_modules/.env" > "$PAIR_MAIN/api/.env.development"
+    printf '{"connected_scopes": []}\n' > "$PAIR_MAIN/.exobrain.json"
+    git -C "$PAIR_MAIN" worktree add -q --detach "$PAIR_WT"
+}
+
+# With no arguments the linker connects the worktree it is run in, from any directory
+# of it: env files at the root and one level down, a tracked one left alone,
+# node_modules not walked, and a second run a no-op.
+test_worktree_linker_with_no_arguments() {
+    git_pair || return 1; local f
+    (cd "$PAIR_WT/api" && bash "$SCRIPTS_DIR/link-worktree.sh") >/dev/null 2>&1 || { echo "the linker failed"; return 1; }
+    for f in .env .exobrain.json api/.env.development; do
+        assert_eq "$PAIR_MAIN/$f" "$(readlink "$PAIR_WT/$f")" "$f links to the main checkout's" || return 1
+    done
+    [[ -f "$PAIR_WT/.env.example" && ! -L "$PAIR_WT/.env.example" ]] || { echo "a tracked env file was replaced"; return 1; }
+    [[ ! -e "$PAIR_WT/node_modules" ]] || { echo "node_modules was touched"; return 1; }
+    (cd "$PAIR_WT" && bash "$SCRIPTS_DIR/link-worktree.sh") >/dev/null 2>&1 || { echo "a second run failed"; return 1; }
+}
+
+test_worktree_linker_refuses_the_main_checkout() {
+    git_pair || return 1; local out
+    out="$(cd "$PAIR_MAIN" && bash "$SCRIPTS_DIR/link-worktree.sh" 2>&1)" && { echo "ran on the main checkout"; return 1; }
+    assert_contains "$out" "is the main checkout" || return 1
+    [[ ! -L "$PAIR_MAIN/.env" ]] || { echo "the main checkout's .env was replaced"; return 1; }
+}
+
+# A worktree without the main checkout's .env or .exobrain.json is named at session
+# start with the one command that brings them, and holds up no land.
+test_health_names_a_worktree_missing_its_env() {
+    local wt out main="$TEST_DIR/exobrain"; wt="$(make_codex_worktree)" || return 1
+    printf 'A=1\n' > "$main/.env"; rm -f "$wt/.exobrain.json"
+    out="$(bash "$wt/scripts/exobrain-healthcheck.sh" codex 2>&1)" || return 1
+    assert_contains "$out" "worktree: missing in $wt: .env, .exobrain.json" || return 1
+    assert_contains "$out" "cd \"$wt\" && scripts/link-worktree.sh" "the short command is the repair named" || return 1
+    out="$(bash "$wt/scripts/exobrain-healthcheck.sh" --connection codex 2>&1)" || { echo "a missing .env held up the connection check: $out"; return 1; }
+    (cd "$wt" && HOME="$TEST_DIR/home" bash scripts/link-worktree.sh) >/dev/null 2>&1 || { echo "the named repair failed"; return 1; }
+    out="$(bash "$wt/scripts/exobrain-healthcheck.sh" codex 2>&1)" || return 1
+    assert_not_contains "$out" "missing in" "one run of the command leaves nothing out"
+}
+
 test_claude_worktree_relinks_a_renamed_skill() {
     local wt main="$TEST_DIR/exobrain"; wt="$(make_claude_worktree)" || return 1
     rename_core_skill "$wt" || return 1
-    bash "$wt/scripts/link-worktree-context.sh" "$main" "$wt" >/dev/null 2>&1 || return 1
+    bash "$wt/scripts/link-worktree.sh" "$main" "$wt" >/dev/null 2>&1 || return 1
     assert_eq "$(cd "$wt/skills/renamed" && pwd -P)" "$(readlink "$wt/.claude/skills/renamed")" "the new name links to the branch's copy" || return 1
     [[ ! -e "$wt/.claude/skills/core" && ! -L "$wt/.claude/skills/core" ]] || { echo "the old name is still linked"; return 1; }
     assert_file "$main/.claude/skills/core/SKILL.md" "the main checkout keeps its link"
@@ -2131,6 +2178,9 @@ run_test "worktree carries a bare codex marker"   test_worktree_carries_a_bare_c
 run_test "worktree linker skips unignored paths" test_worktree_linker_skips_what_the_branch_does_not_ignore
 run_test "codex worktree relinks a renamed skill" test_codex_worktree_relinks_a_renamed_skill
 run_test "claude worktree relinks a renamed skill" test_claude_worktree_relinks_a_renamed_skill
+run_test "worktree linker: no arguments"         test_worktree_linker_with_no_arguments
+run_test "worktree linker refuses the main checkout" test_worktree_linker_refuses_the_main_checkout
+run_test "health names a worktree missing its env" test_health_names_a_worktree_missing_its_env
 run_test "codex health catches missing surfaces" test_codex_health_missing_surfaces
 run_test "codex health checks active worktree"  test_codex_health_checks_worktree
 run_test "codex health ignores personal home"  test_codex_health_ignores_personal_home

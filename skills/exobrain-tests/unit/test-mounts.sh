@@ -101,7 +101,7 @@ make_host() {
     mkdir -p "$h/scripts" "$h/knowledge/health"
     git -C "$h" init -q -b main
     for s in connect-agent.sh skills-registry.sh fetch-external-skills.sh skills-validate.sh \
-             create-worktree.sh link-worktree-context.sh exobrain-healthcheck.sh mounts.sh validate-exobrain.sh land.sh \
+             create-worktree.sh link-worktree.sh exobrain-healthcheck.sh mounts.sh validate-exobrain.sh land.sh \
              mount-isolation.py authoring-review.sh changed-paths.sh; do
         cp "$SCRIPTS_DIR/$s" "$h/scripts/"
     done
