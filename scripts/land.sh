@@ -106,8 +106,9 @@
 # lands every pending worktree: one a run of this script already claimed (its
 # `land-requested` marker survives a kill), or one that is clean, ahead of the
 # default branch, and quiet for at least EXOBRAIN_LAND_QUIET_MINUTES (default 60) — so
-# a session still committing to its branch is left alone. A dirty worktree is
-# never touched, and neither is one the verification gate would refuse (a gated path
+# a session still committing to its branch is left alone. A claim made by a foreground
+# land waits out the same quiet period: its session is there to fix what stopped it. A
+# dirty worktree is never touched, claimed or not, and neither is one the verification gate would refuse (a gated path
 # no passing run covers and no claimed --untested reason stands in for, or a machinery
 # diff whose claim carries no --machinery-verified): both wait for a person or an agent, so neither fails the
 # sweep. One that has waited EXOBRAIN_LAND_STALE_DAYS (default 2) is reported
@@ -835,6 +836,7 @@ land() {
     if [[ -z "$CONFLICT_SETTLED" && -n "$claim" ]]; then CONFLICT_SETTLED="$(sed -n 's/^conflict-settled: //p' "$claim")"; fi
     if (( ! DRY_RUN )); then
         {
+            if (( ! UNATTENDED )); then echo attended; fi
             if [[ -n "$CONTEXT_FILE" ]]; then echo "context: $CONTEXT_FILE"; fi
             if [[ "$MACHINERY_VERIFIED" == "1" ]]; then echo machinery-verified; fi
             if [[ -n "$UNTESTED_REASON" ]]; then echo "untested: $UNTESTED_REASON"; fi
@@ -892,6 +894,8 @@ land() {
     fi
 
     # ---- gates -----------------------------------------------------------
+    # What the gates judge, and so all that may land.
+    local gated_head; gated_head="$(git -C "$wt" rev-parse HEAD)"
     # The land status says a connected agent made the change: one whose context
     # carries the rules (AGENTS.md, the skills) the gates below cannot check.
     [[ -x "$SCRIPT_DIR/exobrain-healthcheck.sh" ]] || die "scripts/exobrain-healthcheck.sh is missing — cannot check the agent connection"
@@ -1016,11 +1020,15 @@ land() {
         gate_line skipped "Unit suite" "not run — no shared machinery changed"
     fi
 
+    if (( ! DRY_RUN )) && [[ "$(git -C "$wt" rev-parse HEAD)" != "$gated_head" ]]; then
+        die "$branch was committed to while its gates ran, and they did not read the new commit — re-run"
+    fi
+
     # ---- no remote: fast-forward the local default branch -----------------
     if ! has_remote "$main"; then
         log "no remote: fast-forwarding $default to $branch"
         run git -C "$main" merge --ff-only --quiet "$branch" || die "fast-forward of $default failed"
-        cleanup_worktree "$main" "$wt" "$branch" 0
+        cleanup_worktree "$main" "$wt" "$branch" 0 "$gated_head"
         rm -f "$marker"
         log "landed $branch onto $default (local)"
         return 0
@@ -1075,6 +1083,7 @@ land() {
                     die "conflict with $default — resolve it in $wt, then re-run"
                 fi
                 git -C "$wt" push --quiet origin "$branch" || die "push after merge failed"
+                gated_head="$(git -C "$wt" rev-parse HEAD)"
                 [[ "$target_label" != "this instance" ]] || post_land_status "$wt" "$main"
                 wait_for_checks "$wt" "$number" || true
                 (cd "$wt" && gh pr merge "$number" --squash) || die "gh pr merge failed after retry"
@@ -1089,7 +1098,7 @@ land() {
     # ---- update main · clean up --------------------------------------------
     log "updating the main checkout"
     run git -C "$main" pull --ff-only --quiet || die "the main checkout did not fast-forward ($main); fix it, then re-run to finish cleanup"
-    cleanup_worktree "$main" "$wt" "$branch" 1
+    cleanup_worktree "$main" "$wt" "$branch" 1 "$gated_head"
     rm -f "$marker" 2>/dev/null || true
     log "landed $branch as PR $number"
 }
@@ -1113,9 +1122,16 @@ dirty_age_days() {
     echo $(( ( $(date +%s) - newest ) / 86400 ))
 }
 
-# cleanup_worktree <main> <worktree> <branch> <delete remote 0|1>
+# cleanup_worktree <main> <worktree> <branch> <delete remote 0|1> <landed commit>
+# A worktree that gained edits or commits while its land ran is kept: they are in no
+# commit that landed, and nowhere else.
 cleanup_worktree() {
-    local main="$1" wt="$2" branch="$3" remote="$4"
+    local main="$1" wt="$2" branch="$3" remote="$4" landed="$5"
+    if (( ! DRY_RUN )) && { [[ "$(git -C "$wt" rev-parse HEAD)" != "$landed" ]] \
+            || [[ -n "$(git -C "$wt" status --porcelain --untracked-files=all)" ]]; }; then
+        warn "$wt changed while its land ran, so it stays: the land is complete, and what came after it is only there — move that to a new worktree, then remove this one"
+        return 0
+    fi
     log "removing worktree $wt and branch $branch"
     (( DRY_RUN )) && return 0
     cd "$main" || die "cannot cd to $main"
@@ -1148,9 +1164,7 @@ sweep() {
         gitdir="$(git -C "$path" rev-parse --git-dir)"; [[ "$gitdir" = /* ]] || gitdir="$path/$gitdir"
         reason=""
         claim="$(claim_file "$gitdir")"
-        if [[ -n "$claim" ]]; then
-            reason="claimed by an earlier land"
-        elif [[ -n "$(git -C "$path" status --porcelain --untracked-files=all)" ]]; then
+        if [[ -n "$(git -C "$path" status --porcelain --untracked-files=all)" ]]; then
             age="$(dirty_age_days "$path")"
             if (( age >= stale_days )); then
                 warn "stale: $branch has uncommitted changes untouched for ${age}d ($path) — commit and land them, or remove the worktree"
@@ -1159,6 +1173,8 @@ sweep() {
                 log "skip $branch: uncommitted changes (someone may be working there)"; skipped=$((skipped + 1))
             fi
             continue
+        elif [[ -n "$claim" ]] && ! grep -qx attended "$claim" 2>/dev/null; then
+            reason="claimed by an earlier land"
         elif [[ "$(git -C "$path" rev-list --count "$base"..HEAD 2>/dev/null || echo 0)" == "0" ]]; then
             continue
         elif (( ( $(date +%s) - $(git -C "$path" log -1 --format=%ct) ) / 60 < quiet )); then
