@@ -651,6 +651,15 @@ main_checkout_root() {
     (cd "$(dirname "$common")" 2>/dev/null && pwd) || printf '%s' "$repo_dir"
 }
 
+# config_unreadable <file> — true for an .exobrain.json that is there and cannot be used:
+# no JSON object, or connected_scopes that is no list of paths. A missing file is a
+# machine not set up yet, which is another thing.
+config_unreadable() {
+    [[ -e "$1" ]] || return 1
+    ! jq -e -s 'length == 1 and (.[0] | type == "object"
+        and ((.connected_scopes // []) | type == "array" and all(.[]; type == "string")))' "$1" >/dev/null 2>&1
+}
+
 # mounts_config_file <repo_dir> — the .exobrain.json holding mount state: the
 # checkout's own (a worktree carries a link to the main one), else the main one's.
 mounts_config_file() {

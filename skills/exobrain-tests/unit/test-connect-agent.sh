@@ -998,6 +998,26 @@ test_relink_refreshes_connected_claude() {
     assert_file "$r/.git/hooks/post-merge" "relink refreshed the hooks"
 }
 
+# A config with a typo is not a missing one: no run may rewire the machine as a guest over
+# it, and what is said must reach stdout, all that the post-merge hook lets through.
+test_unreadable_config_changes_nothing() {
+    local r before out bad; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    write_config "$r" people/alice/hosts/h1
+    connect_flags "$r" claude >/dev/null 2>&1 || return 1
+    before="$(claude_manifest "$r")"
+    assert_contains "$before" "people/alice" "connected to start with" || return 1
+    for bad in '{"connected_scopes":["people/alice/hosts/h1"],}' '["people/alice/hosts/h1"]' '{"connected_scopes":"people/alice"}' ''; do
+        printf '%s' "$bad" > "$r/.exobrain.json"
+        out="$(relink "$r" claude 2>/dev/null)" && { echo "relinked over: $bad"; return 1; }
+        assert_contains "$out" "cannot be read, so nothing was changed" "$bad" || return 1
+        assert_eq "$before" "$(claude_manifest "$r")" "the scopes stay connected: $bad" || return 1
+        out="$(connect_flags "$r" claude --guest 2>&1)" && { echo "connected over: $bad"; return 1; }
+        assert_eq "$bad" "$(cat "$r/.exobrain.json")" "the file is left as it is" || return 1
+    done
+    out="$( (cd "$r" && bash scripts/exobrain-healthcheck.sh claude) 2>&1 )"
+    assert_contains "$out" ".exobrain.json cannot be read" "the session start says so"
+}
+
 # relink_all <repo> [flag...] — `--relink` with no agent, HOME-isolated like connect_flags.
 relink_all() {
     local repo="$1"; shift
@@ -2139,6 +2159,7 @@ run_test "stale claude index cleared"          test_claude_index_removed_when_so
 run_test "relink skips unconnected claude"     test_relink_skips_unconnected_claude
 run_test "relink skips unconnected codex/oc"   test_relink_skips_unconnected_file_marker_agents
 run_test "relink refreshes connected claude"   test_relink_refreshes_connected_claude
+run_test "an unreadable config changes nothing"           test_unreadable_config_changes_nothing
 run_test "relink, no agent: every connected"    test_relink_all_connected_agents
 run_test "relink, no agent: none connected"     test_relink_all_nothing_connected
 run_test "relink, no agent: refuses flags"      test_relink_all_refuses_other_flags
