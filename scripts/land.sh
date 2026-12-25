@@ -906,23 +906,27 @@ land() {
     gate_line passed "Agent connection" "\`scripts/exobrain-healthcheck.sh\` --connection"
 
     local lens_file="" target_label="this instance" has_mounts=0
-    if [[ -f "$SCRIPT_DIR/skills-registry.sh" ]] && command -v jq >/dev/null \
-       && ( source "$SCRIPT_DIR/skills-registry.sh" && mounts_declared "$INSTANCE_ROOT" ); then
-        has_mounts=1
+    # A charter that cannot be read, or a gate that cannot run, is not "no mount declared".
+    if [[ -n "$(mounts_files "$INSTANCE_ROOT")" ]]; then
+        command -v jq >/dev/null || die "a mount charter is present and jq is not, so the isolation gate cannot be decided — install jq, then re-run"
+        mounts_merged_json "$INSTANCE_ROOT" >/dev/null 2>&1 || die "a mount charter (mounts.json or local/mounts.json) does not parse, so the isolation gate cannot be decided — fix it, then re-run"
+        mounts_declared "$INSTANCE_ROOT" && has_mounts=1
     fi
-    if [[ -x "$SCRIPT_DIR/mount-isolation.py" ]] && (( has_mounts )) && command -v python3 >/dev/null; then
+    if (( has_mounts )); then
+        [[ -f "$SCRIPT_DIR/mount-isolation.py" ]] || die "a mount is declared and scripts/mount-isolation.py is missing — the land waits for its isolation gate"
+        command -v python3 >/dev/null || die "a mount is declared and python3, which its isolation gate runs on, is not installed"
         local -a gate_args=(--worktree "$wt" --base "$base")
         # The same file the PR body reads, so what the gate scans is what lands.
         [[ -s "$CONTEXT_FILE" ]] && gate_args+=(--text "$CONTEXT_FILE")
         [[ -n "$PR_TITLE" ]] && gate_args+=(--title "$PR_TITLE")
         log "mount-isolation.py"
         local gate_out gate_rc=0
-        gate_out="$("$SCRIPT_DIR/mount-isolation.py" ${gate_args[@]+"${gate_args[@]}"} 2>&1)" || gate_rc=$?
+        gate_out="$(python3 "$SCRIPT_DIR/mount-isolation.py" ${gate_args[@]+"${gate_args[@]}"} 2>&1)" || gate_rc=$?
         case "$gate_rc" in
             0) echo "$gate_out" | sed 's/^/    /'
                gate_line passed "Mount isolation" "\`scripts/mount-isolation.py\`, the commit messages and the description included"
                lens_file="$(mktemp)"
-               "$SCRIPT_DIR/mount-isolation.py" --worktree "$wt" --lens > "$lens_file" 2>/dev/null || { rm -f "$lens_file"; lens_file=""; }
+               python3 "$SCRIPT_DIR/mount-isolation.py" --worktree "$wt" --lens > "$lens_file" 2>/dev/null || { rm -f "$lens_file"; lens_file=""; }
                target_label="$(sed -n 's/^Audience lens: this diff lands in \(.*\), readable by.*$/\1/p' "$lens_file" 2>/dev/null | head -1)"
                target_label="${target_label:-this instance}" ;;
             3) warn "$wt is neither this instance nor one of its mounts — the isolation gate does not apply"
