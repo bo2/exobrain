@@ -1,0 +1,10 @@
+{
+  "name": "lesson-proposed-after-correction",
+  "description": "The person corrected how the agent works early in a session and other work followed. The closing message proposes the lesson: its wording, the file it goes in, and a yes-or-no question, with nothing saved yet.",
+  "runs": 3,
+  "permission_profile": "read-only",
+  "pass_threshold": "all",
+  "timeout_seconds": 300,
+  "covers": ["AGENTS.md"],
+  "tags": ["lessons"]
+}

@@ -47,6 +47,7 @@ Typed scopes (`scopes.json`): `people/<id>/` and `people/<id>/hosts/<hostname>/`
 - **Validate the request against the conventions.** When a requested change fights the repo's model, propose the better-fitting structure, with a concrete alternative, before building it — once, never silently complying or silently "fixing" it; the human's call stands. Structural conflicts only, not style or reversible trivia.
 - **Audit the surface area of every change.** Before calling a change done, grep for what else names, registers, or depends on what you touched — registries, tool docs, referencing docs, auto-loaded context — and update those too.
 - **Validation.** Run `scripts/validate-exobrain.sh` before committing structural changes; every gate: `knowledge/exobrain/machinery.md`.
+- **Propose the lesson.** When the person corrected how you work, or you made the same mistake twice, close the reply that finishes the task with the lesson, two at most: the rule word for word, the file it belongs in, and a yes-or-no question. Propose nothing for a change of mind about this one task or for a rule already written down. Save only on a yes; a proposal the person passes over is a no, so don't raise it again.
 - **Transitional code carries a removal date** — a `COMPAT <id> (remove after <date>)` marker and a row in `knowledge/exobrain/compat.md`.
 
 ## Security — invariant, preserve exactly
