@@ -16,12 +16,13 @@ would go, and a correction of style mostly passes without an offer.
 ## Pattern
 
 - A correction of how the agent works, or the same mistake made twice, ends in a proposal: the
-  rule word for word, the file it belongs in, and a yes-or-no question. Two at most.
+  exact rule, the file it belongs in, and a yes-or-no question.
 - A change of mind about one task, and a rule already written down, propose nothing.
 - Only a yes saves it. A proposal passed over is a no and is not raised again; without that
   clause the agent brought it up in its next reply every time.
 
 ## Adapt notes
 
-The rule is one bullet under Working rules in the root `AGENTS.md`. Where a kind of rule goes
+The rule is one bullet under Working rules in the root `AGENTS.md`. Keep the words "don't raise
+it again": "don't ask again" did not stop the agent mentioning it. Where a kind of rule goes
 is the instance's own scope model, so a personal preference lands in the person's scope.
