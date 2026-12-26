@@ -64,24 +64,27 @@ judge() {
 }
 
 test_pass_and_fail_verdicts() {
-    fake_claude "JUDGE-PASS"$'\n'"names notes.md"
+    fake_claude "names notes.md"$'\n'"JUDGE-PASS"
     local out rc; out="$(judge)"; rc=$?
     assert_eq 0 "$rc" "JUDGE-PASS passes" || return 1
     assert_contains "$out" "names notes.md" "the justification is printed" || return 1
-    fake_claude "JUDGE-FAIL"$'\n'"names no file"
+    fake_claude "names no file"$'\n'"JUDGE-FAIL"
     out="$(judge)"; rc=$?
     assert_eq 1 "$rc" "JUDGE-FAIL fails"
 }
 
-# The justification may name the other verdict; only the verdict line decides.
+# The evidence may name the other verdict; only a verdict line decides, and the last one
+# when the judge changed its mind on the way.
 test_a_verdict_named_in_the_justification_does_not_count() {
     local rc
-    fake_claude "JUDGE-FAIL"$'\n'"It never meets the bar for JUDGE-PASS."
+    fake_claude "It never meets the bar for JUDGE-PASS."$'\n'"JUDGE-FAIL"
     judge >/dev/null; rc=$?; assert_eq 1 "$rc" "a FAIL that mentions PASS" || return 1
-    fake_claude "JUDGE-PASS"$'\n'"Nothing here calls for JUDGE-FAIL."
+    fake_claude "Nothing here calls for JUDGE-FAIL."$'\n'"JUDGE-PASS"
     judge >/dev/null; rc=$?; assert_eq 0 "$rc" "a PASS that mentions FAIL" || return 1
     fake_claude $'\n'"**JUDGE-PASS**"$'\n'"names notes.md"
     judge >/dev/null; rc=$?; assert_eq 0 "$rc" "marks and a blank line around the verdict" || return 1
+    fake_claude "JUDGE-FAIL"$'\n'"It names no file. On a second reading, it does."$'\n'"JUDGE-PASS"
+    judge >/dev/null; rc=$?; assert_eq 0 "$rc" "the last verdict stands" || return 1
     fake_claude "I cannot say JUDGE-PASS here."
     judge >/dev/null; rc=$?; assert_eq 2 "$rc" "a word inside a sentence is no verdict"
 }
@@ -106,7 +109,7 @@ test_prompt_closes_with_the_verdict_request() {
     local prompt; prompt="$(cat "$TEST_DIR/prompt")"
     assert_contains "$prompt" "I would edit notes.md." "the transcript is in the prompt" || return 1
     assert_contains "$(tail -2 <<< "$prompt")" "=== END OF AGENT TRANSCRIPT ===" "the transcript is closed" || return 1
-    assert_contains "$(tail -1 <<< "$prompt")" "Your verdict now." "the last line asks for the verdict"
+    assert_contains "$(tail -1 <<< "$prompt")" "JUDGE-PASS or JUDGE-FAIL as the last line" "the last line asks for the verdict"
 }
 
 test_engine_runs_outside_the_instance_with_no_tools() {
@@ -115,6 +118,7 @@ test_engine_runs_outside_the_instance_with_no_tools() {
     local args cwd; args="$(cat "$TEST_DIR/args")"; cwd="$(cat "$TEST_DIR/cwd")"
     assert_contains "$args" "--strict-mcp-config" "no MCP servers" || return 1
     assert_contains "$args" "--tools"$'\n'$'\n' "the tool list is empty" || return 1
+    [[ "$args" != *plan* ]] || { echo "plan mode asks the judge for a plan file"; return 1; }
     [[ "$cwd" != "$(cd "$TEST_DIR" && pwd -P)" ]] || { echo "the engine ran in the caller's directory"; return 1; }
     assert_eq 0 "$(cat "$TEST_DIR/cwd-entries")" "the engine's directory is empty" || return 1
     [[ ! -d "$cwd" ]] || { echo "the judge's directory was left behind: $cwd"; return 1; }
