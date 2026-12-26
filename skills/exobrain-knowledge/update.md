@@ -1,6 +1,6 @@
 # Domain — update mode
 
-Autonomous periodic refresh of an existing domain from its `sources.json`. **Runs without a human present** — on a schedule or fired ad hoc. It never asks mid-run: everything uncertain is cited and listed in the run's workspace; nothing is deleted. The PR is the human gate. For an interactive session over one input, use [`curate`](curate.md).
+Autonomous periodic refresh of an existing domain from its `sources.json`. **Runs without a human present** — on a schedule or fired ad hoc. It never asks mid-run. It adds what is new, corrects the claims whose sources changed, merges what is simple and sure, and leaves the rest in an open PR for a person to confirm. It ends with a brief in plain words. For an interactive session over one input, use [`curate`](curate.md).
 
 The goal is a **knowledge base**, not a sprint changelog. Every update must pass the **horizon test**: "Will this still matter in 3 months?" If not, it belongs in `_raw/` only.
 
@@ -41,11 +41,38 @@ Produce a structured changeset (working doc, not committed) labelling each findi
 
 Route each INCLUDE to the file the README's index assigns, in that section's editorial voice. Apply all of [`authoring.md`](../../knowledge/exobrain/authoring.md). Sweep-specific rules (the no-human posture):
 
-1. **Never delete existing text.** List possibly-obsolete content in the run's workspace instead.
-2. **Never ask.** A finding needing judgment goes to the run's workspace, with the evidence and why it was filtered.
+1. **Existing text changes only through Phase 5.** Anything else that looks obsolete is listed in the run's workspace.
+2. **Never ask mid-run.** A finding needing judgment goes to the run's workspace, with the evidence and why it was filtered.
 3. **Match the existing file's style.** Read before writing; continue its patterns.
 
-Write the run's workspace (`workspaces/YYYY/MM/DD-domain-update-<domain>/`, its `README.md` as the workspace guide asks): what is possibly obsolete, what needs a person's judgment and what the sources contradict, each with its evidence. Set `Last synthesis:` to today; append the `TIMELINE.md` row if `timeline: true`. The PR body adds counts: findings collected, included, filtered to `_raw/`, flagged for review.
+## Phase 5 — Recheck what the changed sources support
+
+A source that changed can make a claim already on the pages false, so this runs over **every** finding, the ones skipped as operational included: a routine PR can end what a page states.
+
+1. **Find the claims.** For each source that changed in the window (a merged PR's files, a revised page, a later decision or measurement), search the domain for the claims that cite it, by its link, path or name, and through `_meta/sources.md`. `scripts/code-refs.py --domain <domain>` lists cited code that is gone. A claim that names no source is outside this step.
+2. **Read the source yourself** as it stands, and set each claim against its words.
+3. **Settle each one.** It holds: leave it. The source says otherwise: write the current state in its place, with the new citation. Its subject is gone: remove it, and list it in the run's workspace with what would bring it back. The source could not be read, or does not say: leave it and list it.
+4. **Follow it through.** Search the domain for every other line that repeats the claim or draws on it, and settle those in the same change.
+
+## Phase 6 — Decide what merges
+
+Sort every change to the pages, new lines included:
+
+- **Simple and sure: merge it like any other change.** The source states the new fact outright, you read it there, it changes a fact and nothing the domain concludes or advises, and nothing else disputes it.
+- **Complex or unexpected: a person confirms it first.** Any one of these is enough: it changes a conclusion, a recommendation or a decision someone made; it takes interpretation, or sources disagree; it reverses what the domain has long said, or far more changed than the window explains; you are not sure.
+
+Land the first kind through `exobrain-land`. Put each of the second kind, with its final wording written, on a branch of its own off the updated default branch: commit it, push it, open a PR titled `Confirm: <the question>`, then remove its worktree, since the land sweep merges a clean worktree left alone. Until the answer, the pages keep their current text. A later run that meets the same question updates that PR rather than opening another, and its brief asks again. On a yes, check the branch out in a worktree and land it; on a no, close the PR and record the answer where the claim's source is listed.
+
+## Phase 7 — Record and brief
+
+Write the run's workspace (`workspaces/YYYY/MM/DD-domain-update-<domain>/`, its `README.md` as the workspace guide asks): what is possibly obsolete, what needs a person's judgment and what the sources contradict, each with its evidence. Set `Last synthesis:` to today; append the `TIMELINE.md` row if `timeline: true`. This goes with the changes that merge. The PR body adds counts: findings collected, included, filtered to `_raw/`, claims rechecked, flagged for review.
+
+End with the **brief**: the run's final message, and the TL;DR of each PR in shorter form. Its reader has not seen the domain lately and reads it in under a minute:
+
+- **What changed**: a sentence for each change that matters, saying what the domain said, what it says now and what showed it. Small ones share a sentence.
+- **Needs your yes**: for each waiting change, what the domain says, what the source shows, what follows if it is right, how sure you are and why, and the PR's link. Close with the question.
+
+Everyday words, no file lists, counts or gate results. A run that changed nothing says so in one line.
 
 ## `sources.json` schema
 
