@@ -105,7 +105,7 @@ ledger is mutable instance state) as the provenance ledger: a header recording t
 **seed repository URL** this instance updates from (the address `exobrain-evolve`
 pulls `src/exobrain-seed/` from — `https://github.com/bo2/exobrain`, or the
 intermediate seed you built from), plus **one row per feed card currently in
-`$SRC/seed/feed/`**, each marked adopted today ("built in at creation"). The instance
+`$SRC/seed/feed/`**, a table row that opens with the card's id, each marked adopted today ("built in at creation"). The instance
 starts current, so `exobrain-evolve` only ever processes cards published *after* this
 point (see `propagation.md`).
 

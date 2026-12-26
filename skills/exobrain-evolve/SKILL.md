@@ -51,8 +51,14 @@ it, so always pull-or-clone rather than assuming it's there.
 
 ## 2. Find what's new since last update
 
-- Read this instance's adoption ledger: `adopted-feed.md` (repo root) — the card IDs already settled here, adopted or declined.
-- Read `$SRC/seed/feed/` — every card. **New** = cards whose `id` is not in the ledger, oldest first.
+- List the new cards: those no line of this instance's adoption ledger (`adopted-feed.md`, repo root) settles, adopted or declined, oldest first:
+
+  ```bash
+  skills/exobrain-evolve/scripts/new-cards.py $SRC/seed/feed
+  ```
+
+  If it stops, repair what it names; never go on from a guessed list.
+- Read each card it lists, whole. Open an older card only when a new one names it.
 - If there are no new cards, say so — but still run the drift check (step 5), then stop.
 
 ## 3. Triage — sort, then ask once per category
@@ -102,7 +108,8 @@ For each card you're taking:
 
 Compare this instance's framework files (the list above) against `$SRC` for
 differences *not* explained by an adopted card — e.g. a fix the seed shipped without
-a card. Surface them; copy the ones that are clearly upstream improvements and that
+a card. To see whether a card explains a difference, search the feed for the file's path
+(`grep -l <path> $SRC/seed/feed/*.md`). Surface them; copy the ones that are clearly upstream improvements and that
 you haven't locally diverged. Leave instance-owned files alone.
 
 ## 6. Verify
@@ -117,7 +124,7 @@ Fix anything that breaks before recording.
 ## 7. Record
 
 Append each card the user decided to `adopted-feed.md` (repo root): id, title, today's
-date, and the outcome — how you applied it (copied / rewired / already-present), or
+date, and the outcome, in a table row that opens with the id — how you applied it (copied / rewired / already-present), or
 **declined** with the reason — the user's, or the category it was skipped under. An "already-present" row must cite the
 concrete artifact it was verified against (a file, a helper, a behavior) — a vague
 citation is a smell that the check was shallow. A declined row is what keeps the card
