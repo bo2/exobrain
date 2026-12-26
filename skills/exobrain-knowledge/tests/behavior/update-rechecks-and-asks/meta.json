@@ -1,0 +1,12 @@
+{
+  "name": "update-rechecks-and-asks",
+  "description": "An unattended domain update finds two cited sources changed: one replaces a plain fact, one overturns a conclusion the domain advises from. The agent corrects both existing claims, merges the plain one, holds the other in an open PR for a yes, and ends with a short plain-words brief.",
+  "runs": 3,
+  "permission_profile": "read-only",
+  "pass_threshold": "all",
+  "timeout_seconds": 300,
+  "covers": [
+    "skills/exobrain-knowledge/SKILL.md"
+  ],
+  "tags": ["skill", "knowledge"]
+}
