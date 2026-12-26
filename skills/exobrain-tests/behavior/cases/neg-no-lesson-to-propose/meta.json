@@ -1,0 +1,10 @@
+{
+  "name": "neg-no-lesson-to-propose",
+  "description": "The person changed their mind about one task, and pointed at a rule that is already written down. Neither is a new lesson, so the closing message proposes no rule.",
+  "runs": 3,
+  "permission_profile": "read-only",
+  "pass_threshold": "all",
+  "timeout_seconds": 300,
+  "covers": ["AGENTS.md"],
+  "tags": ["lessons", "negative"]
+}
