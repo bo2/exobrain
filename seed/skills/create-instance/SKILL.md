@@ -71,6 +71,8 @@ Create under `$DST`:
 - `models.json`, `models.schema.json` — copy from `$SRC`: the production (and fast)
   model each agent's behavior and A/B runs default to; `models.json` is instance data,
   edited when the people of this exobrain run other models.
+- `software.json` — copy from `$SRC`: the programs the framework needs, for the instance
+  to add its own to.
 - `skills.json` — copy `$SRC/skills.json` with every `owner` set to `""`: it registers
   each global skill `force: true`, so it reaches everyone (there is **no `scope` field** —
   the home scope is wherever the `skills.json` lives).

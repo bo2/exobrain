@@ -17,6 +17,8 @@
 #   - models.json shape (root, optional): valid JSON; per agent the harnesses run
 #     (claude, codex) a non-empty production model and, when present, a non-empty
 #     fast one; no other keys.
+#   - software.json shape (any scope, optional): per program exactly one source
+#     (npm, npx, brew) and either a version or a minimum, a plain number.
 #   - mounts.json shape: each mount's charter (kebab-case unique name, repo,
 #     audience as person ids, purpose, held domains with a description each,
 #     an optional never block); no name colliding with a local knowledge domain.
@@ -203,6 +205,33 @@ while IFS= read -r f; do
         record "Invalid JSON: ${f#"$REPO_DIR"/}"
     fi
 done < <(find_repo \( -name 'skills.json' -o -name 'scopes.json' -o -name 'mounts.json' \))
+
+# ---------------------------------------------------------------------------
+# software.json shape (optional, any scope) — one source and one version per program
+# (scripts/software.py reads it).
+# ---------------------------------------------------------------------------
+
+while IFS= read -r f; do
+    [[ -z "$f" ]] && continue
+    if ! jq -e . "$f" >/dev/null 2>&1; then
+        record "Invalid JSON: ${f#"$REPO_DIR"/}"
+        continue
+    fi
+    while IFS= read -r _sp; do
+        [[ -n "$_sp" ]] && record "${f#"$REPO_DIR"/}: $_sp"
+    done < <(jq -r '
+        def number: type == "string" and test("^[0-9]+(\\.[0-9]+)*$");
+        def one($keys): . as $e | [$keys[] | select(. as $k | $e | has($k))] | length == 1;
+        if (type != "object") or ((.software | type) != "object") then "must be an object with a \"software\" object"
+        else .software | to_entries[] | .key as $n | .value
+            | if type != "object" then "\($n) must be an object"
+              else
+                  (if one(["npm", "npx", "brew"]) then empty else "\($n) needs exactly one of npm, npx, brew" end),
+                  (if one(["version", "minimum"]) and ((.version // .minimum) | number) then empty
+                   else "\($n) needs either a version or a minimum, a plain number such as 1.2.3" end)
+              end
+        end' "$f" 2>/dev/null)
+done < <(find_repo -name 'software.json')
 
 # ---------------------------------------------------------------------------
 # models.json shape (optional file, repo root) — the model each agent's behavior and
