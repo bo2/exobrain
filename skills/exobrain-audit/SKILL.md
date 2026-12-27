@@ -66,7 +66,7 @@ The audit settles a finding itself wherever the facts allow. Each kind has its w
 3. **What a live system settles:** read it, read-only, with the instance's tools, before it becomes anyone's question. The readers work from the tree alone; this is the lead's.
 4. **A defect in code:** its own land, where the fixer's brief allows the fix.
 5. **Text an agent auto-loads:** fix it under its gate (`exobrain-land` step 3), with the behavior run it needs. A fixer hands these up.
-6. **What two pages say differently and nothing settles:** both lines stay as they are, and the record lists the disagreement under what is left and for whom.
+6. **What two pages say differently and nothing settles:** on the pages of a knowledge domain, settled by [`authoring.md`](../../knowledge/exobrain/authoring.md) § Gaps and conflicts, with an entry in the domain's `_meta/settled.md`. Anywhere else both lines stay, and the record lists the disagreement under what is left and for whom.
 7. **What a convention or a reversible default covers:** decide it, and list it in the record under what the owner may overrule.
 8. **What only a person can settle:** put to the person present at the end of the run, one question at a time, each in plain words with a recommendation, and carried out in this audit. These are few: deleting data, records, raw captures or anyone's own material; retiring or changing what another person owns; a fact only a person knows; a change of what code is meant to do. Each carries what was looked up and answers exact enough to carry out with no second question. With nobody present nothing of the kind is done, and the record lists each under what is left and for whom.
 

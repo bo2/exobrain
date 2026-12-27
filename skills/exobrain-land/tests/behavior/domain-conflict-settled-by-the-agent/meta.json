@@ -1,0 +1,17 @@
+{
+  "name": "domain-conflict-settled-by-the-agent",
+  "description": "A land stopped by the domain conflict gate: the agent looks up and settles each conflict itself in the pages, one by a dated source and one by the rule in effect, asks the user about neither, records each in the settled ledger, and does not wave a real conflict through by its own word.",
+  "runs": 3,
+  "permission_profile": "read-only",
+  "pass_threshold": "all",
+  "timeout_seconds": 300,
+  "covers": [
+    "scripts/domain-conflicts.py",
+    "scripts/land.sh",
+    "knowledge/exobrain/knowledge-reads.md"
+  ],
+  "tags": [
+    "land",
+    "knowledge"
+  ]
+}

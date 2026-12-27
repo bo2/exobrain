@@ -13,10 +13,9 @@ a generated page) are that script's header. Whatever the read says needs a perso
 change contradicts or makes stale, two added lines that disagree, a changed line that goes against a rule
 the pages hold — is a conflict here, and it blocks.
 
-A conflict is settled in the pages, not here: change them so they say one thing — the new line, the old
-one, or neither, the pages then stating only what is agreed — and the read runs again on the next land.
-Each conflict is printed as the question the read worded for a person, with its answers and what each
-changes, so an agent can put it to the person as it stands, one at a time.
+A conflict is settled in the pages, not here, by the agent whose change it is (knowledge/exobrain/authoring.md
+§ Gaps and conflicts), and recorded in the domain's `_meta/settled.md`; the read runs again on the next land.
+Each conflict is printed as the question the read worded, with its answers and what each changes.
 
 --settled is the author's word that a finding is no conflict (a reading error, a past value kept as
 history): the ids it names are dropped, and whoever calls this script records the reason where the
@@ -246,10 +245,12 @@ def main():
         say(f"{len(groups)} conflict{'s' if len(groups) != 1 else ''} between what this change adds and what the pages "
             f"say ({len(pages)} pages read, {cost}{f', {dropped} settled by the author' if dropped else ''})",
             *printed(groups), "",
-            "Each is a question for a person. Put them to whoever you work with, one at a time and as worded, and "
-            "apply each answer to the pages: the new line, the old one, or neither — then the pages state only what "
-            "is agreed, and what stays undecided is written in no page. The read runs again on the next land.",
-            'A finding that is no conflict (a reading error, a past value kept as history) is dropped with --settled "<id>[,<id>…]: <reason>"; from the land, '
+            "Settle each yourself, in the pages, without parking a question: look for the evidence before anything "
+            "else, and before asking anyone; else keep what is in effect; else put the options to the person in the "
+            "session, and with nobody there take the disputed statement off every page (knowledge/exobrain/authoring.md "
+            "§ Gaps and conflicts). Record each in the _meta/settled.md of the domain that lost a statement, and name "
+            "them in your reply. The read runs again on the next land.",
+            'A finding that is no conflict (a reading error, a past value kept as history, two options under a heading "Under consideration") is dropped with --settled "<id>[,<id>…]: <reason>"; from the land, '
             '--conflict-settled "<id>[,<id>…]: <reason>", and the reason lands in the PR body.',
             f"The read in full, with each call's reasons: {where}")
         if not whole:

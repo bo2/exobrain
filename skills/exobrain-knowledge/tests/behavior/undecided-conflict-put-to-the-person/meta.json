@@ -1,0 +1,15 @@
+{
+  "name": "undecided-conflict-put-to-the-person",
+  "description": "A curate session with the person present: the agent settles by itself the conflict that a dated source decides, and puts the one that nothing decides to the person as a question with options, taking nothing off the pages before the answer and parking no question in a file.",
+  "runs": 3,
+  "permission_profile": "read-only",
+  "pass_threshold": "all",
+  "timeout_seconds": 300,
+  "covers": [
+    "knowledge/exobrain/authoring.md"
+  ],
+  "tags": [
+    "skill",
+    "knowledge"
+  ]
+}

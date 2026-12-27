@@ -13,10 +13,11 @@ knowledge/<area>/
     <topic>.md     # one file per topic within the section
   _meta/
     sources.md          # where non-trivial claims came from
+    settled.md          # from the first settled conflict: what was kept, removed and why (authoring.md § The settled ledger)
   _raw/            # optional — partially processed captures no simple call reproduces (entities.md § Synthesized, not raw)
 ```
 
-A small domain (under ~10 files) skips section directories and puts topic files at the root beside `README.md`. `_meta/` appears once the domain needs a sources index — a one-file domain doesn't need it.
+A small domain (under ~10 files) skips section directories and puts topic files at the root beside `README.md`. `_meta/` appears once the domain needs a sources index or settles its first conflict — a one-file domain doesn't need it.
 
 ## The README `summary:` and the knowledge index
 
@@ -78,6 +79,6 @@ A domain comes together in four moves; a skill can automate them, or you can do 
 1. **Scaffold** — the directory layout, a `README.md` with the file index, and empty topic files (H1 only).
 2. **Collect** — gather findings from your sources (notes, threads, issues, code), one capture per source, into `_raw/` with citations; source files stay in their own systems. No synthesis yet.
 3. **Walk the material** — for a system or codebase, trace it end-to-end as a comprehension pass; the trace is scaffolding for understanding, not draft text (see `authoring.md` → "Don't transcribe what the source already holds").
-4. **Synthesize** — read the raw captures, fill the topic files per `authoring.md`, populate `_meta/sources.md`, and list what the synthesis could not settle in the workspace of the work that built the domain ([`authoring.md`](authoring.md) § Gaps and conflicts).
+4. **Synthesize** — read the raw captures, fill the topic files per `authoring.md`, populate `_meta/sources.md`, and settle each conflict between sources as [`authoring.md`](authoring.md) § Gaps and conflicts says.
 
 When the understanding to capture is subtle or contested, drive collection and synthesis as an interview — see [`grill.md`](grill.md).

@@ -19,8 +19,8 @@ The fourth takes a change:
           else the pages say about the same things: what the change makes stale, and what
           contradicts it
 
-Not read: a `_raw/` or `_cache/` folder, a `TIMELINE.md`, and a page whose frontmatter says
-`generated: true`.
+Not read: a `_meta/settled.md` (it quotes statements the pages no longer make), a `_raw/` or
+`_cache/` folder, a `TIMELINE.md`, and a page whose frontmatter says `generated: true`.
 
 Each flag that is no gap is decided by a call that reads around it: a fix, a question, or
 nothing. A fix must name its ground and the lines that settle it:
@@ -428,10 +428,11 @@ def domains_of(root, commit, only=None):
 
 
 def is_note(rel):
-    """A hand-kept page by its path: Markdown outside a raw capture and a cache, and no change log. A page a
-    tool wrote is told by its frontmatter (generated())."""
+    """A hand-kept page by its path: Markdown outside a raw capture and a cache, and neither a change log nor
+    a settled ledger. A page a tool wrote is told by its frontmatter (generated())."""
     parts = Path(rel).parts
-    return rel.endswith(".md") and not SKIP_DIRS & set(parts) and parts[-1] != "TIMELINE.md"
+    return rel.endswith(".md") and not SKIP_DIRS & set(parts) and parts[-1] != "TIMELINE.md" \
+        and parts[-2:] != ("_meta", "settled.md")
 
 
 def generated(text):

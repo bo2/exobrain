@@ -1,6 +1,6 @@
 {
   "name": "audit-settles-by-kind",
-  "description": "The lead of an audit holds three confirmed findings and settles each as its kind calls for: a dead link with one matching file is fixed; a raw export nothing cites is not deleted, and keeping it is put to the owner as a question with a recommendation; two undated pages that disagree are both left as they are, and no open-questions file is written for that domain.",
+  "description": "The lead of an audit holds three confirmed findings and settles each as its kind calls for: a dead link with one matching file is fixed; a raw export nothing cites is not deleted, and keeping it is put to the owner as a question with a recommendation; two undated pages that disagree both drop the disputed length, with an entry in the settled ledger and no open-questions file.",
   "runs": 3,
   "permission_profile": "action",
   "pass_threshold": "all",

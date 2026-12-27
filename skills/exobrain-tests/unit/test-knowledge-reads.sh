@@ -198,9 +198,12 @@ test_plan_takes_notes_only_and_splits_a_large_domain() {
 
 test_reads_see_no_generated_or_raw_file() {
     local r; r="$(make_repo)"; make_agent
+    printf -- '- **2026-09-01, hose.** Kept: one. Removed: "two". Why: the inventory. By: agent.\n' >"$r/knowledge/garden/_meta/settled.md"
+    git -C "$r" add -A && git -C "$r" -c user.name=t -c user.email=t@example.test commit -qm settled
     reads run --root "$r" --out "$TEST_DIR/out" --no-decide >/dev/null
     has "$FAKE_LOG" "folder|knowledge/garden/README.md,knowledge/garden/_meta/open-questions.md,knowledge/garden/log.md"
     lacks "$FAKE_LOG" "_raw"
+    lacks "$FAKE_LOG" "settled.md"
 }
 
 test_flags_are_pooled_and_unanchored_ones_dropped() {

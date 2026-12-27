@@ -12,8 +12,8 @@ The kinds of read, the bar a fix has to meet, what is never read, the settings, 
 
 ## The intake gate
 
-`scripts/domain-conflicts.py` runs the change read at every land into this instance that adds or changes a page of a knowledge domain, and `scripts/land.sh` stops the land while the read has anything for a person, so new knowledge reaches the default branch only once the pages say one thing about it. How a conflict is settled, the word that drops a finding which is none, where a read is kept and the exit codes are the script's header. What the header leaves to this page:
+`scripts/domain-conflicts.py` runs the change read at every land into this instance that adds or changes a page of a knowledge domain, and `scripts/land.sh` stops the land while the read finds a conflict, so new knowledge reaches the default branch only once the pages say one thing about it. How a conflict is settled, the word that drops a finding which is none, where a read is kept and the exit codes are the script's header. What the header leaves to this page:
 
 - **The gate reads every domain without the pace guard**, whatever `knowledge-reads.json` gives a read run by hand: a conflict often lies between two domains, and a land is waited on.
-- **Its questions are for the person the session works with**, put one at a time. An unattended land has nobody to ask and waits on its branch ([`landing.md`](landing.md)).
+- **The agent settles what it finds**, by [`authoring.md`](authoring.md) § Gaps and conflicts, and records it in the domain's settled ledger. A background land has no agent and waits on its branch for one ([`landing.md`](landing.md)).
 - **Each read is paid for.** One model call per changed page and one or two per flag, bounded by `EXOBRAIN_CONFLICTS_BUDGET` and `EXOBRAIN_CONFLICTS_MINUTES`. A machine with no agent CLI the read can call lands the change unread, and the PR's gates table says so.
