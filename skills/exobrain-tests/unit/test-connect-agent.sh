@@ -1488,6 +1488,23 @@ test_openclaw_runtime_config_reconciled() {
     assert_eq '"off"' "$(oc_config '.plugins.entries.openai.config.personality')" "OpenAI tone layer off"
 }
 
+# This checkout's scripts/ directories lead OpenClaw's PATH, the root's first; another
+# checkout's go, a person's own entry stays, and a current list is not written again.
+test_openclaw_path_prepend() {
+    local r real n; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    mkdir -p "$r/people/alice/scripts" "$TEST_DIR/other/scripts"; touch "$TEST_DIR/other/scripts/connect-agent.sh"
+    write_config "$r" people/alice/hosts/h1 openclaw
+    fake_openclaw
+    jq -nc --arg o "$TEST_DIR/other/scripts" '{tools:{exec:{pathPrepend:[$o,"~/bin"]}}}' > "$TEST_DIR/oc-config.json"
+    connect_flags "$r" openclaw >/dev/null 2>&1 || return 1
+    real="$(cd "$r" && pwd)"
+    assert_eq "$(jq -nc --arg r "$real" '[$r + "/scripts", $r + "/people/alice/scripts", "~/bin"]')" \
+              "$(oc_config '.tools.exec.pathPrepend')" "own scripts/ first, the person's entry kept" || return 1
+    n="$(oc_set_calls)"
+    relink "$r" openclaw >/dev/null 2>&1 || return 1
+    assert_eq "$n" "$(oc_set_calls)" "a current list is not written again"
+}
+
 # Without an OpenAI plugin entry no personality key is written, and without a human
 # skills list the allowlist is exactly the linked skills' frontmatter names.
 test_openclaw_thin_keys_only_where_they_apply() {
@@ -2240,6 +2257,7 @@ run_test "flags extra --scope"                 test_flags_extra_scope
 run_test "flags name-match nested"             test_flags_name_match_nested
 run_test "wire openclaw refuses without workspace" test_wire_openclaw_refuses_without_workspace
 run_test "openclaw runtime config reconciled"   test_openclaw_runtime_config_reconciled
+run_test "openclaw: own scripts/ lead its PATH" test_openclaw_path_prepend
 run_test "openclaw thin keys only where they apply" test_openclaw_thin_keys_only_where_they_apply
 run_test "openclaw claude auto-memory off for cli runtime" test_openclaw_claude_auto_memory_off_for_cli_runtime
 run_test "openclaw connect syncs the chain's crons" test_openclaw_connect_syncs_the_chains_crons
