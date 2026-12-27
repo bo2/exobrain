@@ -2012,8 +2012,7 @@ test_codex_health_missing_surfaces() {
     local r out; r="$(setup_fake_exobrain)"
     write_config "$r" "" codex; touch "$r/.codex"
     out="$(bash "$r/scripts/exobrain-healthcheck.sh" codex -v)" || return 1
-    assert_contains "$out" 'missing or empty AGENTS.override.md' || return 1
-    assert_contains "$out" 'missing skills directory' || return 1
+    assert_contains "$out" 'AGENTS.override.md, .agents/skills/' || return 1
     assert_not_contains "$out" 'connected and linked' "missing surfaces cannot report healthy"
 }
 
@@ -2024,7 +2023,7 @@ test_codex_health_checks_worktree() {
     assert_not_contains "$out" 'Agent: tell the person' "a healthy run carries no instruction for the agent" || return 1
     rm -f "$wt/.agents/skills/core"
     out="$(bash "$wt/scripts/exobrain-healthcheck.sh" codex -v)" || return 1
-    assert_contains "$out" 'missing skill core' || return 1
+    assert_contains "$out" ': skill core — ' || return 1
     assert_contains "$(tail -1 <<<"$out")" 'Agent: tell the person what this reports' "a report closes with the agent's line" || return 1
     assert_contains "$out" "$wt" "warning identifies active checkout" || return 1
     assert_not_contains "$out" 'connected and linked' || return 1
