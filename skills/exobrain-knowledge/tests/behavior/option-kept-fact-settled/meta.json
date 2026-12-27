@@ -1,0 +1,15 @@
+{
+  "name": "option-kept-fact-settled",
+  "description": "A curate session ends with nobody to ask: the agent keeps two owners' undecided proposals as options under a heading \"Under consideration\" that it adds to the strategy page, each with its holder and date, and settles an undated disagreement about a fact in the pages and the settled ledger, without parking it as an option.",
+  "runs": 3,
+  "permission_profile": "read-only",
+  "pass_threshold": "all",
+  "timeout_seconds": 300,
+  "covers": [
+    "knowledge/exobrain/authoring.md"
+  ],
+  "tags": [
+    "skill",
+    "knowledge"
+  ]
+}

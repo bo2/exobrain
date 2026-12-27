@@ -44,7 +44,7 @@ Read all `_raw/` output and fill the profile files, applying every rule in [`kno
 - `sources.json` covers all relevant repos, tools, and channels
 - Profile files open with their H1 only; no point-in-time metrics (horizon test)
 - No file:line citations, code transcriptions, enum listings, or function walks in the technical/reference files (authoring.md "Don't transcribe what the source already holds")
-- Source citations on every non-obvious claim; cross-references to adjacent domains; what the synthesis could not settle listed in the creating workspace, not in the domain
+- Source citations on every non-obvious claim; cross-references to adjacent domains; every conflict between sources settled, with its entry in `_meta/settled.md` (authoring.md § Gaps and conflicts)
 
 ## Edge cases
 

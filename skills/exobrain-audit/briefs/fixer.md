@@ -23,7 +23,7 @@ Read first: the root `AGENTS.md`, `knowledge/exobrain/writing.md`, and `knowledg
 
 - **Paths, links, index rows, counts a script can list:** fix. Rewrite a link only when exactly one file matches.
 - **A statement of fact:** change it when the tree settles it. Code beats a doc about that code. A newer line that is dated and attributed beats an older one. The page that owns a fact beats a copy. A clone older than the page settles nothing.
-- **A fact the tree cannot settle:** pick no side. Leave both lines, and list both places and what would settle it in your report.
+- **A fact the tree cannot settle:** on the pages of a knowledge domain, follow `knowledge/exobrain/authoring.md` § Gaps and conflicts, with its entry in the settled ledger. Anywhere else pick no side. Leave both lines, and list both places and what would settle it in your report.
 - **A stale "pending", "next" or "as of" line:** when the tree shows the outcome, write the present state; when it does not, leave it and list it.
 - **A copy:** fix it where it has drifted and is wrong, by stating the fact once and pointing at the owner. Leave a copy that agrees, and list it.
 - **A hand-kept list that mirrors a directory or a registry:** replace it with a pointer to the live source, after checking that nothing parses the list.

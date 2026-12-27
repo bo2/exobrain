@@ -40,7 +40,7 @@ Three kinds that check cannot carry go to code or to a person: a rank, which nee
 - **Expect most of the text to fail.** Hand-written pages that pass every gate of form still hold few statements shown as worded: many say more than their source, and most name none. The typical overstated statement is worded for people in general and rests on one or two cases.
 - **The repair is rewording, not deleting.** Narrow the subject to what the source carries and split a claim that bundles two; most statements then stand. A claim that goes leaves a line saying what would bring it back.
 - **The grades are not equally good.** "Shown" holds on a blind second reading; "partly" is the unstable grade and errs low. Re-read "partly" before acting on it.
-- **The side is reliable; whether to fix is not.** Given a real contradiction a model picks the right side nearly every time, and also fixes what the owner wanted to be asked about. So a fix needs a stated ground, a second call that sees only the lines and the correction, and a person's yes.
+- **The side is reliable; whether to fix is not.** Given a real contradiction a model picks the right side nearly every time, and also fixes what the owner wanted to be asked about. So a fix needs a stated ground and a second call that sees only the lines and the correction, and leaves a record from which the owner can put the old statement back ([Who settles what](#who-settles-what)).
 - **A second blind pass on each flag buys precision with recall**, and a judge shown only the flagged lines calls real defects none when a later dated line elsewhere settles them.
 - **A reported contradiction can be a reading error**, such as a table row read as a statement. A comparison of everything with everything proposes; a stricter second look, shown the page's own words, confirms.
 - **One judging is a sample:** [the single judging and chasing the floor](failure-modes.md).
@@ -55,6 +55,6 @@ Three kinds that check cannot carry go to code or to a person: a rank, which nee
 
 ## Who settles what
 
-The session settles what the facts settle: a source says a thing or does not, a count is this number or that, a rank follows from the counts or does not. A person keeps what turns on weight, where agents are weak: which word fits a count, which way a conclusion points, what may be left out. Such a point goes to them in one or two plain sentences with both sides and what changes either way. A scale for the words of weight, agreed once, settles most of them in advance.
+The agent settles what the facts settle: a source says a thing or does not, a count is this number or that, a rank follows from the counts or does not. It is weak on what turns on weight: which word fits a count, which way a conclusion points, what may be left out. There it states what the source shows, the count itself or a narrower claim. A changed conclusion goes to a person in one or two plain sentences, with both sides and what changes either way. The owner can overturn either. A scale for the words of weight, agreed once, settles most of them in advance.
 
-A verdict or a figure worded in conversation with that person is unchecked text: set each against its source before it reaches a page. Most need a correction.
+A verdict or a figure worded in conversation with a person is unchecked text: set each against its source before it reaches a page. Most need a correction.

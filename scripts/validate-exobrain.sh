@@ -875,7 +875,7 @@ if [[ -n "$default_ref" ]]; then
         [[ -f "$REPO_DIR/$f" ]] || continue
         n_parked="$(added_lines "$f" | grep -cvE '^[0-9]+:[[:space:]]*$' || true)"
         if (( n_parked > 0 )); then
-            record "$n_parked line(s) added to an open-questions file — settle it, or list it in the run's workspace (knowledge/exobrain/authoring.md § Gaps and conflicts): $f"
+            record "$n_parked line(s) added to an open-questions file — settle it in the pages (knowledge/exobrain/authoring.md § Gaps and conflicts): $f"
         fi
     done < <(changed_files)
 fi

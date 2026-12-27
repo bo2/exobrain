@@ -46,7 +46,7 @@ Sharpen fuzzy or overloaded terms into one canonical term — one that can becom
 Answers are stress-tested, not transcribed. Before writing one in, check the reasoning behind it: unsupported generalizations, conflicts with the corpus or explored evidence, and bias patterns (anchoring on early numbers, survivorship in success stories, recency over base rates, confirmation in source selection). When the reasoning is weak:
 
 1. Challenge once, substantively — name the specific counter-evidence, counterexample, or bias pattern, and offer a steel-manned alternative. "Are you sure?" is not a challenge.
-2. The human is the final arbiter. If they hold after a solid challenge round, their answer goes in.
+2. On their own plans and choices the human is the final arbiter: if they hold after a solid challenge round, their answer goes in. On what a domain states, that is the domain's curator, and anyone else's answer is weighed as a source ([`authoring.md`](authoring.md) § Gaps and conflicts).
 3. A contested claim never enters dressed as plain fact — attribute it ("per `<curator>`, despite X").
 
 ## Delegation

@@ -1,6 +1,6 @@
 # Domain — audit mode
 
-Read a domain's prose whole and find what in it does not hold: statements that contradict each other, that say more than their source or name none, conclusions that go past what the pages show, and questions the domain should answer and does not. No new input comes in. What the facts settle is fixed, the curator is asked what turns on weight, and what is left goes into the run's workspace. It runs with or without a human present.
+Read a domain's prose whole and find what in it does not hold: statements that contradict each other, that say more than their source or name none, conclusions that go past what the pages show, and questions the domain should answer and does not. No new input comes in. Every finding is settled in the pages, and a changed conclusion waits for a yes. It runs with or without a human present.
 
 Arguments: `<domain>`, and optionally one folder or page of it.
 
@@ -42,12 +42,12 @@ In a technical domain the reader is told the shapes synthesized prose goes wrong
 
 ## 5. Settle
 
-- **What the facts settle, fix in place.** A source says a thing or does not, a figure is this or that. Between two lines, the order of [`authoring.md`](../../knowledge/exobrain/authoring.md) § Gaps and conflicts decides. A pending line whose outcome the repository shows becomes the current state. Reword to what the source carries: narrow the subject, split the bundled claim. An unsourced statement is not deleted for that: find its source, or leave it and list it.
-- **A claim that goes** is listed in the run's workspace with what would bring it back.
-- **What turns on weight goes to the curator:** which word fits a count, which way a conclusion points, what may be left out. One or two plain sentences with both sides and what changes either way. With the curator present, ask one at a time ([`grill.md`](../../knowledge/exobrain/grill.md)); otherwise list each in the run's workspace.
-- **A change of wording lands. A change to what the domain concludes waits for the curator's read.**
+- **What the facts settle, fix in place.** A source says a thing or does not, a figure is this or that. Between two lines, the order of [`authoring.md`](../../knowledge/exobrain/authoring.md) § Gaps and conflicts decides. A pending line whose outcome the repository shows becomes the current state. Reword to what the source carries: narrow the subject, split the bundled claim. An unsourced statement is not deleted for that: find its source, or leave it.
+- **Two statements that cannot both hold** are settled by the order in that section, with an entry in `_meta/settled.md`.
+- **What turns on weight** (which word fits a count, how far a claim reaches) is reworded to what the source shows: the count itself, or a narrower claim.
+- **A change to what the domain concludes or advises waits for a yes.** A person in the session is asked, one question at a time ([`grill.md`](../../knowledge/exobrain/grill.md)). With nobody there it waits in an open PR of its own ([`update.md`](update.md) § Phase 6), and the rest lands.
 - **A verdict or a figure you worded yourself** is set against its source before it is written into a page.
 
 ## 6. Record and land
 
-The shared foundation's bookkeeping and land. The body gives, for each class, how many were found, confirmed, fixed and flagged, and names the parts that were not compared.
+The shared foundation's bookkeeping and land. The body gives, for each class, how many were found, confirmed, settled and left waiting for a yes, and names the parts that were not compared.
