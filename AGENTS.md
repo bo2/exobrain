@@ -43,7 +43,7 @@ Typed scopes (`scopes.json`): `people/<id>/` and `people/<id>/hosts/<hostname>/`
 
 ## Working rules
 
-- **Testing.** Investigate and fix every test failure — never wave one off as pre-existing or flaky. Re-run tests after significant changes and before pushing.
+- **Testing.** Investigate and fix every test failure, never waving one off as pre-existing or flaky. Re-run tests after significant changes and before pushing.
 - **Validate the request against the conventions.** When a requested change fights the repo's model, propose the better-fitting structure, with a concrete alternative, before building it — once, never silently complying or silently "fixing" it; the human's call stands. Structural conflicts only, not style or reversible trivia.
 - **Audit the surface area of every change.** Before calling a change done, grep for what else names, registers, or depends on what you touched, and update that too.
 - **Validation.** Run `scripts/validate-exobrain.sh` before committing structural changes; every gate: `knowledge/exobrain/machinery.md`.
@@ -65,7 +65,7 @@ A weakness in this instance's own setup you notice while working — a credentia
 
 ## Conventions
 
-- `AGENTS.md` never sits inside `knowledge/` or `workspaces/`. Other Markdown is lowercase kebab-case, recognized names (`README.md`) aside; a request that names a file otherwise still gets the kebab-case name, since the validator refuses the other, and the reply says so.
+- `AGENTS.md` never sits inside `knowledge/` or `workspaces/`. Other Markdown is lowercase kebab-case, recognized names (`README.md`) aside, even when the request names another: use kebab-case and say so.
 - No machine-specific absolute paths — write `~/…` or an env var.
 - A change carried up into the seed or any shared scope is re-synthesized without the source's org, hostnames, ticket prefixes, usernames, or private names (`knowledge/exobrain/propagation.md` → Provenance hygiene).
 - Verify a script before running it — confirm its path and type by searching the repo. Agent-specific scripts are named `<name>.<agent>.sh`.
