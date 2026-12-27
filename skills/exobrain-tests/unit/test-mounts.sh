@@ -119,7 +119,8 @@ make_host() {
                     holds: {projects: "The fixture projects."}, never: {topics: ["the fixture household"]}}]}' > "$h/mounts.json"
     printf '{"connected_scopes":[],"agents":["claude"],"person":"alice"}\n' > "$h/.exobrain.json"
     # Claude's connect marker (gitignored), which land.sh's connection check reads.
-    mkdir -p "$h/.claude" && printf '@connected-scopes.md\n' > "$h/.claude/CLAUDE.md"
+    mkdir -p "$h/.claude/skills" && printf '@connected-scopes.md\n' > "$h/.claude/CLAUDE.md"
+    printf '# Connected scopes\n' > "$h/.claude/connected-scopes.md"
     git -C "$h" config core.hooksPath /dev/null
     git -C "$h" add -A && git -C "$h" commit -qm base
     echo "$h"
