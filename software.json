@@ -1,0 +1,8 @@
+{
+  "software": {
+    "git": {"brew": "git", "minimum": "2.31.0", "why": "older ones do not know rev-parse --path-format, which finds the main checkout"},
+    "gh": {"brew": "gh", "minimum": "2.18.0", "why": "a land reads a pull request's headRefOid, new in that version"},
+    "jq": {"brew": "jq", "minimum": "1.7", "why": "the oldest the scripts are tested with"},
+    "gitleaks": {"brew": "gitleaks", "minimum": "8.19.0", "why": "the secret scan runs its git command, new in that version"}
+  }
+}

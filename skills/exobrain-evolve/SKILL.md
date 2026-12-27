@@ -31,7 +31,8 @@ applies to — are every tracked file of the seed (`git -C $SRC ls-files`) excep
 
 - **The seed's own**: `seed/`, `.github/`, its dated workspaces, `README.md`, `LICENSE.md`.
 - **Instance-owned, whatever the seed's copy says**: `scopes.json`, `skills.json`,
-  `models.json`, `knowledge-reads.json`.
+  `models.json`, `knowledge-reads.json`, `software.json`. When a card adds a program the
+  framework needs or raises one, edit that entry of `software.json` and leave the rest.
 
 Everything the seed does not carry is instance-owned too: `people/*` and every other scope,
 your knowledge domains, your per-tool docs under `tools/`, `workspaces/*`, `mounts.json`, the
