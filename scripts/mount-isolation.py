@@ -65,7 +65,7 @@ MOUNT_NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 FRAMEWORK_TOP = {"AGENTS.md", "CLAUDE.md", "CODEX.md", "OPENCLAW.md", "AGENTS.override.md",
                  "scripts", "skills", "people", "tools", "skills.json", "scopes.json",
                  "skills.schema.json", "mounts.json", "mounts.schema.json",
-                 "models.json", "models.schema.json"}
+                 "models.json", "models.schema.json", "software.json"}
 
 
 def die(msg, code=2):
