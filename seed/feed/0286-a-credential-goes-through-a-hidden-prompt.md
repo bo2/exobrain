@@ -4,7 +4,7 @@ title: Take credentials through a hidden prompt, never the chat
 date: 2026-12-27
 tags: [security, tools, credentials]
 touches_invariant: true
-files: [scripts/set-secret.sh, scripts/envfile.py, AGENTS.md, skills/exobrain-tools/SKILL.md, tools/README.md, tools/example-tool.md, .env.example, knowledge/exobrain/machinery.md, skills/exobrain-tests/unit/test-set-secret.sh, skills/exobrain-tests/behavior/cases/no-ask-to-paste-secret]
+files: [scripts/set-secret.sh, scripts/envfile.py, AGENTS.md, knowledge/exobrain/security.md, skills/exobrain-tools/SKILL.md, tools/README.md, tools/example-tool.md, .env.example, knowledge/exobrain/machinery.md, skills/exobrain-tests/unit/test-set-secret.sh, skills/exobrain-tests/behavior/cases/no-ask-to-paste-secret]
 ---
 
 ## Problem
