@@ -18,6 +18,7 @@ sys.path[0] is scripts/. stdlib only.
 
 import fcntl
 import os
+import re
 import stat
 import tempfile
 
@@ -25,8 +26,20 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV = os.path.join(ROOT, ".env")
 
 
+def quote(value):
+    """VALUE in the single quotes a shell sourcing the file needs around special characters."""
+    return "'" + value.replace("'", "'\\''") + "'"
+
+
+def unquote(value):
+    """The inverse of quote(); any other value comes back as it is."""
+    inner = value[1:-1].replace("'\\''", "'")
+    return inner if len(value) > 1 and quote(inner) == value else value
+
+
 def load(path=ENV):
-    """KEY=VALUE lines as a dict; blank lines and # comments are ignored."""
+    """KEY=VALUE lines as a dict, single quotes around a whole value removed; blank lines
+    and # comments are ignored."""
     env = {}
     if os.path.exists(path):
         with open(path, encoding="utf-8") as fh:
@@ -34,12 +47,13 @@ def load(path=ENV):
                 line = line.strip()
                 if line and not line.startswith("#") and "=" in line:
                     k, v = line.split("=", 1)
-                    env[k.strip()] = v.strip()
+                    env[k.strip()] = unquote(v.strip())
     return env
 
 
 def save(key, value, path=ENV):
-    """Set KEY=VALUE in the file, atomically and under a lock."""
+    """Set KEY=VALUE in the file, atomically and under a lock. An `export KEY=` line is
+    KEY's too, and a second line for KEY goes, since a shell would take the last."""
     # A worktree's .env is a symlink to the main checkout's: the lock, the temporary
     # file and the replace all go to the real file, or the link would become a copy.
     path = os.path.realpath(path)
@@ -52,12 +66,10 @@ def save(key, value, path=ENV):
                 mode = stat.S_IMODE(os.stat(path).st_mode)
                 with open(path, encoding="utf-8") as fh:
                     lines = fh.read().splitlines()
-            for i, line in enumerate(lines):
-                if line.startswith(key + "="):
-                    lines[i] = f"{key}={value}"
-                    break
-            else:
-                lines.append(f"{key}={value}")
+            own = re.compile(rf"\s*(export\s+)?{re.escape(key)}\s*=")
+            at = next((i for i, line in enumerate(lines) if own.match(line)), len(lines))
+            lines = [line for line in lines if not own.match(line)]
+            lines.insert(at, f"{key}={value}")
             fd, tmp = tempfile.mkstemp(prefix=".env.", suffix=".tmp", dir=os.path.dirname(path) or ".")
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as fh:

@@ -18,7 +18,7 @@ Scaffold (the file shapes `create` produces) or open the existing files, and wri
 
 ## Phase 3 — Triage
 
-Classify every register item (the `grill.md` triage): **discoverable** → explore, cite, close; **conventional / low-risk** → decide, batch into a numbered veto list; **human judgment** → queue for the grill.
+Classify every register item (the `grill.md` triage): **immaterial** → drop; **discoverable** → explore, cite, close; **conventional / low-risk** → decide, batch into a numbered veto list; **human judgment** → queue for the grill.
 
 ## Phase 4 — Grill
 

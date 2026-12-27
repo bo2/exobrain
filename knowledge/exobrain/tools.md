@@ -27,7 +27,7 @@ Each tool is a single self-contained markdown file, `<name>.md`, where the filen
 
 ## State: `.exobrain.json`
 
-Gitignored, at the repo root. Holds the **identity** keys (`person`, `connected_scopes`, `agents` — written by the `connect-agent.sh` wizard) and, optionally, a **tools** block keyed by tool name with per-tool state (`wanted`, `env`, `verify`, `verified_at`) a **mounts** block keyed by mount name (`enabled`, `path` — [`mounts.md`](mounts.md)), and a **budgets** block with this machine's `context_words` ([`scopes.md`](scopes.md) § Budgets). `connect-agent.sh` preserves the tools block when it rewrites identity, so a tool keeps its state even if its doc moves between scopes.
+Gitignored, at the repo root. Holds the **identity** keys (`person`, `connected_scopes`, `agents` — written by the `connect-agent.sh` wizard) and, optionally, a **tools** block keyed by tool name with per-tool state (`wanted`, `env`, `verify`, `verified_at`) a **mounts** block keyed by mount name (`enabled`, `path` — [`mounts.md`](mounts.md)), a **software** block whose `auto_update` lets session starts update programs (§ Software versions), and a **budgets** block with this machine's `context_words` ([`scopes.md`](scopes.md) § Budgets). `connect-agent.sh` preserves the tools block when it rewrites identity, so a tool keeps its state even if its doc moves between scopes.
 
 ## Connecting a tool
 
@@ -38,6 +38,24 @@ Connecting is per-machine. To connect a tool, follow its doc's **Setup**, then r
 ## Adding a new tool
 
 Follow [`tools/README.md`](../../tools/README.md) § Adding a tool.
+
+## Software versions
+
+`software.json` is the lock file of the programs this exobrain relies on, each with the version it was tested with. The root's lists what everyone uses, starting from the programs the framework needs; a scope's lists what only that scope's tools and skills use, and applies where the scope is connected. `local/software.json` holds an entry that must stay private. `scripts/software.py` compares the machine with the lists, and the healthcheck names what is behind at session start.
+
+| Entry | For | `update` |
+|---|---|---|
+| `npm` | a global npm package | installs exactly that version |
+| `npx` | a package run through `npx` | pins it in the servers registered with mcporter, where that is used; a script or tool doc takes its name from `scripts/software.py spec <name>`, never a bare `npx <package>` |
+| `brew` | a Homebrew formula | upgrades to Homebrew's current version when older than the list, since Homebrew cannot install an exact one; without Homebrew it says to use the machine's package manager |
+
+An entry looks like `"<name>": {"npm": "<package>", "version": "1.2.3", "why": "<what fails before it>"}`; `why` is optional. `minimum` in place of `version` marks a requirement, which `lock` leaves alone. A program that is not installed is skipped, and a newer one is never downgraded.
+
+`scripts/software.py update` updates by hand. `scripts/software.py auto on` lets each session start do the npm and `npx` part in the background, on this machine only. It is off by default and the person's to turn on, since an install writes outside the repository. A session in a worktree installs nothing, because its list may not have been reviewed. Homebrew stays by hand, because one upgrade pulls in other formulae. An npm or `npx` release reaches a machine only through a change to the list, never as "latest": such a program may hold logins.
+
+To raise versions: `scripts/software.py upstream` names newer releases, npm ones once they have been out for a week. Read the changelog, install, run `skills/exobrain-tests/unit/run.sh` and the **Verify** steps of the tool docs that use the program, then `scripts/software.py lock` writes the installed versions into the lists; an `npx` version is edited by hand.
+
+Not listed: the agents themselves, which update on their own schedule, and Python, which the script runs on.
 
 ## Cross-references
 

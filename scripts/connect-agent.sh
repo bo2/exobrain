@@ -316,7 +316,7 @@ if [[ "$land_mark" != land ]]; then
     while read -r _lref lsha _rref _rsha; do
         [[ -n "$base" && -n "$lsha" && ! "$lsha" =~ ^0+$ ]] || continue
         while IFS= read -r -d '' p; do
-            if [[ "$p" =~ (^|/)(AGENTS|CLAUDE|CODEX|OPENCLAW)(\.[^/]*)?\.md$|(^|/)SKILL\.md$|(^|/)tools/[^/]+\.md$|^knowledge/[^/]+/README\.md$|^(scripts|skills)/|(^|/)(skills|crons)\.json$|^(scopes|skills\.schema|mounts|mounts\.schema|models|models\.schema)\.json$|^\.claude/settings\.json$ ]]; then
+            if [[ "$p" =~ (^|/)(AGENTS|CLAUDE|CODEX|OPENCLAW)(\.[^/]*)?\.md$|(^|/)SKILL\.md$|(^|/)tools/[^/]+\.md$|^knowledge/[^/]+/README\.md$|^(scripts|skills)/|(^|/)(skills|crons|software)\.json$|^(scopes|skills\.schema|mounts|mounts\.schema|models|models\.schema)\.json$|^\.claude/settings\.json$ ]]; then
                 gated+="  - $p"$'\n'
             fi
         done < <(git -C "$REPO_DIR" -c core.quotePath=false diff --name-only -z "$base...$lsha" 2>/dev/null)

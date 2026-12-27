@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # exobrain-healthcheck.sh — check that this checkout is wired and current for the
-# running agent. It detects these issues and SUGGESTS the fix; its one write is
-# deleting stale tmp/ scratch (below), and it never runs connect-agent.sh or pulls:
+# running agent. It detects these issues and SUGGESTS the fix; its own writes are
+# deleting stale tmp/ scratch and an update the person turned on (both below), and it
+# never runs connect-agent.sh or pulls:
 #
 #   - not connected  → suggest: scripts/connect-agent.sh <agent>
 #   - links stale    → suggest: scripts/connect-agent.sh <agent> --relink
@@ -14,6 +15,8 @@
 #   - compat shim past its removal date → name it; the fix is a change, not a command
 #     (the ledger: knowledge/exobrain/compat.md)
 #   - security findings needing a person → list them (scripts/security-findings.py)
+#   - a program older than software.json lists → name the command, or, where the person
+#     turned automatic updates on, start the update in the background (scripts/software.py)
 #   - scratch (tmp/ entries, _cache/ dirs) untouched for 30 days → delete a tmp/ entry
 #     (EXOBRAIN_SCRATCH_PRUNE=0 keeps it) and name it; name a _cache/ dir — a working
 #     copy is deleted with the work that needed it
@@ -119,6 +122,14 @@ security_report() {
     echo "⚠ $(head -1 <<<"$out") — needs attention:"
     sed '1d; s/^  /  - /' <<<"$out"
     echo "  Details: scripts/security-findings.py list"
+}
+
+# Programs older than software.json lists (scripts/software.py). Silent when all are
+# current; it starts an install only where software.auto_update is on.
+software_report() {
+    [[ -x "$here/scripts/software.py" ]] && command -v python3 >/dev/null || return 0
+    "$here/scripts/software.py" session-start 2>/dev/null
+    return 0
 }
 
 # Scratch past its session (knowledge/exobrain/entities.md § Synthesized, not raw: a
@@ -498,10 +509,11 @@ if [[ -f "$here/scripts/skills-registry.sh" ]] && command -v jq >/dev/null 2>&1 
 fi
 
 # Output — connection problems, the freshness advisory, mount notes, due compat shims,
-# security findings, stale scratch and an oversized context are
+# security findings, programs behind, stale scratch and an oversized context are
 # independent; print whichever fired, else (verbose) the all-clear.
 compat="$(compat_due_report)"
 security="$(security_report)"
+software="$(software_report)"
 scratch="$(scratch_report)"
 context="$(context_report)"
 
@@ -518,10 +530,11 @@ if [[ ${#mount_notes[@]} -gt 0 ]]; then
 fi
 [[ -n "$compat" ]] && echo "$compat"
 [[ -n "$security" ]] && echo "$security"
+[[ -n "$software" ]] && echo "$software"
 [[ -n "$scratch" ]] && echo "$scratch"
 [[ -n "$context" ]] && echo "$context"
 
-if [[ ${#problems[@]} -eq 0 && -z "$fresh" && ${#mount_notes[@]} -eq 0 && -z "$compat" && -z "$security" && -z "$scratch" && -z "$context" ]]; then
+if [[ ${#problems[@]} -eq 0 && -z "$fresh" && ${#mount_notes[@]} -eq 0 && -z "$compat" && -z "$security" && -z "$software" && -z "$scratch" && -z "$context" ]]; then
     $VERBOSE && echo "✓ exobrain: ${agents[*]} connected and linked ($here), trunk current ($MAIN)."
 else
     echo "$AGENT_LINE"
