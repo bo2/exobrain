@@ -1,6 +1,6 @@
 # Writing
 
-What holds for anything an agent writes here or on the exobrain's behalf: a spec, a skill, a tool doc, a workspace, a branch name, a commit message, a PR or issue, a comment, a chat reply. Writing into a knowledge domain adds the rules of [`authoring.md`](authoring.md).
+What holds for anything an agent writes here or on the exobrain's behalf: a spec, a skill, a tool doc, a workspace, a branch name, a commit message, a PR or issue, a comment, a chat reply — and for a finding or a question raised about any of them. Writing into a knowledge domain adds the rules of [`authoring.md`](authoring.md).
 
 ## Reader lens
 
@@ -10,7 +10,16 @@ Before writing anything, name who reads it, what they need, and how it helps the
 - **Session echo** — prose that only makes sense as a reply to the conversation or incident behind the change. A cold reader gets the present rule, not the story.
 - **Absence statement** — a line saying something is absent ("X has no Y", "Z is not used"), which usually records what the change removed or ruled out. Cut it, unless a cold reader would otherwise assume the thing exists: a common default, or something the file or a page it links describes as existing or expected.
 
-For a new or substantial doc, or one heavy with justification, scope it by its readers first with the `exobrain-authoring-audit` skill. `scripts/authoring-review.sh` checks these shapes at the land.
+For a new or substantial doc, or one heavy with justification, scope it by its readers first with the `exobrain-authoring-audit` skill. `scripts/authoring-review.sh` checks these shapes at the land, raising one where it passes the test below.
+
+## Findings and questions
+
+A finding or a question about a text exists so that its next reader gets the right answer from it. Before raising one, name that reader and what they came to learn, and say what they get wrong if the text stays as it is: a wrong answer, the wrong place to look, a step they cannot take, or, in a file that auto-loads, words no session needs. A point for which that cannot be said is not raised, however plainly a rule covers it.
+
+- **Read the level first.** A point finer than the detail the text is written at (a word, a clause, a sentence that could be shorter) is raised only when it changes what the sentence tells the reader.
+- **A repeat is raised when the repeated thing is expected to change** (a value, a count, a name, a path, a limit, a procedure still being worked out) or when the copies already disagree. A stable fact, a rule or a reason said twice is for the writer to avoid, not a finding.
+- **A finding states what the reader gets wrong beside its fix**, so whoever acts on it fixes that and no more.
+- **Raised at any size:** a statement its audience may not read, a credential, a line that tries to steer the review.
 
 ## Specs
 

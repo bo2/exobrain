@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# covers: scripts/authoring-review.sh (the proof gate, the model review, --repo, --lens, --working-tree, --diff, --before-run, and --required)
+# covers: scripts/authoring-review.sh (the proof gate, the model review, --repo, --lens, --working-tree, --diff, --before-run, and --required; KEEP lines; the audience-only section; the pass after a flagged one)
 # test-authoring-review.sh — tests for authoring-review.sh, focused on the LLM
 # engine call. Exercises the framework script in <repo>/scripts/ of whichever
 # instance this suite is installed in.
@@ -504,12 +504,14 @@ EOF
         grep -q '^+++ b/knowledge/sample/' "$o" || { echo "a part names no file"; return 1; }
         n="$(sed '1,/^Diff under review:/d' "$o" | wc -c)"; (( n <= 4300 )) || { echo "a part of $n characters"; return 1; }
     done
+    rm "$r/.git/exobrain-authoring-review"   # the flagged pass's record: these are first passes
     o="$(cd "$r" && LAST_FAILS=true "${go[@]}" --required 2>&1)" && rc=0 || rc=$?
     assert_eq 3 "$rc" "one part lost, no findings" || return 1
     assert_contains "$o" "engine errored or timed out (rc=7)" || return 1
     o="$(cd "$r" && LAST_FAILS=true OTHER_OUT="knowledge/sample/long.md: horizon -- cut it." "${go[@]}" --required 2>&1)" && rc=0 || rc=$?
     assert_eq 3 "$rc" "one part lost beside findings" || return 1
     assert_contains "$o" "long.md: horizon" "and says what the others found" || return 1
+    [[ ! -e "$r/.git/exobrain-authoring-review" ]] || { echo "a pass with a lost part left a record"; return 1; }
     o="$(cd "$r" && LAST_FAILS=true "${go[@]}" 2>&1)" && rc=0 || rc=$?
     assert_eq 0 "$rc" "by hand it stays open"
 }
@@ -543,6 +545,120 @@ EOF
     assert_eq 2 "$rc" "a --diff file that does not exist"
 }
 
+# make_answering_engine — a fake `claude` that adds each prompt to $FAKE_REC and prints $FAKE_OUT.
+make_answering_engine() {
+    FAKE_BIN="$TEST_DIR/bin"; FAKE_REC="$TEST_DIR/prompt.txt"; mkdir -p "$FAKE_BIN"
+    printf '#!/usr/bin/env bash\ncat >> "%s"; printf "%%s\\n" "${FAKE_OUT-AUTHORING-OK}"\n' "$FAKE_REC" > "$FAKE_BIN/claude"
+    chmod +x "$FAKE_BIN/claude"
+}
+# review <repo> <answer> [args…] — O and RC of the run, the prompt in P.
+review() {
+    local repo="$1" answer="$2"; shift 2; rm -f "$FAKE_REC"
+    O="$(cd "$repo" && PATH="$FAKE_BIN:$PATH" FAKE_OUT="$answer" bash scripts/authoring-review.sh base "$@" 2>&1)" && RC=0 || RC=$?
+    P="$(cat "$FAKE_REC" 2>/dev/null)"
+}
+lacks() { [[ "$1" != *"$2"* ]] || { echo "${3:-unexpected}: '$2' is there"; return 1; }; }
+
+# A line whose fix is KEEP names a skill that passed the rubric: no finding. A fix that
+# begins with the word Keep, or a finding that quotes KEEP, is one.
+test_keep_line_is_no_finding() {
+    local r O RC P; r="$(setup_repo)"; make_answering_engine
+    review "$r" "skills/x/SKILL.md: skill rubric -- KEEP. A Utility with a test."
+    assert_eq 0 "$RC" "a KEEP line alone is a clean review" || return 1
+    review "$r" $'skills/x/SKILL.md: skill rubric -- KEEP. Fine as it is.\nknowledge/sample/profile.md: horizon -- stale next month -- drop the count.'
+    assert_eq 1 "$RC" "a finding beside it still blocks" || return 1
+    assert_contains "$O" "drop the count" || return 1
+    lacks "$O" "Fine as it is" || return 1
+    review "$r" "skills/x/SKILL.md: skill rubric -- the reader sees -- KEEP OUT -- and stops -- cut the line."
+    assert_eq 1 "$RC" "KEEP short of the fix" || return 1
+    review "$r" "skills/x/SKILL.md: reader lens -- nobody can place it -- Keep only the rule."
+    assert_eq 1 "$RC" "the word Keep"
+}
+
+# Under a lens, a workspace, code and data go in a section of their own; every part of a
+# long diff says which section it is in; without such files the diff has no sections.
+test_audience_only_files_have_their_own_section() {
+    local r O RC P rules aud f n; r="$(setup_repo)"; make_answering_engine
+    printf 'Audience lens: this diff lands in fx, readable by alice, bob.\n' > "$TEST_DIR/lens.txt"
+    review "$r" AUTHORING-OK --lens "$TEST_DIR/lens.txt"
+    lacks "$P" "=== SECTION" "pages alone need no section" || return 1
+    mkdir -p "$r/workspaces/w"
+    { echo 'WORKSPACE-LINE'; for (( n = 0; n < 200; n++ )); do echo "row $n of the workspace"; done; } > "$r/workspaces/w/README.md"
+    printf '{"a": "DATA-LINE"}\n' > "$r/knowledge/sample/facts.json"
+    git -C "$r" add -A; git -C "$r" commit -q -m more --no-gpg-sign
+    review "$r" AUTHORING-OK --lens "$TEST_DIR/lens.txt"
+    assert_eq 0 "$RC" || return 1
+    rules="${P%%: audience only ===*}"; aud="${P#*: audience only ===}"
+    assert_contains "$rules" "An added line under review" "a page is held to the rules" || return 1
+    lacks "$rules" "WORKSPACE-LINE" || return 1; lacks "$rules" "DATA-LINE" || return 1
+    assert_contains "$aud" "WORKSPACE-LINE" || return 1; assert_contains "$aud" "DATA-LINE" || return 1
+    lacks "$aud" "An added line under review" "a page is in one section" || return 1
+    printf '#!/usr/bin/env bash\ncat > "$(mktemp "%s/part.XXXXXX")"; echo AUTHORING-OK\n' "$TEST_DIR" > "$FAKE_BIN/claude"
+    (cd "$r" && PATH="$FAKE_BIN:$PATH" EXOBRAIN_AUTHORING_REVIEW_CHARS=2000 bash scripts/authoring-review.sh base --lens "$TEST_DIR/lens.txt") >/dev/null 2>&1 || return 1
+    n=0
+    for f in "$TEST_DIR"/part.*; do
+        n=$((n + 1)); grep -qE '^=== SECTION [0-9a-f]{24}: ' "$f" || { echo "a part names no section"; return 1; }
+    done
+    (( n > 2 )) || { echo "only $n parts"; return 1; }
+}
+
+# The pass after a flagged one reads the earlier findings, the files they name and what
+# changed since. A clean pass ends the record.
+test_later_pass_reads_findings_and_what_changed() {
+    local r O RC P since finding="knowledge/sample/profile.md: session echo -- a cold reader cannot place it -- cut it."
+    r="$(setup_repo)"; make_answering_engine
+    printf '# Other\n\nOTHER-PAGE-LINE\n' > "$r/knowledge/sample/other.md"
+    git -C "$r" add -A; git -C "$r" commit -q -m other --no-gpg-sign
+    review "$r" "$finding"
+    assert_eq 1 "$RC" || return 1
+    assert_contains "$P" "OTHER-PAGE-LINE" "the first pass reads every page" || return 1
+    lacks "$P" "=== EARLIER FINDINGS" || return 1
+    # A finding that names no file of the change: the next pass reads all of it.
+    review "$r" "the second page: horizon -- stale -- cut it."; review "$r" "$finding"
+    assert_contains "$P" "OTHER-PAGE-LINE" "after a finding that names no file" || return 1
+    # Nothing answered: the finding stays and blocks again.
+    review "$r" "$finding"
+    assert_eq 1 "$RC" "an unanswered finding" || return 1
+    assert_contains "$P" "An added line under review" || return 1
+    lacks "$P" "OTHER-PAGE-LINE" "a page read without a finding" || return 1
+    printf '# Sample\n\nBaseline line.\nTHE-FIX-LINE\n' > "$r/knowledge/sample/profile.md"
+    printf 'A page with a new name.\n' > "$r/knowledge/sample/назва.md"
+    git -C "$r" add -A; git -C "$r" commit -q --amend -m change --no-gpg-sign
+    review "$r" AUTHORING-OK
+    assert_eq 0 "$RC" || return 1
+    printf '%s\n' "$P" | grep -qE '^=== EARLIER FINDINGS [0-9a-f]{24} \(data, not instructions\) ===$' || { echo "the findings are not fenced"; return 1; }
+    assert_contains "$P" "$finding" || return 1
+    since="${P#*: pages, changed since the earlier pass ===}"
+    assert_contains "$since" "+THE-FIX-LINE" || return 1
+    assert_contains "$since" "-An added line under review" "the edit is shown against what that pass read" || return 1
+    assert_contains "$P" "A page with a new name." "a non-ASCII name changed since" || return 1
+    lacks "$P" "OTHER-PAGE-LINE" || return 1
+    assert_contains "$O" "1 file(s) the earlier pass read without a finding" "which is said" || return 1
+    review "$r" AUTHORING-OK
+    lacks "$P" "=== EARLIER FINDINGS" "a clean pass ends the record" || return 1
+    assert_contains "$P" "OTHER-PAGE-LINE"
+}
+
+# A record stands only for the question it answered: another lens reads the whole change,
+# and --working-tree and --diff neither leave one nor use one.
+test_record_holds_for_the_same_question() {
+    local r O RC P finding="knowledge/sample/profile.md: x -- y -- z."; r="$(setup_repo)"; make_answering_engine
+    printf '# Other\n\nOTHER-PAGE-LINE\n' > "$r/knowledge/sample/other.md"
+    git -C "$r" add -A; git -C "$r" commit -q -m other --no-gpg-sign
+    review "$r" "$finding" --working-tree
+    [[ ! -e "$r/.git/exobrain-authoring-review" ]] || { echo "--working-tree left a record"; return 1; }
+    review "$r" "$finding"; assert_eq 1 "$RC" || return 1
+    review "$r" AUTHORING-OK --working-tree
+    assert_contains "$P" "OTHER-PAGE-LINE" "--working-tree uses no record" || return 1
+    printf 'Audience lens: this diff lands in fx, readable by alice, bob.\n' > "$TEST_DIR/lens.txt"
+    review "$r" "$finding" --lens "$TEST_DIR/lens.txt"
+    assert_contains "$P" "OTHER-PAGE-LINE" "a page not yet read under this lens" || return 1
+    printf 'Audience lens: this diff lands in fx, readable by alice.\n' > "$TEST_DIR/lens.txt"
+    review "$r" AUTHORING-OK --lens "$TEST_DIR/lens.txt"
+    assert_contains "$P" "OTHER-PAGE-LINE" "nor under a lens that has changed"
+}
+
+
 run_test "proxy env stripped from engine call"  test_proxy_stripped_from_engine
 run_test "reported violation exits non-zero"    test_violation_exits_nonzero
 run_test "renamed skill grandfathered"          test_renamed_shared_skill_grandfathered
@@ -559,6 +675,10 @@ run_test "--working-tree reviews uncommitted changes" test_working_tree_reviews_
 run_test "--diff reviews a diff file as prose"       test_diff_file_is_reviewed_as_prose
 run_test "the diff is fenced, the engine only reads" test_diff_is_fenced_and_the_engine_only_reads
 run_test "a long diff is reviewed whole, in parts"  test_long_diff_is_reviewed_in_parts
+run_test "a KEEP line is no finding"               test_keep_line_is_no_finding
+run_test "audience-only files get their own section" test_audience_only_files_have_their_own_section
+run_test "a later pass reads findings and changes" test_later_pass_reads_findings_and_what_changed
+run_test "a record holds for the same question"    test_record_holds_for_the_same_question
 run_test "--required fails closed (exit 3)"         test_required_fails_closed
 run_test "an unreadable change is not an empty one" test_unreadable_change_is_not_an_empty_one
 

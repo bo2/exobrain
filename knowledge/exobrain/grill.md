@@ -12,6 +12,7 @@ Shared *correct* understanding. An interview that politely records every answer 
 
 A human question is the most expensive resource in the session; spend it only where it's irreplaceable. Classify every open item before asking anything:
 
+- **Immaterial** — whichever way it is answered, no reader of the target does anything differently ([`writing.md`](writing.md) § Findings and questions). Drop it: it is neither asked nor listed.
 - **Discoverable** — answerable from code, docs, or the cited source the item points at. Look it up, cite it in the target's style, close it.
 - **Conventional / low-risk** — covered by an established convention or a reversible default. Decide it, and batch into a numbered decision list the human can veto by number.
 - **Human judgment** — taste, history, intent, risk tolerance, a genuine trade-off. Only these reach the interview.
