@@ -65,7 +65,7 @@ A weakness in this instance's own setup you notice while working — a credentia
 
 ## Conventions
 
-- `AGENTS.md` never sits inside `knowledge/` or `workspaces/`. Other Markdown is lowercase kebab-case, recognized names (`README.md`) aside.
+- `AGENTS.md` never sits inside `knowledge/` or `workspaces/`. Other Markdown is lowercase kebab-case, recognized names (`README.md`) aside; a request that names a file otherwise still gets the kebab-case name, since the validator refuses the other, and the reply says so.
 - No machine-specific absolute paths — write `~/…` or an env var.
 - A change carried up into the seed or any shared scope is re-synthesized without the source's org, hostnames, ticket prefixes, usernames, or private names (`knowledge/exobrain/propagation.md` → Provenance hygiene).
 - Verify a script before running it — confirm its path and type by searching the repo, don't infer. Agent-specific scripts are named `<name>.<agent>.sh`.

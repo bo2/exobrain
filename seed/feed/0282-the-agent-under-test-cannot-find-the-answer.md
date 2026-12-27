@@ -4,7 +4,7 @@ title: Keep the cases, their names and the expected answers from the agent under
 date: 2026-12-27
 tags: [behavior-tests, ab, harness]
 touches_invariant: false
-files: [skills/exobrain-tests/behavior/run.sh, skills/exobrain-tests/behavior/lib/provision.sh, skills/exobrain-tests/behavior/lib/invoke.sh, skills/exobrain-tests/behavior/lib/check-helpers.sh, skills/exobrain-tests/SKILL.md, skills/exobrain-tests/unit/test-behavior-runner.sh, skills/exobrain-ab/scripts/run.sh, skills/exobrain-ab/scripts/run_one.sh, skills/exobrain-ab/SKILL.md, skills/exobrain-ab/tests/unit/test-exobrain-ab.sh]
+files: [AGENTS.md, skills/exobrain-tests/behavior/run.sh, skills/exobrain-tests/behavior/lib/provision.sh, skills/exobrain-tests/behavior/lib/invoke.sh, skills/exobrain-tests/behavior/lib/check-helpers.sh, skills/exobrain-tests/SKILL.md, skills/exobrain-tests/unit/test-behavior-runner.sh, skills/exobrain-ab/scripts/run.sh, skills/exobrain-ab/scripts/run_one.sh, skills/exobrain-ab/SKILL.md, skills/exobrain-ab/tests/unit/test-exobrain-ab.sh]
 ---
 
 ## Problem
@@ -30,6 +30,8 @@ the A/B arm and the grading patterns.
 
 - Run every case again after adopting: one that passed because its folder named the rule
   starts to fail, and the rule it covers is what needs the work.
+  Here that was the file-name convention: asked for an uppercase name, the agent kept it.
+  The convention in `AGENTS.md` now covers a request that names a file otherwise.
 - A check or an `env.sh` that reads the agent or the case from the run directory's path
   needs changing. `CASE_DIR` is set in `env.sh` but not exported: a fake that needs it gets
   its own variable.
