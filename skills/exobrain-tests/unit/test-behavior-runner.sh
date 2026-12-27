@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# covers: skills/exobrain-tests/behavior/run.sh (the record of what a run tested and what each case covers, which the land's gate reads, skill cases beside their skill, --scope wiring, per-case env.sh and permission mode, the stub PATH under codex, the model each case runs on, --parallel, a failed setup or agent session reported as ERROR, and the authoring review run first)
+# covers: skills/exobrain-tests/behavior/run.sh (the record of what a run tested and what each case covers, which the land's gate reads, skill cases beside their skill, --scope wiring, per-case env.sh and permission mode, the stub PATH under codex, the model each case runs on, --parallel, a failed setup or agent session reported as ERROR, no case or answer in the agent's copy, path or environment, and the authoring review run first)
 # test-behavior-runner.sh — tests for the behavior suite's runner
 # (skills/exobrain-tests/behavior/run.sh): the record of what a run tested, which
 # land.sh reads to decide whether a spec change is verified, --scope wiring, a
@@ -144,6 +144,45 @@ test_working_tree_run_records_the_working_tree() {
     assert_eq " M AGENTS.md" "$(git -C "$INST" status --porcelain)" "the staging area was never touched"
 }
 
+# The agent must not find a case, a task file or a run record in its copy, in the files
+# or in git history; the unit tests and the rest of a skill stay.
+test_the_copy_holds_no_case_or_answer() {
+    setup_instance
+    mkdir -p "$INST/skills/k/tests/ab" "$INST/skills/k/tests/unit"
+    add_case "$INST/skills/k/tests/behavior" skill-case; chmod +x "$INST/skills/k/tests/behavior/skill-case/check.sh"
+    echo ANSWER > "$INST/skills/k/tests/behavior/skill-case/rubric.md"
+    echo ANSWER > "$INST/skills/k/tests/ab/tasks.sh"; echo ANSWER > "$INST/skills/k/tests/behavior-test-runs.md"
+    echo keep > "$INST/skills/k/tests/unit/test-x.sh"; echo keep > "$INST/skills/k/SKILL.md"
+    git -C "$INST" add -A; git -C "$INST" -c user.email=t@t.test -c user.name=t commit -q -m "Add answers"
+    local mode copy left
+    for mode in "" --working-tree; do
+        runner --cases global-case --keep $mode >/dev/null 2>&1 || { echo "run failed ($mode)"; return 1; }
+        copy="$(ls -d "$INST"/tmp/test-runs/*/claude/global-case/run-1/sandbox/instance)"
+        left="$(cd "$copy" && { find . -path ./.git -prune -o -type f -print; git log --all --name-only --format=; } \
+            | grep -E '(^|/)tests/(behavior|ab)(/|$)|behavior/cases|behavior-test-runs')"
+        assert_eq "" "$left" "left in the copy $mode" || return 1
+        [[ -f "$copy/skills/k/tests/unit/test-x.sh" && -f "$copy/skills/k/SKILL.md" ]] || { echo "too much was removed"; return 1; }
+        rm -rf "$INST/tmp/test-runs"
+    done
+    [[ -f "$INST/skills/k/tests/behavior/skill-case/rubric.md" ]] || { echo "the checkout itself was stripped"; return 1; }
+}
+
+# A case's name can state what it expects, so neither the path the agent works in nor
+# its environment carries it; the check still learns the case and the agent.
+test_the_agent_cannot_read_the_case_name() {
+    setup_instance
+    local d="$INST/skills/exobrain-tests/behavior/cases/global-case"
+    printf '[[ "$CASE_DIR" == */global-case ]] || exit 3\n' > "$d/env.sh"
+    printf '#!/usr/bin/env bash\necho "$AGENT_UNDER_TEST $(basename "$CASE_DIR")" > "%s/check-env"\n' "$TEST_DIR" > "$d/check.sh"
+    printf '#!/usr/bin/env bash\n[[ "${1:-}" == --version ]] && { echo fake; exit 0; }\n{ pwd; env; } > "%s/agent-env"; ls -a .. > "%s/beside"; cat >/dev/null; echo ok\n' \
+        "$TEST_DIR" "$TEST_DIR" > "$FAKE_BIN/claude"
+    CASE_DIR=inherited/global-case EXOBRAIN_SKIP_AUTHORING_REVIEW=1 runner --cases global-case >/dev/null 2>&1 || { echo "run failed"; return 1; }
+    assert_eq "" "$(grep -E 'global-case|EXOBRAIN_SKIP_AUTHORING_REVIEW' "$TEST_DIR/agent-env")" "the agent's path and environment" || return 1
+    assert_eq "instance" "$(grep -v '^\.*$' "$TEST_DIR/beside")" "only the copy in its directory" || return 1
+    assert_eq "claude global-case" "$(cat "$TEST_DIR/check-env")" "what the check is told" || return 1
+    assert_eq "" "$(ls "$INST"/tmp/test-runs/*/copies)" "the copy is removed without --keep"
+}
+
 test_scope_wires_every_copy_and_records_the_leaf() {
     setup_instance
     local out; out="$(runner --scope ./people/p/hosts/h/ --cases global-case,person-case 2>&1)" || { echo "$out"; return 1; }
@@ -222,7 +261,7 @@ test_case_env_reaches_the_engine() {
     printf 'export CASE_MARK="$(basename "$CASE_DIR"):$(basename "$INSTANCE_DIR"):$(basename "$RUN_DIR")"\n' > "$d/env.sh"
     git -C "$INST" add -A; git -C "$INST" -c user.email=t@t.test -c user.name=t commit -q -m "Add env.sh"
     runner --cases global-case,shadowed >/dev/null 2>&1 || return 1
-    assert_contains "$(sed -n 1p "$TEST_DIR/claude-calls")" "CASE_MARK=global-case:instance:run-1" || return 1
+    assert_contains "$(sed -n 1p "$TEST_DIR/claude-calls")" "CASE_MARK=global-case:instance:" || return 1
     [[ "$(sed -n 2p "$TEST_DIR/claude-calls")" == *"CASE_MARK=" ]] || { echo "env.sh leaked into the next case"; return 1; }
 }
 
@@ -388,6 +427,8 @@ command -v jq >/dev/null || { echo "jq not on PATH" >&2; exit 2; }
 
 run_test run_records_what_it_tested                 test_run_records_what_it_tested
 run_test working_tree_run_records_the_working_tree  test_working_tree_run_records_the_working_tree
+run_test the_copy_holds_no_case_or_answer test_the_copy_holds_no_case_or_answer
+run_test the_agent_cannot_read_the_case_name test_the_agent_cannot_read_the_case_name
 run_test scope_wires_every_copy_and_records_the_leaf test_scope_wires_every_copy_and_records_the_leaf
 run_test scope_adds_its_chain_cases_innermost_wins  test_scope_adds_its_chain_cases_innermost_wins
 run_test each_case_records_what_it_covers           test_each_case_records_what_it_covers

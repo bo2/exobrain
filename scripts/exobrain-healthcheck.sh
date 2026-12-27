@@ -6,7 +6,7 @@
 #
 #   - not connected  → suggest: scripts/connect-agent.sh <agent>
 #   - links stale    → suggest: scripts/connect-agent.sh <agent> --relink
-#     (Codex's links in a worktree: scripts/link-worktree.sh, run inside it)
+#     (Claude's or Codex's links in a worktree: scripts/link-worktree.sh, run inside it)
 #   - a worktree without the main checkout's .env or .exobrain.json
 #     → suggest: scripts/link-worktree.sh, run inside it
 #   - trunk behind   → suggest: git pull --ff-only (in the main checkout)
@@ -27,8 +27,9 @@
 # zone and the UTC time beside it. Output that reports anything closes with one line
 # telling the agent what to do with it.
 #
-# Connection markers and trunk freshness come from the main checkout. Codex
-# surfaces and skills are checked in the active checkout, including a worktree.
+# Connection markers and trunk freshness come from the main checkout. Claude's and
+# Codex's surfaces and skills are checked in the active checkout, a worktree included,
+# since that is where a session started there reads them.
 #
 # Usage:
 #   scripts/exobrain-healthcheck.sh [claude|codex|openclaw] [-v]
@@ -73,24 +74,18 @@ connected() {
     esac
 }
 
-# Where connect-agent.sh links skills/sidecars for each agent.
+# Where each agent reads its linked skills and, for Claude, its generated context: the
+# active checkout, except OpenClaw's, which is its own workspace.
 target_dir() {
     case "$1" in
-        claude)   printf '%s' "$MAIN/.claude" ;;
+        claude)   printf '%s' "$here/.claude" ;;
         codex)    printf '%s' "$here/.agents" ;;
         openclaw) printf '%s' "${OPENCLAW_WORKSPACE:-$HOME/.openclaw/workspace}" ;;
     esac
 }
 
-# Where connect-agent.sh links skills — Codex uses repo-local .agents/skills; the
-# others use <target_dir>/skills. (Codex resolves skills at the repo root, so the
-# stale-link scan must look there, not under ~/.codex.)
-skills_dir() {
-    case "$1" in
-        codex) printf '%s' "$here/.agents/skills" ;;
-        *)     printf '%s' "$(target_dir "$1")/skills" ;;
-    esac
-}
+# Where connect-agent.sh links skills.
+skills_dir() { printf '%s' "$(target_dir "$1")/skills"; }
 
 # Compatibility shims past their removal date (knowledge/exobrain/compat.md § Ledger).
 # Reads this checkout, not $MAIN: the ledger is tracked content, which a worktree
@@ -253,54 +248,61 @@ context_report() {
 problems=()
 
 # links_fix <agent> — the command that repairs the agent's links: the connector, or
-# the worktree linker for Codex in a worktree, whose links are the worktree's own.
+# the worktree linker in a worktree, whose links are its own.
 links_fix() {
-    if [[ "$1" == codex && "$here" != "$MAIN" ]]; then
+    if [[ "$1" != openclaw && "$here" != "$MAIN" ]]; then
         printf '%s' "run: cd \"$here\" && scripts/link-worktree.sh"
     else
         printf '%s' "run: scripts/connect-agent.sh $1 --relink"
     fi
 }
 
-check_codex_surface() {
-    local config="$here/.exobrain.json" fix leaves_text leaf resolved row name scope owner tier suffix skill
+# check_surface <claude|codex> — what the agent loads from the active checkout: its
+# generated context (for Claude, .claude/CLAUDE.md and every file it imports) and a
+# real skills directory holding every always-tier skill. A worktree made without
+# link-worktree.sh has none of it. One line per agent names all that is missing.
+check_surface() {
+    local agent="$1" config="$here/.exobrain.json" files f missing="" dir parent
+    local leaves_text leaf resolved row name scope owner tier suffix
     local leaves=()
     [[ -f "$config" ]] || config="$MAIN/.exobrain.json"
-    fix="$(links_fix codex)"
-    [[ -s "$here/AGENTS.override.md" ]] || \
-        problems+=("codex: missing or empty AGENTS.override.md in $here — $fix")
-    [[ -d "$here/.agents/skills" ]] || \
-        problems+=("codex: missing skills directory in $here — $fix")
-    if [[ -L "$here/.agents" || -L "$here/.agents/skills" ]]; then
-        problems+=("codex: skills parent must be a real directory in $here; link individual skill folders")
+    case "$agent" in
+        claude) files=".claude/CLAUDE.md $(sed -n 's/^@\([^/~[:space:]][^[:space:]]*\)[[:space:]]*$/.claude\/\1/p' "$MAIN/.claude/CLAUDE.md" 2>/dev/null | tr '\n' ' ')" ;;
+        codex)  files="AGENTS.override.md" ;;
+    esac
+    dir="$(skills_dir "$agent")"; parent="$(dirname "$dir")"
+    for f in $files; do [[ -s "$here/$f" ]] || missing+=", $f"; done
+    [[ -d "$dir" ]] || missing+=", ${dir#"$here"/}/"
+    if [[ -L "$parent" || -L "$dir" ]]; then
+        problems+=("$agent: skills parent must be a real directory in $here; link individual skill folders")
     fi
     if ! command -v jq >/dev/null 2>&1; then
-        problems+=("codex: cannot verify expected skills without jq")
-        return
+        problems+=("$agent: cannot verify expected skills without jq")
+    elif ! leaves_text="$(jq -r '(.connected_scopes // [])[]' "$config" 2>/dev/null)"; then
+        problems+=("$agent: cannot read connected scopes from $config")
+    else
+        while IFS= read -r leaf; do
+            [[ -z "$leaf" ]] || leaves+=("$leaf")
+        done <<< "$leaves_text"
+        source "$here/scripts/skills-registry.sh"
+        if ! resolved="$(skills_resolve "$here" "$agent" ${leaves[@]+"${leaves[@]}"})"; then
+            problems+=("$agent: cannot resolve expected skills in $here")
+            resolved=""
+        fi
+        while IFS= read -r row; do
+            [[ -n "$row" ]] || continue
+            name="${row%%$'\t'*}"; row="${row#*$'\t'}"
+            scope="${row%%$'\t'*}"; row="${row#*$'\t'}"
+            owner="${row%%$'\t'*}"; row="${row#*$'\t'}"
+            tier="${row%%$'\t'*}"
+            # A fetched skill may be missing for want of network, which a connect
+            # tolerates too.
+            [[ "$tier" == always && "$scope" != external ]] || continue
+            suffix="$(skills_link_suffix "$scope" "$owner")"
+            [[ -s "$dir/${name}${suffix:+.$suffix}/SKILL.md" ]] || missing+=", skill $name"
+        done <<< "$resolved"
     fi
-    if ! leaves_text="$(jq -r '(.connected_scopes // [])[]' "$config" 2>/dev/null)"; then
-        problems+=("codex: cannot read connected scopes from $config")
-        return
-    fi
-    while IFS= read -r leaf; do
-        [[ -z "$leaf" ]] || leaves+=("$leaf")
-    done <<< "$leaves_text"
-    source "$here/scripts/skills-registry.sh"
-    if ! resolved="$(skills_resolve "$here" codex ${leaves[@]+"${leaves[@]}"})"; then
-        problems+=("codex: cannot resolve expected skills in $here")
-        return
-    fi
-    while IFS= read -r row; do
-        [[ -n "$row" ]] || continue
-        name="${row%%$'\t'*}"; row="${row#*$'\t'}"
-        scope="${row%%$'\t'*}"; row="${row#*$'\t'}"
-        owner="${row%%$'\t'*}"; row="${row#*$'\t'}"
-        tier="${row%%$'\t'*}"
-        [[ "$tier" == always ]] || continue
-        suffix="$(skills_link_suffix "$scope" "$owner")"
-        skill="$here/.agents/skills/${name}${suffix:+.$suffix}/SKILL.md"
-        [[ -s "$skill" ]] || problems+=("codex: missing skill $name in $here — $fix")
-    done <<< "$resolved"
+    [[ -z "$missing" ]] || problems+=("$agent: missing in $here: ${missing#, } — $(links_fix "$agent")")
 }
 
 # 0. The person's clock. An agent's context carries the date but not the time or the
@@ -371,7 +373,7 @@ for a in ${agents[@]+"${agents[@]}"}; do
         continue
     fi
     td="$(target_dir "$a")"
-    [[ "$a" != codex ]] || check_codex_surface
+    [[ "$a" == openclaw ]] || check_surface "$a"
     # Dangling symlinks among the linked skills/sidecars = stale links (a
     # skills.json change without a relink, a moved source, a partial relink).
     broken="$(find -L "$(skills_dir "$a")" "$td" -maxdepth 1 -type l 2>/dev/null | wc -l | tr -d ' ')"

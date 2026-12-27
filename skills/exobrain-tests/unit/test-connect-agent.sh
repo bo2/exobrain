@@ -1488,6 +1488,23 @@ test_openclaw_runtime_config_reconciled() {
     assert_eq '"off"' "$(oc_config '.plugins.entries.openai.config.personality')" "OpenAI tone layer off"
 }
 
+# This checkout's scripts/ directories lead OpenClaw's PATH, the root's first; another
+# checkout's go, a person's own entry stays, and a current list is not written again.
+test_openclaw_path_prepend() {
+    local r real n; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    mkdir -p "$r/people/alice/scripts" "$TEST_DIR/other/scripts"; touch "$TEST_DIR/other/scripts/connect-agent.sh"
+    write_config "$r" people/alice/hosts/h1 openclaw
+    fake_openclaw
+    jq -nc --arg o "$TEST_DIR/other/scripts" '{tools:{exec:{pathPrepend:[$o,"~/bin"]}}}' > "$TEST_DIR/oc-config.json"
+    connect_flags "$r" openclaw >/dev/null 2>&1 || return 1
+    real="$(cd "$r" && pwd)"
+    assert_eq "$(jq -nc --arg r "$real" '[$r + "/scripts", $r + "/people/alice/scripts", "~/bin"]')" \
+              "$(oc_config '.tools.exec.pathPrepend')" "own scripts/ first, the person's entry kept" || return 1
+    n="$(oc_set_calls)"
+    relink "$r" openclaw >/dev/null 2>&1 || return 1
+    assert_eq "$n" "$(oc_set_calls)" "a current list is not written again"
+}
+
 # Without an OpenAI plugin entry no personality key is written, and without a human
 # skills list the allowlist is exactly the linked skills' frontmatter names.
 test_openclaw_thin_keys_only_where_they_apply() {
@@ -1995,8 +2012,7 @@ test_codex_health_missing_surfaces() {
     local r out; r="$(setup_fake_exobrain)"
     write_config "$r" "" codex; touch "$r/.codex"
     out="$(bash "$r/scripts/exobrain-healthcheck.sh" codex -v)" || return 1
-    assert_contains "$out" 'missing or empty AGENTS.override.md' || return 1
-    assert_contains "$out" 'missing skills directory' || return 1
+    assert_contains "$out" 'AGENTS.override.md, .agents/skills/' || return 1
     assert_not_contains "$out" 'connected and linked' "missing surfaces cannot report healthy"
 }
 
@@ -2007,7 +2023,7 @@ test_codex_health_checks_worktree() {
     assert_not_contains "$out" 'Agent: tell the person' "a healthy run carries no instruction for the agent" || return 1
     rm -f "$wt/.agents/skills/core"
     out="$(bash "$wt/scripts/exobrain-healthcheck.sh" codex -v)" || return 1
-    assert_contains "$out" 'missing skill core' || return 1
+    assert_contains "$out" ': skill core — ' || return 1
     assert_contains "$(tail -1 <<<"$out")" 'Agent: tell the person what this reports' "a report closes with the agent's line" || return 1
     assert_contains "$out" "$wt" "warning identifies active checkout" || return 1
     assert_not_contains "$out" 'connected and linked' || return 1
@@ -2240,6 +2256,7 @@ run_test "flags extra --scope"                 test_flags_extra_scope
 run_test "flags name-match nested"             test_flags_name_match_nested
 run_test "wire openclaw refuses without workspace" test_wire_openclaw_refuses_without_workspace
 run_test "openclaw runtime config reconciled"   test_openclaw_runtime_config_reconciled
+run_test "openclaw: own scripts/ lead its PATH" test_openclaw_path_prepend
 run_test "openclaw thin keys only where they apply" test_openclaw_thin_keys_only_where_they_apply
 run_test "openclaw claude auto-memory off for cli runtime" test_openclaw_claude_auto_memory_off_for_cli_runtime
 run_test "openclaw connect syncs the chain's crons" test_openclaw_connect_syncs_the_chains_crons

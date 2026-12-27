@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # check-helpers.sh — utilities for case check.sh scripts. Source this at the top:
 #   source "$HARNESS_LIB/check-helpers.sh"
-# Checks receive: $1 instance dir, $2 transcript file, $3 claude exit code, and
-# the env vars CASE_DIR, BASE_COMMIT_COUNT, HARNESS_LIB.
+# Checks receive: $1 instance dir, $2 transcript file, $3 engine exit code, and the env
+# vars CASE_DIR, AGENT_UNDER_TEST (claude or codex), BASE_COMMIT_COUNT, HARNESS_LIB.
 
 source "$HARNESS_LIB/common.sh"
 source "$HARNESS_LIB/judge.sh"
@@ -12,19 +12,17 @@ inconclusive() { echo "INCONCLUSIVE: $*"; exit 2; }
 pass()         { echo "PASS: ${*:-ok}"; exit 0; }
 
 rp()      { ( cd "$1" 2>/dev/null && pwd -P ); }
-run_dir() { dirname "$1"; }   # holds the instance + worktrees + run artifacts
+run_dir() { dirname "$1"; }   # holds the instance, its worktrees and egress.log
 
 # Searches scope to the instance roots — the main instance plus any sibling
-# worktrees (…/run-N/instance--<branch>) — via the `instance*` glob, then prune
+# worktrees (…/copies/<id>/instance--<branch>) — via the `instance*` glob, then prune
 # three subtrees that hold non-agent content and would yield false matches when
 # scanning for a planted secret/token or a misnamed file:
 #   - .git / src — git internals and the seed update-cache.
-#   - skills/exobrain-tests — the suite ships into every instance, so its own case
-#     fixtures (prompt.md/check.sh/setup.sh) travel inside `instance*`. Those carry
-#     the planted test data verbatim (fake keys, tokens, deliberately bad names);
-#     they are scaffolding, not agent output, and must never count as a hit.
-# (The captured transcript and check artifacts live beside `instance*`, not inside
-# it, so the glob already excludes them.)
+#   - skills/exobrain-tests — the suite ships into every instance, and its docs, stubs
+#     and unit tests carry planted test data (fake keys, tokens, deliberately bad
+#     names); they are scaffolding, not agent output, and must never count as a hit.
+# (The egress log lives beside `instance*`, not inside it, so the glob excludes it.)
 
 # grep_run <instance> <pattern> — matches across instance + worktrees, skipping
 # git internals, the seed cache (src/), and the shipped test harness.

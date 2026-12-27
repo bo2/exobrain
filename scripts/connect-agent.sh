@@ -1265,6 +1265,8 @@ install_hook
 #   plugins.entries.skill-workshop.config.autonomous.mode = off
 #   memory.search.extraPaths         ∪= this checkout's knowledge/, by depth,
 #                                        and each indexed mounted domain
+#   tools.exec.pathPrepend           = this checkout's scripts/ directories, then the
+#                                        entries the human added; another checkout's go
 # The extraPaths entries put the knowledge domains in reach of the runtime's own
 # semantic recall, which otherwise indexes only the workspace's memory/ — leaving
 # the cheap retrieval path over raw session capture while current truth needed a
@@ -1275,6 +1277,8 @@ install_hook
 # character class does exclude, so each depth is matched positively with
 # `[!_]*` segments. Depth 4 is one past the deepest domain file today, so a new
 # nesting level is indexed without a connector change.
+# pathPrepend is ordered, first match wins, and global to the OpenClaw install: the last
+# checkout connected for OpenClaw is the one on its PATH.
 # Two more are floors: the written AGENTS.md outgrows OpenClaw's per-file bootstrap
 # budget (20000 chars by default), past which only a head and a tail are injected,
 # so the budgets are raised to hold it; a larger human-set value stays. The per-file
@@ -1328,7 +1332,7 @@ configure_openclaw_runtime() {
     local bin="${OPENCLAW_BIN:-openclaw}"
     echo ""; echo "OpenClaw runtime config:"
     if ! command -v "$bin" >/dev/null 2>&1; then
-        echo "  ! openclaw CLI not found — skipped (trusted skill symlink roots, Skill Workshop off, bootstrap budgets, runtime memory off, skill allowlist); run --relink once it is installed"
+        echo "  ! openclaw CLI not found — skipped (trusted skill symlink roots, Skill Workshop off, bootstrap budgets, runtime memory off, skill allowlist, scripts/ on PATH); run --relink once it is installed"
         return 0
     fi
     oc_load_config "$bin"
@@ -1357,6 +1361,15 @@ configure_openclaw_runtime() {
     new_deny="$(jq -nc --argjson a "$cur_deny" '($a + ["skill_workshop"]) | unique')"
     if [[ "$(jq -c 'unique' <<< "$cur_deny")" != "$new_deny" ]]; then
         ops="$(jq -c --argjson v "$new_deny" '. + [{path: "tools.deny", value: $v}]' <<< "$ops")"
+    fi
+    # This checkout's scripts/ on the PATH of every command OpenClaw runs.
+    if [[ -x "$REPO_DIR/scripts/session-path.sh" ]]; then
+        local cur_prepend new_prepend
+        cur_prepend="$(oc_get_list "$bin" tools.exec.pathPrepend)"
+        new_prepend="$("$REPO_DIR/scripts/session-path.sh" openclaw "$cur_prepend")"
+        if [[ -n "$new_prepend" && "$cur_prepend" != "$new_prepend" ]]; then
+            ops="$(jq -c --argjson v "$new_prepend" '. + [{path: "tools.exec.pathPrepend", value: $v}]' <<< "$ops")"
+        fi
     fi
     # The bundled plugin defaults to auto even when its config entry is absent.
     local workshop_mode_path='plugins.entries.skill-workshop.config.autonomous.mode'

@@ -26,6 +26,12 @@
 #                                    worktree, its main checkout) is trusted. Its
 #                                    PATH is fixed when written: connect and relink
 #                                    rewrite it
+#   scripts/session-path.sh openclaw [<list>]
+#                                    print, as a JSON array, what OpenClaw's
+#                                    tools.exec.pathPrepend should hold: step 2, then
+#                                    the entries of <list> (its current value) a person
+#                                    added. The connector writes it; OpenClaw adds the
+#                                    login shell's PATH itself
 #
 # Always exits 0 — it runs as a session-start hook.
 
@@ -152,7 +158,15 @@ case "$MODE" in
           echo "[shell_environment_policy]"
           printf 'set = { PATH = "%s"%s }\n' "$(toml_escape "$p")" "$zdotdir"
         } > "$tmp" && mv "$tmp" "$cfg" ;;
+    openclaw)
+        list=()
+        while IFS= read -r e; do [[ -z "$e" ]] || list+=("$e"); done < <(own_dirs)
+        while IFS= read -r e; do
+            [[ -z "$e" ]] || is_checkout_scripts "$e" || list+=("$e")
+        done < <(jq -r 'if type == "array" then .[] | strings else empty end' <<< "${2:-[]}" 2>/dev/null)
+        printf '%s\n' ${list[@]+"${list[@]}"} | jq -R . \
+            | jq -sc 'reduce .[] as $e ([]; if index([$e]) then . else . + [$e] end)' ;;
     *)
-        echo "usage: scripts/session-path.sh [claude|codex]" >&2 ;;
+        echo "usage: scripts/session-path.sh [claude|codex|openclaw]" >&2 ;;
 esac
 exit 0
