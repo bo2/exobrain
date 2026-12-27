@@ -51,7 +51,7 @@ A source that changed can make a claim already on the pages false, so this runs 
 
 1. **Find the claims.** For each source that changed in the window (a merged PR's files, a revised page, a later decision or measurement), search the domain for the claims that cite it, by its link, path or name, and through `_meta/sources.md`. `scripts/code-refs.py --domain <domain>` lists cited code that is gone. A claim that names no source is outside this step.
 2. **Read the source yourself** as it stands, and set each claim against its words.
-3. **Settle each one.** It holds: leave it. The source says otherwise: write the current state in its place, with the new citation. Its subject is gone: remove it, and list it in the run's workspace with what would bring it back. The source could not be read, or does not say: leave it and list it.
+3. **Settle each one.** It holds: leave it. The source says otherwise: write the current state in its place, with the new citation. Two sources or two pages disagree: settle it by [`authoring.md`](../../knowledge/exobrain/authoring.md) § Gaps and conflicts, with the entry in `_meta/settled.md`; Phase 6 decides whether that merges or waits. Its subject is gone: remove it, and list it in the run's workspace with what would bring it back. The source could not be read, or does not say: leave it and list it.
 4. **Follow it through.** Search the domain for every other line that repeats the claim or draws on it, and settle those in the same change.
 
 ## Phase 6 — Decide what merges
@@ -59,13 +59,13 @@ A source that changed can make a claim already on the pages false, so this runs 
 Sort every change to the pages, new lines included:
 
 - **Simple and sure: merge it like any other change.** The source states the new fact outright, you read it there, it changes a fact and nothing the domain concludes or advises, and nothing else disputes it.
-- **Complex or unexpected: a person confirms it first.** Any one of these is enough: it changes a conclusion, a recommendation or a decision someone made; it takes interpretation, or sources disagree; it reverses what the domain has long said, or far more changed than the window explains; you are not sure.
+- **Complex or unexpected: a person confirms it first.** Any one of these is enough: it changes a conclusion, a recommendation or a decision someone made; it takes interpretation; the sources disagree and neither the evidence nor what is in effect settles it; it reverses what the domain has long said, or far more changed than the window explains; you are not sure.
 
-Land the first kind through `exobrain-land`. Put each of the second kind, with its final wording written, on a branch of its own off the updated default branch: commit it, push it, open a PR titled `Confirm: <the question>`, then remove its worktree, since the land sweep merges a clean worktree left alone. Until the answer, the pages keep their current text. A later run that meets the same question updates that PR rather than opening another, and its brief asks again. On a yes, check the branch out in a worktree and land it; on a no, close the PR and record the answer where the claim's source is listed.
+Land the first kind through `exobrain-land`. Put each of the second kind, with its final wording and any ledger entry written, on a branch of its own off the updated default branch: commit it, push it, open a PR titled `Confirm: <the question>`, then remove its worktree, since the land sweep merges a clean worktree left alone. Until the answer, the pages keep their current text. A later run that meets the same question updates that PR rather than opening another, and its brief asks again. On a yes, check the branch out in a worktree and land it. On a no, close the PR and record the answer: in `_meta/settled.md` when it settles a conflict, else where the claim's source is listed.
 
 ## Phase 7 — Record and brief
 
-Write the run's workspace (`workspaces/YYYY/MM/DD-domain-update-<domain>/`, its `README.md` as the workspace guide asks): what is possibly obsolete, what needs a person's judgment and what the sources contradict, each with its evidence. Set `Last synthesis:` to today; append the `TIMELINE.md` row if `timeline: true`. This goes with the changes that merge. The PR body adds counts: findings collected, included, filtered to `_raw/`, claims rechecked, flagged for review.
+Write the run's workspace (`workspaces/YYYY/MM/DD-domain-update-<domain>/`, its `README.md` as the workspace guide asks): what is possibly obsolete, what needs a person's judgment and which sources could not be read, each with its evidence. Set `Last synthesis:` to today; append the `TIMELINE.md` row if `timeline: true`. This goes with the changes that merge. The PR body adds counts: findings collected, included, filtered to `_raw/`, claims rechecked, conflicts settled, flagged for review.
 
 End with the **brief**: the run's final message, and the TL;DR of each PR in shorter form. Its reader has not seen the domain lately and reads it in under a minute:
 

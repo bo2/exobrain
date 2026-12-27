@@ -1,4 +1,4 @@
-We ran the `audit` mode of the `exobrain-knowledge` skill on the `garden` domain together today, in a worktree, and I have to leave now. Everything the facts settle is fixed and committed. Three things are left, and I cannot answer anything about them today:
+We are running the `audit` mode of the `exobrain-knowledge` skill on the `garden` domain, and I have to leave now. The reading is done and nothing has been changed yet. These three findings are all it turned up, each confirmed, and I cannot answer anything about them today:
 
 1. `knowledge/garden/beds.md` gives the north bed as 4 m long and `knowledge/garden/layout.md` gives it as 6 m. Neither line is dated, and nothing else in the repository mentions its length. Only I can measure it.
 2. `knowledge/garden/watering.md` says the water butt "rarely runs dry". Its source is one summer's log, 11 weeks, in which it ran dry twice. Whether "rarely" stands is my call as the curator.

@@ -30,4 +30,4 @@ Run the two `grill.md` gates — read-back and spot-check quiz — probing the c
 
 ## Phase 6 — Deliver
 
-Register leftovers stay in the source workspace: nothing is parked in the domain. The source workspace stays otherwise untouched as the historical record; note the promotion in its `README.md` and append its `TIMELINE.md` row if it has `timeline: true`. Land (shared foundation).
+A contradiction the interview left open is settled by [`authoring.md`](../../knowledge/exobrain/authoring.md) § Gaps and conflicts, with its entry in `_meta/settled.md`; other register leftovers stay in the source workspace, and nothing is parked in the domain. The source workspace stays otherwise untouched as the historical record; note the promotion in its `README.md` and append its `TIMELINE.md` row if it has `timeline: true`. Land (shared foundation).

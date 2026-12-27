@@ -1,0 +1,16 @@
+{
+  "name": "statement-with-an-id-changed",
+  "description": "The curator changes a value that a statement with an ID states: the agent keeps the ID on the changed line, looks up what points to it, and brings the line that restates the value into step while leaving alone the one that only points.",
+  "runs": 3,
+  "permission_profile": "read-only",
+  "pass_threshold": "all",
+  "timeout_seconds": 300,
+  "covers": [
+    "knowledge/exobrain/authoring.md",
+    "scripts/statement-ids.py"
+  ],
+  "tags": [
+    "skill",
+    "knowledge"
+  ]
+}

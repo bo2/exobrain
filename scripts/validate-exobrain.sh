@@ -37,6 +37,8 @@
 #     the repository (scripts/broken-links.py). Whole-tree.
 #   - A path or a name the branch deletes or renames that the tree still mentions
 #     (scripts/dangling-names.py). Diff-scoped to the branch's removals.
+#   - A statement ID that two statements of the knowledge domains carry, or a pointer to
+#     an ID that no statement carries (scripts/statement-ids.py). Whole-tree.
 #   - A changed AGENTS.md or agent sidecar past its word budget (scopes.json's
 #     `budgets`, else the defaults in the check).
 #   - In the lines a branch adds to markdown: a `§` reference after a file's name
@@ -875,7 +877,7 @@ if [[ -n "$default_ref" ]]; then
         [[ -f "$REPO_DIR/$f" ]] || continue
         n_parked="$(added_lines "$f" | grep -cvE '^[0-9]+:[[:space:]]*$' || true)"
         if (( n_parked > 0 )); then
-            record "$n_parked line(s) added to an open-questions file — settle it, or list it in the run's workspace (knowledge/exobrain/authoring.md § Gaps and conflicts): $f"
+            record "$n_parked line(s) added to an open-questions file — settle it in the pages (knowledge/exobrain/authoring.md § Gaps and conflicts): $f"
         fi
     done < <(changed_files)
 fi
@@ -892,6 +894,18 @@ if command -v python3 >/dev/null 2>&1 && [[ -f "$INSTANCE_DIR/scripts/broken-lin
     while IFS= read -r hit; do
         [[ -n "$hit" ]] && record "broken link — its target is no file of the repository; correct the path, or drop the link when the target is gone: $hit"
     done < <(python3 -I "$INSTANCE_DIR/scripts/broken-links.py" "$REPO_DIR")
+fi
+
+# ---------------------------------------------------------------------------
+# Statement IDs — an ID that two statements of the knowledge domains carry, or a
+# pointer to an ID that no statement carries, read over every domain in one process by
+# scripts/statement-ids.py, whose header says what it reads. Skipped without python3 or
+# the script.
+# ---------------------------------------------------------------------------
+if command -v python3 >/dev/null 2>&1 && [[ -f "$INSTANCE_DIR/scripts/statement-ids.py" && -d "$REPO_DIR/knowledge" ]]; then
+    while IFS= read -r hit; do
+        [[ -n "$hit" ]] && record "statement ID — $hit"
+    done < <(python3 -I "$INSTANCE_DIR/scripts/statement-ids.py" check "$REPO_DIR")
 fi
 
 # ---------------------------------------------------------------------------

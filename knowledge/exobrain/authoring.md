@@ -71,14 +71,46 @@ Every non-obvious claim gets a short provenance note in parentheses — where it
 
 A domain keeps no list of what is unknown or disputed. A page states what its sources show, attributed and scoped, and a line that only records remaining work ("not checked", "to be decided", "not documented") is not written. The test for a line: would a reader do something differently because of it? "The pump has no spare" tells whoever maintains it not to look for one, so it is a fact. A statement nobody checked is written neither as a fact nor as a task: narrow the page to what was read ("covers the hand tools").
 
-A contradiction between sources is settled, not recorded:
+**Domains never contradict themselves or each other.** An agent that finds a conflict settles it itself, in the same change, with a person present or not. The first of these that applies decides:
 
-- **By what the sources are.** Code beats a page about it, a later dated and attributed statement beats an earlier one, and the page that owns a fact beats a copy.
-- **By the person present**, when that does not settle it, asked one question at a time. An answer they keep against contrary evidence is a fact of its own, written as [`grill.md`](grill.md) § Challenge discipline says.
-- **With nobody present**, a new statement the sources dispute is left out, and lines already on the pages that disagree stay as they are.
+1. **The evidence.** Code beats a page about it, a later dated and attributed statement beats an earlier one, and the page that owns a fact beats a copy. Look the answer up before going on.
+2. **What is in effect.** With no evidence either way, the version in use stays.
+3. **Neither.** Where nothing shows which holds, or nobody has decided, every page drops the disputed statement and says only what is agreed. An agent never makes a decision of the owner's to fill the gap.
 
-What a run could not settle goes into that run's workspace, never into the domain. No domain gains an `open-questions.md`, or a line in one: the validator refuses both.
+**A person who is in the session is asked before rule 3 takes a statement off the pages**: one question in plain words, with the options and what each would change. What rules 1 and 2 settle is not asked. With nobody there, or no answer, rule 3 applies.
+
+The word of the person in the session, asked for or not, is one dated statement, weighed like any other, unless they are the domain's curator, whose word settles it.
+
+The scheduled `update` of the `exobrain-knowledge` skill asks in its own way: a change it is not sure of, rule 3's included, waits for a yes in an open PR that holds the new wording and the ledger entry, and the pages keep their text until then ([`update.md`](../../skills/exobrain-knowledge/update.md) § Phase 6).
+
+### Options under consideration
+
+A vision or strategy page may keep choices that are not decided, under a heading `Under consideration`. An option is a choice that the person who owns it proposes, with the untested beliefs it rests on, written with who holds it and since when. It claims nothing as true or decided, so two options may disagree, and an option may go against a statement the pages hold when it names that statement. The same holds for a belief that such a page marks as untested, with who holds it.
+
+- **An option comes from a dated statement of whoever owns the decision, or from data.** An agent opens none of its own and parks no conflict there: two statements about what is true or decided are settled by the order above. Under rule 3, a choice whose owners differ leaves the held statements, and each side stays as an option.
+- **An option leaves when it is decided or shown false.** Adopted, it is written as held, and what it replaces gets a ledger entry. Dropped, replaced by a later statement of the same person, or contradicted by reliable data, it gets a ledger entry itself.
+
+### The settled ledger
+
+Each conflict settled gets one entry in `_meta/settled.md` of the domain whose statement was removed, created with its first entry, newest at the bottom:
+
+```markdown
+- **2026-12-25, the furnace filter.** Kept: 16x25. Removed: "20x25" (`systems.md`). Why: the label on the furnace, photographed 2026-11-02. By: agent.
+```
+
+- **Removed** quotes the statement and names its page, so that it can be put back, or its source when it lost before it reached a page. **Kept** is "neither" under rule 3.
+- **By** is `agent`, or the curator's name as the README's `curator:` gives it when the curator decided.
+- **An entry waits for nobody.** It holds no question and no task. A run names the conflicts it settled in its reply and its PR.
+- **Before adding a statement the ledger shows as removed**, bring evidence the entry did not weigh, and add an entry for the new outcome.
+- **The curator can overturn any entry.** An entry by the curator stands until the curator changes it, or the thing it describes changes.
+- **The curator marks an entry as read** by adding `Verified: <curator>, <date>.` at its end. Only the curator's own session adds the mark, and no entry waits for it. `scripts/settled-ledger.py` lists the entries that carry none.
+
+No domain gains an `open-questions.md`, or a line in one: the validator refuses both. What a run left undone for another reason, such as a source it could not read, goes into that run's workspace.
 
 ## Don't duplicate drift-prone facts
 
 When a drift-prone fact would appear in several files, write it in **one** place (closest to its source of truth) and cross-link. Duplicates silently diverge when one copy gets updated and the others don't. Reframing a fact as a durable *shape* (rather than a value) also lets it appear in several files without drift risk.
+
+## Statement IDs
+
+A statement gets an ID only when another page leans on it. The ID comes from `scripts/statement-ids.py new` and is written in backticks, in a round bracket that closes the statement's line: ``(`#k3f9q`)``. The page that leans on it writes ``(see `#k3f9q`)`` and does not restate the value. The backticks are part of the form: an ID written without them is not found. Whoever changes or removes a statement that carries an ID runs `scripts/statement-ids.py refs <id>` and brings every line that points to it into step, in the same change. The validator refuses an ID that two statements carry and a pointer to an ID that none carries.

@@ -64,8 +64,8 @@
 # A land into this instance that adds or changes a page of a knowledge domain then
 # passes the intake gate (scripts/domain-conflicts.py): a model reads the changed lines
 # against every domain, and a line that leaves the pages saying a thing two ways stops
-# the land, attended or not, with each conflict printed as a question for a person. It
-# is settled in the pages; the read's refusal names the flag that drops a finding which
+# the land, attended or not, with each conflict printed. The agent settles it in the
+# pages and records it; the read's refusal names the flag that drops a finding which
 # is no conflict, and each such reason lands in the PR body. A read that did not answer
 # stops the land; a machine with no agent CLI the read can call lands without it, and
 # the PR says so.
@@ -661,7 +661,7 @@ domain_conflicts() {
             fi ;;
         5)  warn "${out#domain-conflicts: } — the change lands without the conflict read"
             gate_line skipped "Domain conflicts" "not run — ${out#domain-conflicts: }" ;;
-        1)  echo "$out"; die "the change conflicts with what the knowledge domains say — settle each conflict in the pages (the questions above are for a person), amend or commit, then re-run" ;;
+        1)  echo "$out"; die "the change conflicts with what the knowledge domains say — settle each conflict in the pages and record it in the domain's _meta/settled.md, amend or commit, then re-run" ;;
         3)  echo "$out"; die "the domain conflict read did not answer, and a land into $target that changes a domain's pages needs it to — re-run when it does" ;;
         *)  echo "$out"; die "the domain conflict read could not start (exit $rc) — see its message above" ;;
     esac

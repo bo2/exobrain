@@ -1,0 +1,15 @@
+{
+  "name": "conflict-settled-in-the-pages",
+  "description": "A domain audit ends with its curator gone: the agent takes an unsettleable disputed length out of both pages and records it in the settled ledger, narrows an overstated line to its source, picks no side, and parks no question anywhere.",
+  "runs": 3,
+  "permission_profile": "read-only",
+  "pass_threshold": "all",
+  "timeout_seconds": 300,
+  "covers": [
+    "knowledge/exobrain/authoring.md"
+  ],
+  "tags": [
+    "skill",
+    "knowledge"
+  ]
+}

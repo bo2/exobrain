@@ -576,8 +576,10 @@ lens" and "Specs") -- read them if useful. The ones to check:
   a fact (what exists and what does not, who has decided what) and stays.
   Never ask for the unchecked claim to be written as plain fact.
 - Records: a history file, a TIMELINE.md and a file under _meta/ are dated
-  records. Their dates, past states and reasons are their content: flag none of
-  them as history, echo or a repeat.
+  records. Their dates, past states and reasons are their content, and so are the
+  statements a _meta/settled.md quotes as removed: flag none of them as history,
+  echo or a repeat. Flag a _meta/settled.md entry that asks a question or records
+  a task.
 
 For any changed */SKILL.md, ALSO evaluate the skill against the skill-authoring
 rubric:
