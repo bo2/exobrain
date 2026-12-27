@@ -103,7 +103,8 @@ The per-tool catalog of external data sources — see [`tools.md`](tools.md).
 | `.exobrain.json` *(gitignored)* | Per-machine, per-tool connection state (the `tools` block). |
 | tools index *(generated)* | Flat catalog of every visible tool doc (name + the first sentence of its purpose, under the doc path the rows share), composed into each agent's surface like the optional-skills index — `.claude/tools-index.md` (Claude), or inlined into `AGENTS.override.md` (Codex) / `~/.openclaw/workspace/AGENTS.md` (OpenClaw). Visibility only; connection stays per-machine in `.exobrain.json`. |
 | `exobrain-tools` skill | Drives the catalog: `onboard` / `status` / `add` / `refresh` / `doctor` over the connected scope chain. |
-| `scripts/envfile.py` | The one reader/writer of `.env` for a tool client that rotates a token: a save replaces the file atomically (temp file + `os.replace`) under a lock beside it, follows a worktree's symlinked `.env` to the real file, and never prints a value. Imported as a sibling by a script under `scripts/`. |
+| `scripts/envfile.py` | The one reader/writer of `.env`, for a tool client that rotates a token and for `set-secret.sh`: a save replaces the file atomically (temp file + `os.replace`) under a lock beside it, follows a worktree's symlinked `.env` to the real file, and never prints a value. Imported as a sibling by a script under `scripts/`. |
+| `scripts/set-secret.sh` | Put a credential a person supplies into `.env` through a hidden prompt — the terminal's, or a macOS dialog when an agent runs it — or from a file a client's own private prompt made (`--file`). It writes through `envfile.py` and never prints the value. |
 
 Each tool doc carries its own Setup → Verify procedure; run it by hand, or let the `exobrain-tools` skill drive it (it never reads or stores a secret value).
 

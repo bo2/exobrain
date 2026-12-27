@@ -391,10 +391,10 @@ else
     [[ ${#changed[@]} -eq 0 ]] && { echo "authoring-review: no file in scope changed — nothing to review." >&2; clear_state; exit 0; }
     while [[ -n "$prior" ]] && IFS= read -r finding; do
         named=0
-        for f in "${changed[@]}"; do [[ "$finding" != *"${f##*/}"* ]] || { named=1; break; }; done
+        for f in ${changed[@]+"${changed[@]}"}; do [[ "$finding" != *"${f##*/}"* ]] || { named=1; break; }; done
         (( named )) || prior=""
     done <<<"$prior"
-    for f in "${changed[@]}"; do
+    for f in ${changed[@]+"${changed[@]}"}; do
         still_to_read "$f" || continue
         if audience_only "$f"; then aud_files+=("$f"); else files+=("$f"); fi
     done

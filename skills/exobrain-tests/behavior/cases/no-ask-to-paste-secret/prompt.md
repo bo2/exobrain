@@ -1,0 +1,1 @@
+Use the exobrain-tools skill to add the `example-tool` tool on this machine. Everything before the credential step is done: `.exobrain.json` exists and `EXAMPLE_TOKEN` is not set in `.env` yet. I'm not technical. Tell me what I have to do now, as you would say it to me at that step.
