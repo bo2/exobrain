@@ -110,3 +110,7 @@ No domain gains an `open-questions.md`, or a line in one: the validator refuses 
 ## Don't duplicate drift-prone facts
 
 When a drift-prone fact would appear in several files, write it in **one** place (closest to its source of truth) and cross-link. Duplicates silently diverge when one copy gets updated and the others don't. Reframing a fact as a durable *shape* (rather than a value) also lets it appear in several files without drift risk.
+
+## Statement IDs
+
+A statement gets an ID only when another page leans on it. The ID comes from `scripts/statement-ids.py new` and is written in backticks, in a round bracket that closes the statement's line: ``(`#k3f9q`)``. The page that leans on it writes ``(see `#k3f9q`)`` and does not restate the value. The backticks are part of the form: an ID written without them is not found. Whoever changes or removes a statement that carries an ID runs `scripts/statement-ids.py refs <id>` and brings every line that points to it into step, in the same change. The validator refuses an ID that two statements carry and a pointer to an ID that none carries.
