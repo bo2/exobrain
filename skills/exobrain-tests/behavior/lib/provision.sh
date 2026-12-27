@@ -5,9 +5,10 @@
 # tree. provision_self snapshots REPO_DIR at HEAD (committed state); provision_working_tree
 # snapshots the current working tree (uncommitted local changes) so a change can be tested
 # before it lands. Either sets SNAPSHOT_TREE to the git tree it copied — the run's record
-# of exactly what it tested. finalize_template then validates the snapshot, neutralizes
-# hooks, commits a `main` base branch for worktree cases, and refuses any github origin (a
-# scratch instance must never point at a real remote).
+# of exactly what it tested. finalize_template then removes the tests' own answers from
+# the copy (strip_answers), validates it, neutralizes hooks, commits a `main` base branch
+# for worktree cases, and refuses any github origin (a scratch instance must never point
+# at a real remote).
 
 # provision_self <dest> — tracked files of REPO_DIR at HEAD, no .git/src/tmp bloat.
 provision_self() {
@@ -40,12 +41,27 @@ provision_working_tree() {
         || { err "[provision] git archive of the working-tree snapshot failed"; return 1; }
 }
 
+# strip_answers <dir> — remove what tells the agent under test what is expected of it:
+# every behavior case (its description, prompt, rubric and check), every A/B task file,
+# and the committed records of behavior runs. The runner reads cases from REPO_DIR,
+# never from the copy.
+strip_answers() {
+    find "$1" -name .git -prune -o \
+        \( -type d \( -path '*/tests/behavior' -o -path '*/tests/ab' \
+                      -o -path '*/exobrain-tests/behavior/cases' \) \
+           -o -name behavior-test-runs.md \) \
+        -prune -exec rm -rf {} +
+}
+
 # finalize_template <dir> — make a provisioned copy safe and ready to test.
 finalize_template() {
     local template="$1"
 
     # A git archive copy has no .git; an already-built instance does.
     [[ -d "$template/.git" ]] || git -C "$template" init -q
+
+    # Before the commit below, so the copy's git history does not hold them either.
+    strip_answers "$template" || { err "[provision] could not remove the test cases from the copy"; return 1; }
 
     if ! ( cd "$template" && scripts/validate-exobrain.sh --quiet ); then
         err "[provision] provisioned instance FAILS validate-exobrain.sh"

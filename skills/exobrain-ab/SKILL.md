@@ -104,7 +104,8 @@ any stub. Codex is isolated by its own `CODEX_HOME` inside the sandbox.
    findings (`EXOBRAIN_SKIP_AUTHORING_REVIEW=1` runs anyway): make its trims, regenerate
    the diff, re-run.
    Inspect the wired sandboxes first with `BUILD_ONLY=1` (builds + wires, no agent
-   runs). The run prints its size (tasks × 2 arms × N sessions) first and stops above
+   runs). Neither holds a behavior case, a `tests/ab/` task file or a run record, and no
+   path or variable the agent sees names the arm or the expected answer. The run prints its size (tasks × 2 arms × N sessions) first and stops above
    `MAX_SESSIONS` with nothing spent: narrow it, or raise the cap to the size it
    printed. Output: per-arm `control correct` vs `treatment correct` k/N, a verdict line,
    and per-run CSVs under `tmp/exobrain-ab/results/`.

@@ -21,7 +21,8 @@
 # The stdout and stderr of a run graded other or FAILED stay in ${OUT%.csv}.kept/ —
 # nothing else says why neither pattern matched.
 i="$1"
-RUN="${SANDBOX_ROOT:?SANDBOX_ROOT unset — run_one.sh is spawned by run.sh}/${ARM}_run_$$_${i}"
+# The path and the environment the agent sees name neither the arm nor the task.
+RUN="${SANDBOX_ROOT:?SANDBOX_ROOT unset — run_one.sh is spawned by run.sh}/run_$$_${i}"
 LOG="$RUN.stublog"; OUTF="$RUN.out"; ERRF="$RUN.err"
 ABORT="$SANDBOX_ROOT/.abort"
 [ -e "$ABORT" ] && exit 0
@@ -55,7 +56,8 @@ run_agent() { # cwd=$RUN, PATH already has $STUBS, STUB_LOG set
 ok=0; rc=0
 for attempt in 1 2 3; do
   rm -rf "$RUN"; cp -R "$TEMPLATE" "$RUN"; : > "$LOG"
-  ( cd "$RUN" && export STUB_LOG="$LOG" PATH="$STUBS:$PATH" && run_agent ); rc=$?
+  ( cd "$RUN" && export -n ARM TEMPLATE GRADE CORRECT_RE WRONG_RE OUT OUTDIR TASK_PROMPT \
+      && export STUB_LOG="$LOG" PATH="$STUBS:$PATH" && run_agent ); rc=$?
   if [ -s "$OUTF" ] && { [ "$rc" = 0 ] || grep -q '^Error: Reached max turns' "$OUTF"; }; then
     ok=1; break   # an answer -> grade it
   fi

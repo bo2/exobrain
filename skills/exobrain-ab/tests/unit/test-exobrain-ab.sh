@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# covers: skills/exobrain-ab/scripts/run_one.sh grading against a fake claude (a pattern beginning with "-" is a pattern) and run.sh refusing a task row that is not six fields before building a sandbox, building in a sandbox root of its own, defaulting to the declared production model, running the matrix as one queue, stopping on a session that fails every attempt instead of grading it, the authoring review run first, and the margin verdict
+# covers: skills/exobrain-ab/scripts/run_one.sh grading against a fake claude (a pattern beginning with "-" is a pattern) and run.sh refusing a task row that is not six fields before building a sandbox, building in a sandbox root of its own, defaulting to the declared production model, running the matrix as one queue, stopping on a session that fails every attempt instead of grading it, the authoring review run first, the margin verdict, and no answer in a sandbox, its path or its environment
 # test-exobrain-ab.sh — the exobrain-ab harness's own machinery: run_one.sh's grading
 # and retries, and run.sh's task-row check, sandbox root, model default and matrix
 # queue. A miswritten grader or a failed session must stop the run, never read as a
@@ -272,6 +272,40 @@ test_well_formed_rows_reach_the_build() {
 # run.sh — each run builds its templates in a sandbox root of its own
 # ---------------------------------------------------------------------------
 
+# Neither arm holds a task file, a behavior case or a run record, in its files or its
+# git history, even when the diff adds one.
+test_no_sandbox_holds_a_task_file_or_case() {
+    local r arm left c; r="$(make_repo --connector)"
+    c=(git -C "$r" -c user.email=t@t.test -c user.name=t)
+    mkdir -p "$r/skills/s/tests/ab" "$r/skills/s/tests/behavior/c" "$r/skills/exobrain-tests/behavior/cases/c"
+    echo ANSWER | tee "$r/skills/s/tests/ab/tasks.sh" "$r/skills/s/tests/behavior/c/rubric.md" \
+        "$r/skills/s/tests/behavior-test-runs.md" "$r/skills/exobrain-tests/behavior/cases/c/rubric.md" >/dev/null
+    echo skill > "$r/skills/s/SKILL.md"
+    "${c[@]}" add -A; "${c[@]}" commit -qm cases
+    echo CHANGED > "$r/skills/s/SKILL.md"; echo more >> "$r/skills/s/tests/ab/tasks.sh"
+    mkdir -p "$r/skills/s/tests/behavior/new"; echo ANSWER > "$r/skills/s/tests/behavior/new/rubric.md"
+    "${c[@]}" add -N .; "${c[@]}" diff > "$TEST_DIR/change.diff"; "${c[@]}" reset -q --hard
+    printf 'TASKS=(\n"D1|dev|output|ok||Say ok."\n)\n' > "$TEST_DIR/tasks.sh"
+    ( cd "$r" && PATH="$TEST_DIR/bin:$PATH" BUILD_ONLY=1 SANDBOX_ROOT="$TEST_DIR/sb" \
+        bash skills/exobrain-ab/scripts/run.sh "$TEST_DIR/change.diff" "$TEST_DIR/tasks.sh" 1 1 m all 2>&1 ) || return 1
+    for arm in control treatment; do
+        left="$(cd "$TEST_DIR/sb/$arm" && { find . -path ./.git -prune -o -type f -print; git log --all --name-only --format=; } \
+            | grep -E '(^|/)tests/(behavior|ab)(/|$)|behavior/cases|behavior-test-runs')"
+        assert_eq "" "$left" "left in $arm" || return 1
+    done
+    assert_eq "skill CHANGED" "$(cat "$TEST_DIR/sb/control/skills/s/SKILL.md" "$TEST_DIR/sb/treatment/skills/s/SKILL.md" | paste -sd ' ' -)" "the diff still applied"
+}
+
+# The agent's path and environment name neither the arm nor the expected answer.
+test_the_agent_cannot_read_the_arm_or_the_answer() {
+    local r; r="$(make_repo --connector)"
+    printf '#!/usr/bin/env bash\n{ pwd; env; } >> "%s/agent-env"; echo ok-answer\n' "$TEST_DIR" > "$TEST_DIR/bin/claude"
+    printf 'TASKS=(\n"D1_task|dev|output|ok-ans[w]er|bad-ans[w]er|Say ok."\n)\n' > "$TEST_DIR/tasks.sh"
+    local out; out="$(run_matrix "$r" "$TEST_DIR/tasks.sh")" || { echo "$out"; return 1; }
+    assert_contains "$out" "1/1" "the runs were graded" || return 1
+    assert_eq "" "$(grep -E 'control|treatment|D1_task|-ans\[w\]er' "$TEST_DIR/agent-env")" "the agent's path and environment"
+}
+
 test_default_sandbox_root_is_per_run() {
     local r a b; r="$(make_repo --connector)"
     printf 'TASKS=(\n"T1|dev|output|ok||Say ok."\n)\n' > "$TEST_DIR/tasks.sh"
@@ -436,6 +470,8 @@ run_test "a row with an extra field is refused"          test_row_with_extra_fie
 run_test "a row with a missing field is refused"         test_row_with_missing_field_is_refused
 run_test "well-formed rows reach the build"              test_well_formed_rows_reach_the_build
 run_test "the shipped template passes its own rule"      test_shipped_template_passes_its_own_rule
+run_test "no sandbox holds a task file or a case"        test_no_sandbox_holds_a_task_file_or_case
+run_test "no arm or answer in path or environment"       test_the_agent_cannot_read_the_arm_or_the_answer
 run_test "each run gets a sandbox root of its own"       test_default_sandbox_root_is_per_run
 run_test "own root removed, explicit root kept"          test_default_sandbox_root_is_removed_and_explicit_one_kept
 run_test "verdict needs the margin, no regression"     test_the_verdict_needs_the_margin_and_no_regression

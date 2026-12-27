@@ -171,6 +171,13 @@ build_template() { # <dir> <arm:control|treatment>
   if [ "$arm" = treatment ] && [ -n "$DIFF" ]; then
     ( cd "$d" && git apply "$DIFF" ) || { echo "ERROR: treatment diff did not apply to $BASE_REF" >&2; exit 1; }
   fi
+  # The agent under test must not find what is expected of it: no A/B task file, behavior
+  # case or behavior run record stays in the sandbox. After the diff, which may touch
+  # them, and before the commit, so history does not hold them either.
+  find "$d" -name .git -prune -o \
+    \( -type d \( -path '*/tests/behavior' -o -path '*/tests/ab' -o -path '*/exobrain-tests/behavior/cases' \) \
+       -o -name behavior-test-runs.md \) \
+    -prune -exec rm -rf {} + || { echo "ERROR: could not remove the test cases from $d" >&2; exit 1; }
   if [ "$AGENT" = codex ]; then
     CODEX_HOME="$d/.codex" bash "$d/scripts/connect-agent.sh" codex --wire-sandbox >/dev/null 2>&1 \
       || { echo "ERROR: 'codex --wire-sandbox' failed in $d — does $BASE_REF carry the flag?" >&2; exit 1; }

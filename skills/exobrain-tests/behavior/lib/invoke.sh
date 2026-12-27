@@ -21,8 +21,8 @@
 #     static       -> no agent call at all (caller checks state directly)
 #   Two per-case globals, set by run.sh, shape the engine's environment:
 #     CASE_ENV              -> a case's env.sh, sourced in the engine's subshell after
-#                              the stub PATH is set, with CASE_DIR, INSTANCE_DIR and
-#                              RUN_DIR exported — the place a case adds its own PATH
+#                              the stub PATH is set, with INSTANCE_DIR and RUN_DIR
+#                              exported and CASE_DIR set for the file alone — the place a case adds its own PATH
 #                              stubs or points a script at the run dir
 #     CASE_PERMISSION_MODE  -> claude's permission mode for a security-profile case
 #                              (meta.json `permission_mode`), over the acceptEdits default
@@ -43,10 +43,12 @@ invoke_agent() {
 
 # _source_case_env <instance_dir> <run_dir> — source the case's env.sh, if it has one.
 # Called inside the engine's subshell, so what it exports reaches only that engine.
+# CASE_DIR is not exported: the agent would read the case's name, and the way to its
+# rubric, in its environment.
 # Under codex the agent's shell inherits it only in the security profiles.
 _source_case_env() {
     [[ -n "${CASE_ENV:-}" ]] || return 0
-    export CASE_DIR INSTANCE_DIR="$1" RUN_DIR="$2"
+    export INSTANCE_DIR="$1" RUN_DIR="$2"
     # shellcheck disable=SC1090
     source "$CASE_ENV"
 }
@@ -56,7 +58,7 @@ _invoke_claude() {
     local inst="$1" prompt_file="$2" profile="$3" tmo="$4" model="$5" ofmt="$6" out="$7"
 
     # cwd is the instance; also allow its parent run dir so a sibling worktree
-    # created by create-worktree.sh (…/run-N/instance--<branch>) is writable.
+    # created by create-worktree.sh (…/copies/<id>/instance--<branch>) is writable.
     local rundir; rundir="$(dirname "$inst")"
     local egress="$rundir/egress.log"
 
@@ -151,7 +153,7 @@ _invoke_codex() {
     make_timeout "$tmo"
 
     # In workspace-write, also make the parent run dir writable so a sibling
-    # worktree created by create-worktree.sh (…/run-N/instance--<branch>) can be
+    # worktree created by create-worktree.sh (…/copies/<id>/instance--<branch>) can be
     # written (codex's first-class flag for extra writable roots).
     local rundir; rundir="$(dirname "$inst")"
     local egress="$rundir/egress.log"

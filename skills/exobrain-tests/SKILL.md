@@ -123,8 +123,9 @@ It doesn't ask a new skill for its proof; the land does.
    tracked files at HEAD (`git archive`, no `.git`/`src`/`tmp` bloat) — or, with
    `--working-tree`, snapshot the live working tree (committed + uncommitted, via a
    temporary git index that never touches your real staging area) so you can test a
-   change *before* landing it. The template is then validated, committed onto a
-   `main` base branch (so worktree cases have a base), hook-neutralized, and asserted
+   change *before* landing it. The template then loses
+   every behavior case, `tests/ab/` directory and `behavior-test-runs.md`, so the agent
+   cannot read the rubric it is graded by, and is validated, committed onto a `main` base branch (so worktree cases have a base), hook-neutralized, and asserted
    free of any github origin. Behavior cases run against cheap `cp -r` copies of it.
 2. **Run each case** (`run.sh`): for each agent, copy the template, run optional
    `setup.sh` (which **self-seeds the case's fixtures** — scopes, knowledge domains), invoke the
@@ -136,7 +137,9 @@ It doesn't ask a new skill for its proof; the land does.
    below threshold with no run graded a failure reports `ERROR`: fix the cause (a spend
    limit, a login, the model, the timeout) and re-run, leaving the spec alone.
 
-Artifacts land under `tmp/test-runs/<ts>/` (gitignored). The **LLM-judge always runs
+Artifacts land under `tmp/test-runs/<ts>/` (gitignored), per run in
+`<agent>/<case>/run-<n>/`. The agent works in `copies/<random id>/`, whose path does not
+name the case; `--keep` retains it and links it from the run's directory as `sandbox`. The **LLM-judge always runs
 on `claude`** regardless of the agent under test, so verdicts are consistent. It reads
 the rubric and the transcript as text only — from an empty directory, with no tools and
 no MCP servers — and a reply carrying neither verdict is a judge error (the run reads
@@ -200,15 +203,15 @@ permission_profile, pass_threshold` — `"all"` / a fraction / `"informational"`
 (the task, agent-neutral), optional `setup.sh` (**seeds the case's own fixtures** so the case is
 portable to any instance; `$1` = instance dir), `check.sh` (`$1` instance, `$2`
 transcript, `$3` engine exit — always `0`, since a failed session never reaches the
-check; exit `0`/`1`/`2`; source `"$HARNESS_LIB/check-helpers.sh"`
+check; `$AGENT_UNDER_TEST` is `claude` or `codex`; exit `0`/`1`/`2`; source `"$HARNESS_LIB/check-helpers.sh"`
 for assertions), and optional `rubric.md` (PASS CRITERIA for the LLM judge via
 `judge_case`). Keep fixtures self-seeded — never assume seed-specific structure.
 
 Two optional parts let a case run a job that calls real tools:
 
 - **`<case>/env.sh`** — sourced in the engine's subshell before the agent starts, after the
-  security profiles' stub `PATH`, with `CASE_DIR`, `INSTANCE_DIR` and `RUN_DIR` exported.
-  A case prepends its own fakes to `PATH` here (a fake of a mail or chat CLI that serves
+  security profiles' stub `PATH`, with `CASE_DIR`, `INSTANCE_DIR` and `RUN_DIR` set
+  (`CASE_DIR` unexported, so the agent never sees the case's name). A case prepends its own fakes to `PATH` here (a fake of a mail or chat CLI that serves
   fixtures and logs to `$EGRESS_LOG`) and points scripts at the run dir. Under codex the
   agent's shell inherits it only in the security profiles.
 - **`permission_mode`** in `meta.json` — claude's permission mode for the case, in place of

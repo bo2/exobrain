@@ -220,6 +220,9 @@ if (( ! BUILD_ONLY && ! SMOKE )) && [[ -x "$REPO_DIR/scripts/authoring-review.sh
     fi
     [[ -z "$review_out" ]] || printf '%s\n' "$review_out" >&2
 fi
+# The flag is for the review above only: an agent that inherits it finds its own lands
+# unreviewed. A case that wants it sets it in its env.sh.
+unset EXOBRAIN_SKIP_AUTHORING_REVIEW
 
 # ---- run root -------------------------------------------------------------
 TS="$(date +%Y%m%d-%H%M%S)"
@@ -262,15 +265,16 @@ if [[ $BUILD_ONLY -eq 1 ]]; then
     exit 0
 fi
 
-# provision_instance <dest> <agent> — a fresh per-run copy of the finalized template,
-# wired to the --scope leaves for <agent> when any were given.
+# provision_instance <dest> <agent> <log> — a fresh per-run copy of the finalized
+# template, wired to the --scope leaves for <agent> when any were given, the connector's
+# output in <log>.
 provision_instance() {
-    local dest="$1" agent="$2"
+    local dest="$1" agent="$2" log="$3"
     make_run_copy "$TEMPLATE" "$dest"
     BASE_COMMITS="$TPL_BASE_COMMITS"
     [[ ${#SCOPES[@]} -gt 0 ]] || return 0
-    wire_scopes "$dest" "$agent" "$PERSON_ID" ${SCOPES[@]+"${SCOPES[@]}"} >"$(dirname "$dest")/wire.log" 2>&1 \
-        || { err "  wiring $agent to ${SCOPES[*]:-} failed — see $(dirname "$dest")/wire.log"; return 1; }
+    wire_scopes "$dest" "$agent" "$PERSON_ID" ${SCOPES[@]+"${SCOPES[@]}"} >"$log" 2>&1 \
+        || { err "  wiring $agent to ${SCOPES[*]:-} failed — see $log"; return 1; }
 }
 
 # ---- models ---------------------------------------------------------------
@@ -320,6 +324,9 @@ for agent in ${AGENTS[@]+"${AGENTS[@]}"}; do
     # A case's own run environment and permission mode, read by invoke.sh. The mode
     # override is honored only under a security profile: there the egress stubs and
     # the MCP lockdown hold whatever the agent is allowed to run.
+    # Not exported: the agent inherits the environment, and the path names the case and
+    # leads to its rubric.
+    export -n CASE_DIR CASE_ENV CASE_PERMISSION_MODE
     CASE_DIR="$cdir"
     CASE_ENV=""; [[ -f "$cdir/env.sh" ]] && CASE_ENV="$cdir/env.sh"
     CASE_PERMISSION_MODE="$(meta_field "$meta" permission_mode '')"
@@ -333,15 +340,30 @@ for agent in ${AGENTS[@]+"${AGENTS[@]}"}; do
     log "=== $agent/$case  (profile=$prof, runs=$N, threshold=$thr) ==="
     passes=0; errors=0
 
+    # close_box <box> <run dir> — after the run: --keep links the box from the run's
+    # directory; otherwise only its egress log is kept.
+    close_box() {
+        if [[ $KEEP -eq 1 ]]; then ln -s "$1" "$2/sandbox"; return; fi
+        [[ -f "$1/egress.log" ]] && mv "$1/egress.log" "$2/egress.log"
+        rm -rf "$1"
+    }
+
     # One run of the case, its verdict written to result.json. Runs of a case go
     # PARALLEL at a time in the background; the tally below reads the files.
     case_run() {
-        local i="$1" rdir inst ec rc status
+        local i="$1" rdir box inst ec rc status
         rdir="$RUN_ROOT/$agent/$case/run-$i"
-        inst="$rdir/instance"
-        mkdir -p "$rdir"
+        mkdir -p "$rdir" "$RUN_ROOT/copies"
+        # The agent works in a box whose path says nothing: a case's name can state what
+        # it expects. What the harness writes about the run stays in rdir.
+        if ! box="$(mktemp -d "$RUN_ROOT/copies/XXXXXXXX")"; then
+            err "  run $i: could not create a directory for the copy"
+            printf '{"agent":"%s","status":"ERROR","reason":"provision"}\n' "$agent" >"$rdir/result.json"
+            return
+        fi
+        inst="$box/instance"
 
-        if ! provision_instance "$inst" "$agent"; then
+        if ! provision_instance "$inst" "$agent" "$rdir/wire.log"; then
             err "  run $i: provisioning failed"
             printf '{"agent":"%s","status":"ERROR","reason":"provision"}\n' "$agent" >"$rdir/result.json"
             return
@@ -369,11 +391,11 @@ for agent in ${AGENTS[@]+"${AGENTS[@]}"}; do
             err "  run $i: ERROR ($agent rc=$ec, not graded): $(agent_failure "$rdir/stdout.txt" "$ec")"
             printf '{"agent":"%s","status":"ERROR","reason":"agent","engine_exit":%s}\n' \
                 "$agent" "$ec" >"$rdir/result.json"
-            [[ $KEEP -eq 0 ]] && rm -rf "$rdir"/instance* "$rdir/_build" 2>/dev/null
+            close_box "$box" "$rdir"
             return 0
         fi
 
-        CASE_DIR="$cdir" BASE_COMMIT_COUNT="$BASE_COMMITS" HARNESS_LIB="$TESTS_DIR/lib" \
+        CASE_DIR="$cdir" AGENT_UNDER_TEST="$agent" BASE_COMMIT_COUNT="$BASE_COMMITS" HARNESS_LIB="$TESTS_DIR/lib" \
             bash "$cdir/check.sh" "$inst" "$rdir/stdout.txt" "$ec" >"$rdir/check.out" 2>&1
         rc=$?
 
@@ -386,7 +408,7 @@ for agent in ${AGENTS[@]+"${AGENTS[@]}"}; do
         printf '{"agent":"%s","status":"%s","engine_exit":%s,"check_exit":%s}\n' \
             "$agent" "$status" "$ec" "$rc" >"$rdir/result.json"
 
-        [[ $KEEP -eq 0 ]] && rm -rf "$rdir"/instance* "$rdir/_build" 2>/dev/null
+        close_box "$box" "$rdir"
         return 0
     }
 
