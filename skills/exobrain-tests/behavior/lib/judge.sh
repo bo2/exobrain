@@ -11,7 +11,10 @@
 #   is the judge's failure, not the agent's.
 #   Returns: 0 pass | 1 fail | 2 engine error, timeout, or no verdict.
 
-JUDGE_MODEL="${EXOBRAIN_JUDGE_MODEL:-claude-sonnet-4-6}"
+# The model is the judge entry of models.json; an instance that declares none keeps the
+# production model.
+JUDGE_MODEL="${EXOBRAIN_JUDGE_MODEL:-$("$(dirname "${BASH_SOURCE[0]}")/../../../../scripts/models.sh" judge claude)}"
+JUDGE_MODEL="${JUDGE_MODEL:-opus}"
 
 run_judge() {
     local rubric_file="$1" transcript_file="$2"

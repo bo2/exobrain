@@ -212,6 +212,26 @@ test_unreadable_change_is_a_violation() {
     [[ "$OUT" == *"git cannot read this checkout"* ]] || { echo "a git that fails:"; echo "$OUT"; return 1; }
 }
 
+# A check that could not run is named: it is not a clean result.
+test_checks_that_cannot_run_are_named() {
+    make_repo || return 1
+    cp "$SCRIPTS_DIR/skills-registry.sh" scripts/
+    printf 'import sys\nsys.exit(0)\n' > scripts/broken-links.py
+    mkdir -p team/scripts; printf '# Team\n' > team/AGENTS.md; printf '#!/bin/sh\nexit 0\n' > team/scripts/validate-exobrain.sh; chmod +x team/scripts/validate-exobrain.sh
+    printf '{"connected_scopes":["team"]}\n' > .exobrain.json
+    validate
+    [[ "$OUT" == *"clean (0 violations)"* ]] || { echo "the fixture must start clean:"; echo "$OUT"; return 1; }
+    chmod -x team/scripts/validate-exobrain.sh; validate
+    [[ "$OUT" == *"scope hook (team) did not run — it is not executable: chmod +x team/scripts/validate-exobrain.sh"* ]] || { echo "hook:"; echo "$OUT"; return 1; }
+    chmod +x team/scripts/validate-exobrain.sh
+    printf 'raise SystemError\n' > scripts/broken-links.py; validate
+    [[ "$OUT" == *"the broken-link check did not run: its script ended with status 1"* ]] || { echo "helper:"; echo "$OUT"; return 1; }
+    printf 'import sys\nsys.exit(0)\n' > scripts/broken-links.py; validate
+    mkdir -p "$TEST_DIR/nopy"; printf '#!/bin/sh\nexit 127\n' > "$TEST_DIR/nopy/python3"; chmod +x "$TEST_DIR/nopy/python3"
+    OUT="$(PATH="$TEST_DIR/nopy:$PATH" bash scripts/validate-exobrain.sh 2>&1)"
+    [[ "$OUT" == *"python3 does not run here"* ]] || { echo "python3:"; echo "$OUT"; return 1; }
+}
+
 test_clean_tree_is_clean() {
     make_repo || return 1
     printf '#!/usr/bin/env bash\nset -euo pipefail\necho ok\n' > scripts/fine.sh
@@ -230,6 +250,7 @@ run_test "unguarded empty-array expansions"             test_unguarded_empty_arr
 run_test "COMPAT markers in every file kind"            test_compat_markers_found_in_every_file_kind
 run_test "unit harness covers line"                     test_unit_harness_covers_line
 run_test "an unreadable change is a violation"          test_unreadable_change_is_a_violation
+run_test "checks that cannot run are named"                test_checks_that_cannot_run_are_named
 run_test "a clean tree is clean"                        test_clean_tree_is_clean
 
 echo

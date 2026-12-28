@@ -1389,6 +1389,17 @@ test_fetcher_branch_ref_follows_branch() {
     assert_eq "v2" "$(cat "$skill")" "moved branch is re-fetched"
 }
 
+test_an_external_skill_goes_with_its_last_declaration() {
+    local r; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    write_config "$r" people/alice/hosts/h1
+    local src; src="$(make_skill_source)"; cp "$r/skills.json" "$TEST_DIR/before.json"; declare_external "$r" "$src" v1
+    connect_flags "$r" claude >/dev/null 2>&1 || return 1
+    assert_eq 1 "$(find "$r/.claude" "$TEST_DIR/home" -name .source-ref | wc -l | tr -d ' ')" "installed" || return 1
+    cp "$TEST_DIR/before.json" "$r/skills.json"
+    relink "$r" claude >/dev/null 2>&1 || return 1
+    assert_eq "" "$(find "$r/.claude" "$TEST_DIR/home" -name .source-ref)" "removed with its declaration"
+}
+
 test_fetcher_tag_ref_stays_pinned() {
     local r; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
     local src; src="$(make_skill_source)"; declare_external "$r" "$src" v1
@@ -2293,6 +2304,7 @@ run_test "index carries folded description"   test_optional_index_carries_folded
 run_test "external resolve plan"               test_external_resolve_plan
 run_test "fetcher follows a branch ref"        test_fetcher_branch_ref_follows_branch
 run_test "fetcher keeps a tag ref pinned"      test_fetcher_tag_ref_stays_pinned
+run_test "an external skill goes with its last declaration" test_an_external_skill_goes_with_its_last_declaration
 run_test "flags connect existing host"         test_flags_connect_existing_host
 run_test "flags person-only when host missing" test_flags_person_only_when_host_missing
 run_test "flags never scaffold"                test_flags_no_scaffold_unknown_handle

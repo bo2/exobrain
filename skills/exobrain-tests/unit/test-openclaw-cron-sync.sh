@@ -236,6 +236,28 @@ JSON
 
 # A job the gateway holds disabled is still the declared job: the listing asks for
 # every job (--all), so it is edited back on, never added a second time.
+# A one-shot job whose declared time changed is moved; the same moment written another way is not.
+test_sync_moves_a_one_shot_job() {
+    local repo held out; repo=$(setup_repo); install_fake_openclaw
+    cat > "$repo/people/pat/crons.json" <<'JSON'
+{"jobs": [{"name": "once", "schedule": {"at": "2027-03-01T09:00:00+01:00"}, "payload": {"kind": "agent", "message": "Do it."}}]}
+JSON
+    for held in '"at": "2027-03-01T08:00:00.000Z"' '"atMs": 1803888000000' '"at": "2027-03-02T08:00:00.000Z"'; do
+        : > "$TEST_DIR/calls.log"
+        cat > "$TEST_DIR/gateway.json" <<JSON
+{"jobs": [{"id": "j1", "declarationKey": "exobrain.once", "name": "once", "enabled": true,
+           "schedule": {"kind": "at", $held}, "sessionTarget": "isolated",
+           "payload": {"kind": "agentTurn", "message": "Do it."}, "delivery": {"mode": "none"}}]}
+JSON
+        out=$(sync_cmd "$repo" 2>&1) || { echo "$out"; return 1; }
+        case "$held" in
+            *03-02*) assert_contains "$out" "schedule.at" "a moved time" || return 1
+                     assert_contains "$(cat "$TEST_DIR/calls.log")" "--at 2027-03-01T09:00:00+01:00" || return 1 ;;
+            *)       assert_not_contains "$(cat "$TEST_DIR/calls.log")" "cron edit" "the same moment: $held" || return 1 ;;
+        esac
+    done
+}
+
 test_sync_reenables_disabled_job() {
     local repo; repo=$(setup_repo); write_registry "$repo"; install_fake_openclaw
     echo '{"jobs": [{"id": "disabled-1", "declarationKey": "exobrain.daily-thing", "enabled": false}]}' > "$TEST_DIR/gateway.json"
@@ -339,6 +361,7 @@ run_test "sync: adds missing job then patches it"       test_sync_adds_missing_j
 run_test "sync: expands {ROOT} in messages"             test_sync_expands_root_in_message
 run_test "sync: no-op when gateway matches"             test_sync_noop_when_gateway_matches
 run_test "sync: patches drifted field"                  test_sync_patches_drifted_field
+run_test "sync: moves a one-shot job"                     test_sync_moves_a_one_shot_job
 run_test "sync: re-enables a disabled job"              test_sync_reenables_disabled_job
 run_test "sync: keeps a declared-disabled job"          test_sync_preserves_declared_disabled_job
 run_test "sync: removes stale, spares foreign jobs"     test_sync_removes_stale_and_spares_foreign

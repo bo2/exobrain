@@ -58,6 +58,7 @@ import os
 import re
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -229,6 +230,26 @@ def actual_value(actual, path):
     return node
 
 
+def instant(value):
+    """Milliseconds since the epoch of an ISO time or a number of them; None for anything else.
+    A time that names no zone is UTC, as the scheduler reads it."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return int(value)
+    try:
+        when = datetime.fromisoformat(re.sub(r"[Zz]$", "+00:00", str(value)))
+    except ValueError:
+        return None
+    return int((when if when.tzinfo else when.replace(tzinfo=timezone.utc)).timestamp() * 1000)
+
+
+def one_shot_moved(job, actual):
+    """Whether a one-shot job runs at another time than declared. The scheduler may write the
+    same moment another way, so moments are compared; one that cannot be read is no drift."""
+    want = instant(job["schedule"].get("at"))
+    held = instant(actual_value(actual, "schedule.at") or actual_value(actual, "schedule.atMs"))
+    return want is not None and held is not None and want != held
+
+
 def drifted_paths(want, actual):
     return sorted(path for path, value in want.items()
                   if actual_value(actual, path) != value)
@@ -332,6 +353,8 @@ def sync(jobs, dry_run):
                 openclaw("cron", "edit", job_id, *edit_args(job))
         else:
             drift = drifted_paths(desired_state(job), actual)
+            if one_shot_moved(job, actual):
+                drift.append("schedule.at")
             if drift:
                 actions += 1
                 print(f"edit {key}  ({', '.join(drift)})")

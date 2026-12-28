@@ -903,7 +903,11 @@ land() {
     [[ -n "$tl_summary" ]] || tl_summary="${message:-$(git -C "$wt" log -1 --no-merges --format=%s "$base"..HEAD 2>/dev/null)}"
     [[ -n "$tl_summary" ]] || tl_summary="$(git -C "$wt" log -1 --format=%s)"
 
-    timeline_rows "$wt" "$base" "$tl_summary" "$author"
+    # A land whose pull request is merged already only has its last steps left: a row written
+    # now, dated today, would be a new change.
+    if [[ -n "$dirty" ]] || ! has_remote "$wt" || [[ "$(pr_state "$wt" "$branch")" != *" MERGED" ]]; then
+        timeline_rows "$wt" "$base" "$tl_summary" "$author"
+    fi
 
     dirty="$(git -C "$wt" status --porcelain --untracked-files=all)"
     if [[ -n "$dirty" ]]; then
@@ -1236,7 +1240,7 @@ sweep() {
         log "── $branch ($reason)"
         # A claim records its description; a worktree nobody claimed has none to carry.
         local orphan=1; [[ -n "$claim" ]] && grep -q '^context: ' "$claim" 2>/dev/null && orphan=0
-        if (ORPHAN_LAND=$orphan; land "$path"); then landed=$((landed + 1)); else failed=$((failed + 1)); fi
+        if (ORPHAN_LAND=$orphan; land "$path") </dev/null; then landed=$((landed + 1)); else failed=$((failed + 1)); fi
     done < <(git -C "$main" worktree list --porcelain | awk '
         /^worktree /{p=substr($0,10)} /^branch /{b=substr($0,8); sub("refs/heads/","",b)} /^$/{if(p){print p"|"b}; p="";b=""}
         END{if(p)print p"|"b}')
