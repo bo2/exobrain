@@ -470,13 +470,13 @@ def copy_notes(root, domains, dest, commit):
 def changed_lines(root, since, to):
     """{page path: set of line numbers added or changed from one commit to another}, from git. A caller keeps
     the pages its copy holds: a generated page is told only by its text."""
-    r = git(root, "-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", f"{since}..{to}", "--", f"{FOLDER}/")
+    r = git(root, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", f"{since}..{to}", "--", f"{FOLDER}/")
     if r.returncode != 0:
         sys.exit(f"knowledge-reads: git diff {since}..{to} failed: {r.stderr.strip()[:200]}")
     out, cur = defaultdict(set), None
     for line in r.stdout.splitlines():
         if line.startswith("+++ "):
-            cur = line[6:].rstrip("\t") if line.startswith("+++ b/") else None    # git ends a name with a space in a tab
+            cur = line[6:] if line.startswith("+++ b/") else None
         elif line.startswith("@@") and cur and is_note(cur):
             m = re.search(r"\+(\d+)(?:,(\d+))?", line)
             start, count = int(m.group(1)), int(m.group(2) or 1)
