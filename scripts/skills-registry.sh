@@ -716,6 +716,18 @@ mounts_merged_json() {
            elif $b.instance then {instance: $b.instance} else {} end)'
 }
 
+# mounts_unusable_entry <repo_dir> — the first charter file with a mount entry nothing can
+# be gated by (no object, or no kebab-case name), and nothing when every entry is usable.
+# Readers of the merged charters skip such an entry, so a gate asks this first.
+mounts_unusable_entry() {
+    local f
+    while IFS= read -r f; do
+        [[ -n "$f" ]] || continue
+        jq -e '(.mounts // []) | type == "array" and all(.[]; type == "object"
+            and (.name | type == "string" and test("^[a-z0-9][a-z0-9-]*$")))' "$f" >/dev/null 2>&1 || { printf '%s\n' "$f"; return 0; }
+    done <<< "$(mounts_files "$1")"
+}
+
 # mounts_declared <repo_dir> — true when the charters declare at least one mount.
 mounts_declared() {
     local n
