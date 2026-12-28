@@ -815,6 +815,23 @@ test_gate_text_and_overlay() {
     git -C "$h/src/fx" worktree remove --force "$wt" >/dev/null 2>&1
 }
 
+# An entry the gate cannot use is a mount it would leave out: the validator names it, and
+# the gate and the land stop instead of finding nothing to gate against.
+test_a_bad_mount_entry_stops_the_gate() {
+    make_remote >/dev/null; local h out bad; h="$(make_host)"; add_private_mount "$h"
+    assert_contains "$(gate "$h" --target instance --plan)" "gated against: priv" || return 1
+    cp "$h/mounts.json" "$TEST_DIR/good.json"; cp "$h/local/mounts.json" "$TEST_DIR/good-local.json" 2>/dev/null
+    for bad in '"x"' '{"repo": "r"}' '{"name": "Bad_Name", "repo": "r"}' '{"name": 5, "repo": "r"}'; do
+        jq --argjson b "$bad" '.mounts = [$b] + .mounts' "$TEST_DIR/good.json" > "$h/mounts.json"
+        out="$(gate "$h" --target instance --plan 2>&1)" && { echo "the gate went on with $bad: $out"; return 1; }
+        assert_contains "$out" "has a mount entry that is no object with a kebab-case name" "$bad" || return 1
+        out="$(validate "$h")" && { echo "valid with $bad"; return 1; }
+        assert_eq "$h/mounts.json" "$(source "$h/scripts/skills-registry.sh"; mounts_unusable_entry "$h")" "the land's question, $bad" || return 1
+    done
+    cp "$TEST_DIR/good.json" "$h/mounts.json"
+    assert_eq "" "$(source "$h/scripts/skills-registry.sh"; mounts_unusable_entry "$h")" "sound charters"
+}
+
 test_gate_unscannable_and_names() {
     # What the gate must not skip: an added line that itself begins with "++" (a "+++"
     # prefix test drops it), a text file in another encoding (a finding, not a skip), a
@@ -1129,6 +1146,7 @@ run_test "worktree of a mount, landed with land.sh --repo" test_worktree_and_lan
 run_test "a land stops when the gate cannot run"      test_land_stops_when_the_gate_cannot_run
 run_test "land --repo blocks on validation"          test_land_repo_blocks_on_validation
 run_test "gate plan: shared mount gated on entry, private mount on exit" test_gate_plan
+run_test "a bad mount entry stops the gate"             test_a_bad_mount_entry_stops_the_gate
 run_test "gate blocks every leak class into a mount"    test_gate_blocks_leak_classes
 run_test "gate: commit message, handover text, overlay" test_gate_text_and_overlay
 run_test "gate: private mount gates the instance"       test_gate_private_mount_reverse

@@ -699,9 +699,11 @@ refuse_at_gate() {
 
 # timeline_rows <worktree> <base> <summary> <author> — append one row per
 # timeline-tracked domain or workspace this change touches. Idempotent: a row
-# with today's date and the same summary is not written twice.
+# with today's date and the same summary is not written twice. The summary is one table
+# cell: its first line with text, a "|" in it escaped.
 timeline_rows() {
     local wt="$1" base="$2" summary="$3" author="$4" today readme dir tl row
+    summary="$(grep -m1 '[^[:space:]]' <<< "$summary" | tr -d '\r')"; summary="${summary//|/\\|}"
     today="$(date +%F)"
     row="| $today | $author | $summary |"
     while IFS= read -r readme; do
@@ -933,6 +935,8 @@ land() {
     if [[ -n "$(mounts_files "$INSTANCE_ROOT")" ]]; then
         command -v jq >/dev/null || die "a mount charter is present and jq is not, so the isolation gate cannot be decided — install jq, then re-run"
         mounts_merged_json "$INSTANCE_ROOT" >/dev/null 2>&1 || die "a mount charter (mounts.json or local/mounts.json) does not parse, so the isolation gate cannot be decided — fix it, then re-run"
+        local unusable; unusable="$(mounts_unusable_entry "$INSTANCE_ROOT")"
+        [[ -z "$unusable" ]] || die "$unusable has a mount entry that is no object with a kebab-case name, so the isolation gate cannot be decided — fix it, then re-run"
         mounts_declared "$INSTANCE_ROOT" && has_mounts=1
     fi
     if (( has_mounts )); then
