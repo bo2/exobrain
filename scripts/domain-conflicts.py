@@ -175,8 +175,12 @@ def main():
     if folder is None:
         say("nothing to read: this checkout holds no knowledge folder")
         return 0
-    changed = git(root, "diff", "--name-only", "--diff-filter=AMR", f"{mb}..HEAD", "--", f"{folder}/")
-    pages = [p for p in changed.stdout.splitlines() if p.endswith(".md")]
+    # -z: git quotes a name outside ASCII in its line form, and the quoted form ends in no ".md".
+    changed = git(root, "diff", "--name-only", "-z", "--diff-filter=AMR", f"{mb}..HEAD", "--", f"{folder}/")
+    if changed.returncode != 0:
+        say(f"could not start: the pages changed since {mb[:9]} could not be listed")
+        return 4
+    pages = [p for p in changed.stdout.split("\0") if p.endswith(".md")]
     if not pages:
         say(f"nothing to read: the change adds or changes no page under {folder}/")
         return 0
