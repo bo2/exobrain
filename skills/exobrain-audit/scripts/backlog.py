@@ -74,6 +74,9 @@ LINK = re.compile(r"\]\(\s*<?([^)\s>]+)")
 HOME = re.compile(r"(?<![\w.])(/Users|/home)/([a-z][a-z0-9_.-]*)/")
 NOBODY = {"you", "me", "user", "username", "name", "example", "runner", "someone", "shared"}
 ENV_READ = re.compile(r"\b(grep|cat|source|sed|awk|cut)\b[^|;&]*\s\S*\.env\b(?!\.example)|^\s*(\$\s*)?\.\s+\S*\.env\b(?!\.example)")
+# The suite's own cases and harnesses sit in skills/exobrain-tests/, a skill's own in its tests/.
+CASE_META = re.compile(r"((^|/)tests/behavior/|^skills/exobrain-tests/behavior/).*/meta\.json$")
+HARNESS = re.compile(r"((^|/)tests/unit/|^skills/exobrain-tests/unit/)(test-[^/]+\.sh|test_[^/]+\.py)$")
 TEST_FILE = re.compile(r"(^|/)(test-[^/]+\.sh|test_[^/]+\.py|[^/]+_test\.py)$")
 
 
@@ -344,7 +347,7 @@ def skills(tree, args):
     listing(named)
     head(f"skills with no commit for 180 days, of {len(dirs)} (oldest first; age is not disuse)", len(idle))
     listing([f"{last}  {d}" for last, d in sorted(idle)])
-    metas = [f for f in tree.files if f.endswith("/meta.json") and "/tests/behavior/" in f"/{f}"]
+    metas = [f for f in tree.files if CASE_META.search(f)]
     covered = "\n".join(read(tree.repo, f) for f in metas)
     bare = []
     for reg in [f for f in tree.files if os.path.basename(f) == "skills.json"]:
@@ -369,7 +372,7 @@ def skills(tree, args):
 def covers(tree, args):
     out = []
     for f in tree.files:
-        if f.endswith("/meta.json") and "/tests/behavior/" in f"/{f}":
+        if CASE_META.search(f):
             try:
                 cov = json.loads(read(tree.repo, f)).get("covers") or []
             except (ValueError, AttributeError):
@@ -377,7 +380,7 @@ def covers(tree, args):
             for c in cov if isinstance(cov, list) else []:
                 if isinstance(c, str) and not PLACEHOLDER.search(c) and not tree.holds(c):
                     out.append(f"{f}  covers {c}")
-        elif re.search(r"(^|/)tests/unit/test-[^/]+\.sh$", f):
+        elif HARNESS.search(f):
             for line in read(tree.repo, f).splitlines()[:5]:
                 m = re.match(r"#\s*covers:\s*(\S+)", line)
                 if m:
@@ -397,7 +400,7 @@ def tests(tree, args):
     texts = {f: read(tree.repo, f) for f in callers}
     out = []
     for f in cands:
-        if re.search(r"((^|/)tests/unit/|^skills/exobrain-tests/unit/)(test-[^/]+\.sh|test_[^/]+\.py)$", f):
+        if HARNESS.search(f):
             continue
         base = os.path.basename(f)
         if not any(base in t for g, t in texts.items() if g != f):

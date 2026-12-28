@@ -348,6 +348,17 @@ test_proof_is_a_test_file() {
     done
 }
 
+# With neither timeout nor gtimeout, as on a stock macOS, the engine is still bounded.
+test_the_engine_is_bounded_without_timeout() {
+    local block; block="$(sed -n '/^TIMEOUT=()/,/; fi$/p' "$SCRIPTS_DIR/authoring-review.sh")"
+    mkdir -p "$TEST_DIR/bare"; ln -s "$(command -v perl)" "$TEST_DIR/bare/perl"
+    local start=$SECONDS rc=0
+    ( PATH="$TEST_DIR/bare"; eval "$block"; [[ ${#TIMEOUT[@]} -gt 0 ]] || exit 99
+      TIMEOUT[${#TIMEOUT[@]}-1]=1; "${TIMEOUT[@]}" /bin/sleep 20 ) 2>/dev/null || rc=$?
+    [[ $rc -ne 99 ]] || { echo "no time limit at all"; return 1; }
+    [[ $rc -ne 0 && $(( SECONDS - start )) -lt 10 ]] || { echo "not ended: rc $rc after $(( SECONDS - start ))s"; return 1; }
+}
+
 # The counterpart guard: grandfathering a rename must not blunt the gate for a
 # genuinely new, unproven skill.
 test_new_shared_skill_still_blocked() {
@@ -682,6 +693,7 @@ run_test "reported violation exits non-zero"    test_violation_exits_nonzero
 run_test "renamed skill grandfathered"          test_renamed_shared_skill_grandfathered
 run_test "reworded rename grandfathered"        test_reworded_rename_grandfathered
 run_test "proof is a test file, not a word with test in it" test_proof_is_a_test_file
+run_test "the engine is bounded without timeout"        test_the_engine_is_bounded_without_timeout
 run_test "new unproven skill blocked"           test_new_shared_skill_still_blocked
 run_test "a person or host scope is held to it too" test_person_and_host_scope_skills_are_gated
 run_test "--repo and --lens: another checkout, the lens ahead of the diff, workspaces in scope" test_repo_and_lens

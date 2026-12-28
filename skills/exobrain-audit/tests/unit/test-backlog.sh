@@ -177,8 +177,14 @@ test_skills_named_idle_and_uncovered() {
 
 test_covers_and_unreached_tests() {
     make_repo || return 1
+    mkdir -p skills/exobrain-tests/behavior/cases/s1
+    printf '{"name": "s1", "covers": ["skills/gone/SKILL.md"]}\n' > skills/exobrain-tests/behavior/cases/s1/meta.json
+    printf '#!/usr/bin/env bash\n# covers: scripts/lost.sh\n' > skills/exobrain-tests/unit/test-lost.sh
+    git add -A && git commit -qm "suite cases"
     local out; out="$(backlog --only covers,tests)" || { echo "$out"; return 1; }
     assert_contains "$out" "skills/demo/tests/behavior/c1/meta.json  covers skills/vanished/SKILL.md" || return 1
+    assert_contains "$out" "skills/exobrain-tests/behavior/cases/s1/meta.json  covers skills/gone/SKILL.md" "a case of the suite itself" || return 1
+    assert_contains "$out" "skills/exobrain-tests/unit/test-lost.sh  covers scripts/lost.sh" "a harness of the suite itself" || return 1
     assert_not_contains "$out" "covers skills/demo/SKILL.md" || return 1
     assert_not_contains "$out" "covers skills/demo/scripts/helper.py" "a harness's covers line that holds" || return 1
     assert_contains "$out" "names: 1" "one test file is unreached" || return 1

@@ -66,7 +66,11 @@ test_declared_production_and_fast() {
     local r; r="$(make_repo '{"$schema":"./models.schema.json","claude":{"production":"m-prod","fast":"m-fast"},"codex":{"production":"g-prod"}}')"
     assert_eq m-prod "$(models "$r" production claude)" || return 1
     assert_eq m-fast "$(models "$r" fast claude)" || return 1
-    assert_eq g-prod "$(models "$r" fast codex)" "fast falls back to production"
+    assert_eq g-prod "$(models "$r" fast codex)" "fast falls back to production" || return 1
+    assert_eq m-prod "$(models "$r" judge claude)" "judge falls back to production" || return 1
+    printf '{"claude":{"production":"m-prod","judge":"m-judge"}}\n' > "$r/models.json"
+    assert_eq m-judge "$(models "$r" judge claude)" || return 1
+    assert_not_contains "$(validate "$r")" "models.json" "a judge entry is valid"
 }
 
 test_undeclared_prints_nothing() {
@@ -94,9 +98,10 @@ test_shipped_models_json_is_well_formed() {
 
 test_validator_checks_the_shape() {
     local r out
-    r="$(make_repo '{"claude":{"production":"opus","fast":""},"gemini":{"production":"x"},"codex":{"fast":"y","effort":"high"}}')"
+    r="$(make_repo '{"claude":{"production":"opus","fast":"","judge":""},"gemini":{"production":"x"},"codex":{"fast":"y","effort":"high"}}')"
     out="$(validate "$r")"
     assert_contains "$out" "models.json: claude has an empty fast model" || return 1
+    assert_contains "$out" "models.json: claude has an empty judge model" || return 1
     assert_contains "$out" "models.json: gemini is not an agent the harnesses run" || return 1
     assert_contains "$out" "models.json: codex needs a non-empty production model" || return 1
     assert_contains "$out" "models.json: codex has an unknown key effort" || return 1

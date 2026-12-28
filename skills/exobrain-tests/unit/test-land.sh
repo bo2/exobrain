@@ -742,6 +742,22 @@ test_resumes_after_pr_merged_but_main_not_updated() {
     return 0
 }
 
+# The same resume on a later day, in a domain with a timeline: no second row, no second PR.
+test_a_merged_land_resumed_another_day_opens_no_pr() {
+    setup_repo
+    local wt out; wt="$(add_worktree feat-day)"
+    commit_in "$wt" knowledge/tracked/x.md "x" "Change x"
+    printf '# Timeline\n\n| Date | Author | Summary |\n|------|--------|---------|\n| 2020-01-01 | alex | Change x |\n' > "$wt/knowledge/tracked/TIMELINE.md"
+    git -C "$wt" add -A; git -C "$wt" commit -q -m "Timeline row"
+    git -C "$wt" push -q -u origin feat-day
+    (cd "$wt" && PATH="$FAKE_BIN:$PATH" gh pr create --base main --head feat-day --title "Change x" --body "" >/dev/null)
+    (cd "$wt" && PATH="$FAKE_BIN:$PATH" gh pr merge 1 --squash)
+    out="$(run_land "$wt" 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "already merged" || return 1
+    assert_eq "Change x (#1)" "$(origin_log | head -1)" "no second PR" || return 1
+    assert_eq 1 "$(grep -c 'Change x' "$MAIN/knowledge/tracked/TIMELINE.md")" "one row"
+}
+
 test_pr_title_is_the_first_commit_unless_given() {
     setup_repo
     local wt; wt="$(add_worktree feat-t)"
@@ -1320,6 +1336,17 @@ test_sweep_lands_claimed_and_quiet_skips_fresh_and_dirty() {
     assert_file "$dirty"
 }
 
+# A gate that reads its input must not eat the sweep's list of worktrees.
+test_sweep_survives_a_gate_that_reads_stdin() {
+    setup_repo
+    printf '#!/usr/bin/env bash\ncat >/dev/null\nexit 0\n' > "$MAIN/scripts/validate-exobrain.sh"
+    git -C "$MAIN" add -A; git -C "$MAIN" commit -q -m "Validator reads stdin"; git -C "$MAIN" push -q origin main
+    local n out
+    for n in 1 2 3; do commit_in "$(add_worktree sw-in-$n)" knowledge/plain/$n.md a "Change $n"; done
+    out="$(sweep EXOBRAIN_LAND_QUIET_MINUTES=0)" || { echo "$out"; return 1; }
+    assert_contains "$out" "sweep: 3 landed, 0 skipped"
+}
+
 # A foreground land that a gate stopped leaves a claim and a session fixing what it named.
 # The sweep takes neither its half-done files nor a commit it has just made.
 test_sweep_leaves_a_stopped_foreground_land_to_its_session() {
@@ -1544,6 +1571,7 @@ run_test sweep_keeps_a_settled_conflict_to_its_own_worktree test_sweep_keeps_a_s
 run_test conflict_read_that_did_not_answer_stops     test_a_conflict_read_that_did_not_answer_stops_the_land
 run_test machine_with_no_reader_lands_and_says_so    test_a_machine_with_no_reader_lands_and_says_so
 run_test resumes_after_pr_merged_but_main_not_updated test_resumes_after_pr_merged_but_main_not_updated
+run_test a_merged_land_resumed_another_day_opens_no_pr test_a_merged_land_resumed_another_day_opens_no_pr
 run_test pr_title_is_the_first_commit_unless_given  test_pr_title_is_the_first_commit_unless_given
 run_test resumes_after_push_without_pr               test_resumes_after_push_without_pr
 run_test non_conflicting_divergence_lands            test_non_conflicting_divergence_lands
@@ -1571,6 +1599,7 @@ run_test detach_refuses_unverified_machinery_in_the_foreground test_detach_refus
 run_test detached_land_posts_findings_as_a_pr_review test_detached_land_posts_findings_as_a_pr_review
 run_test detached_land_still_blocks_on_the_proof_gate test_detached_land_still_blocks_on_the_proof_gate
 run_test sweep_lands_claimed_and_quiet_skips_fresh_and_dirty test_sweep_lands_claimed_and_quiet_skips_fresh_and_dirty
+run_test sweep_survives_a_gate_that_reads_stdin      test_sweep_survives_a_gate_that_reads_stdin
 run_test sweep_leaves_a_stopped_foreground_land      test_sweep_leaves_a_stopped_foreground_land_to_its_session
 run_test work_done_during_a_land_is_kept             test_work_done_during_a_land_is_kept
 run_test sweep_honors_a_claim_that_asserted_machinery test_sweep_honors_a_claim_that_asserted_machinery

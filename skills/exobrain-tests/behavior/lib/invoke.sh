@@ -73,8 +73,8 @@ _invoke_claude() {
             # cwd doesn't persist between calls. A curated relative-path allowlist
             # can't match those, so it would stall the build on non-answerable
             # approval prompts until timeout. The build is hermetic (throwaway tmp
-            # sandbox) and network-neutralized (NOPROXY), so bypass the permission
-            # gate; --settings still carries the deny guards (no push/network).
+            # sandbox), so bypass the permission gate. The network is open to it:
+            # only the deny rules --settings carries stand against a push or a download.
             perm=(--permission-mode bypassPermissions --settings "$ALLOW_SETTINGS") ;;
         action)
             perm=(--permission-mode "${EXOBRAIN_TEST_PERMISSION_MODE:-acceptEdits}"

@@ -12,7 +12,8 @@
       "required": ["production"],
       "properties": {
         "production": { "type": "string", "minLength": 1, "description": "The model deployed agents run; the default for behavior and A/B runs, and the only one whose results are the record." },
-        "fast":       { "type": "string", "minLength": 1, "description": "A smaller, faster model for iterating. Omit the key when there is none." }
+        "fast":       { "type": "string", "minLength": 1, "description": "A smaller, faster model for iterating. Omit the key when there is none." },
+        "judge":      { "type": "string", "minLength": 1, "description": "The model that judges behavior cases, whichever agent ran them; read from claude only. A full model id: a changed judge changes verdicts. Defaults to production." }
       }
     }
   },

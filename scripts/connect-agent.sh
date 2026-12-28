@@ -846,10 +846,13 @@ done <<< "$RESOLVED_TSV"
 $linked_any || echo "  (no always-tier skills)"
 
 # --------------------------------------------------------------------------
-# External skills (fetched third-party) — only when the registry declares any
+# External skills (fetched third-party) — when the registry declares any, or an installed
+# one is left from when it did
 # --------------------------------------------------------------------------
 
-if awk -F'\t' '$2=="external"{f=1} END{exit !f}' <<< "$RESOLVED_TSV" && [[ -x "$SCRIPT_DIR/fetch-external-skills.sh" ]]; then
+if { awk -F'\t' '$2=="external"{f=1} END{exit !f}' <<< "$RESOLVED_TSV" \
+        || compgen -G "$SKILLS_DIR/*/.source-ref" >/dev/null || compgen -G "$(dirname "$SKILLS_DIR")/skills-optional/*/.source-ref" >/dev/null; } \
+        && [[ -x "$SCRIPT_DIR/fetch-external-skills.sh" ]]; then
     echo ""; echo "External skills:"
     LEAVES_CSV="$(IFS=','; echo "${CONNECTED_LEAVES[*]:-}")"
     "$SCRIPT_DIR/fetch-external-skills.sh" "$SKILLS_DIR" --agent "$AGENT" --leaves "$LEAVES_CSV" || \

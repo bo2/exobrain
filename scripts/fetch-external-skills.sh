@@ -57,14 +57,12 @@ ENTRIES_JSON="$(skills_resolve_external_json "$REPO_DIR" "$AGENT" "${LEAVES[@]:-
 count="$(jq 'length' <<< "$ENTRIES_JSON")"
 if [[ "$count" -eq 0 ]]; then
     echo "  (no external skills declared in any connected scope)"
-    exit 0
 fi
 
-echo "Fetching $count external skill(s) (always → $SKILLS_DIR, optional → $OPTIONAL_DIR) ..."
-echo ""
+[[ "$count" -eq 0 ]] || { echo "Fetching $count external skill(s) (always → $SKILLS_DIR, optional → $OPTIONAL_DIR) ..."; echo ""; }
 errors=0
 
-for i in $(seq 0 $((count - 1))); do
+for (( i = 0; i < count; i++ )); do
     entry="$(jq -c ".[$i]" <<< "$ENTRIES_JSON")"
     name="$(jq -r '.name' <<< "$entry")"
     owner="$(jq -r '.owner' <<< "$entry")"

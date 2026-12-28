@@ -117,6 +117,7 @@ test_engine_runs_outside_the_instance_with_no_tools() {
     judge >/dev/null || return 1
     local args cwd; args="$(cat "$TEST_DIR/args")"; cwd="$(cat "$TEST_DIR/cwd")"
     assert_contains "$args" "--strict-mcp-config" "no MCP servers" || return 1
+    assert_contains "$args" "--model"$'\n'"$("$REPO_DIR/scripts/models.sh" judge claude)" "the model models.json declares" || return 1
     assert_contains "$args" "--tools"$'\n'$'\n' "the tool list is empty" || return 1
     [[ "$args" != *plan* ]] || { echo "plan mode asks the judge for a plan file"; return 1; }
     [[ "$cwd" != "$(cd "$TEST_DIR" && pwd -P)" ]] || { echo "the engine ran in the caller's directory"; return 1; }

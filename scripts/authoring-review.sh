@@ -666,7 +666,9 @@ prompt_for() {
 # ---------------------------------------------------------------------------
 TIMEOUT=()
 if t="$(command -v timeout 2>/dev/null)"; then TIMEOUT=("$t" 240)
-elif t="$(command -v gtimeout 2>/dev/null)"; then TIMEOUT=("$t" 240); fi
+elif t="$(command -v gtimeout 2>/dev/null)"; then TIMEOUT=("$t" 240)
+# A stock macOS has neither, and has perl: the alarm outlives the exec and ends the engine.
+elif t="$(command -v perl 2>/dev/null)"; then TIMEOUT=("$t" -e 'alarm shift; exec @ARGV or exit 127' 240); fi
 
 # Strip inherited proxy vars from the engine subprocess. Some networks route git
 # through a SOCKS/HTTP proxy in the environment; the engine talks to its

@@ -135,6 +135,23 @@ done
 VIOLATIONS=()
 record() { VIOLATIONS+=("$1"); }
 
+# hits_of <what it checks> <command...> — run a helper script and print its hits, then a
+# last line "!<what> <status>" when it ended in an error: no hits is then no answer.
+hits_of() {
+    local what="$1" out rc; shift
+    out="$("$@" 2>/dev/null)"; rc=$?
+    [[ -z "$out" ]] || printf '%s\n' "$out"
+    # A helper may exit 1 to say it has hits.
+    (( rc == 0 )) || [[ $rc -eq 1 && -n "$out" ]] || printf '!%s\n' "$what did not run: its script ended with status $rc"
+}
+# record_hits <prefix> — each line of hits_of on stdin, as a violation.
+record_hits() {
+    local hit
+    while IFS= read -r hit; do
+        case "$hit" in "") ;; '!'*) record "${hit#!}" ;; *) record "$1$hit" ;; esac
+    done
+}
+
 # find_repo <find-expr...> — list repo files matching the expression, PRUNING
 # clone/generated/vendor/cache dirs so find never descends into them. A plain
 # `-not -path` only filters output while find still walks the whole tree, and
@@ -255,7 +272,8 @@ if [[ -f "$REPO_DIR/models.json" ]]; then
                   else
                       (if ($v.production | model) then empty else "\($a) needs a non-empty production model" end),
                       (if ($v | has("fast")) and (($v.fast | model) | not) then "\($a) has an empty fast model (omit the key instead)" else empty end),
-                      ($v | keys[] | select(. != "production" and . != "fast") | "\($a) has an unknown key \(.)")
+                      (if ($v | has("judge")) and (($v.judge | model) | not) then "\($a) has an empty judge model (omit the key instead)" else empty end),
+                      ($v | keys[] | select(. != "production" and . != "fast" and . != "judge") | "\($a) has an unknown key \(.)")
                   end
             end' "$REPO_DIR/models.json" 2>/dev/null)
     fi
@@ -887,25 +905,24 @@ fi
 # repository, read over the whole tree in one process by scripts/broken-links.py:
 # a link breaks most often when its target moves or goes, in a file the branch
 # never touched. Its header says what it does not read and what it does not judge.
-# Skipped without python3 or the script (a --repo checkout validated from an
-# instance that lacks it).
+# Skipped without the script (a --repo checkout validated from an instance that lacks
+# it). Without python3 this check and every other one it runs is reported as not run.
 # ---------------------------------------------------------------------------
-if command -v python3 >/dev/null 2>&1 && [[ -f "$INSTANCE_DIR/scripts/broken-links.py" ]]; then
-    while IFS= read -r hit; do
-        [[ -n "$hit" ]] && record "broken link — its target is no file of the repository; correct the path, or drop the link when the target is gone: $hit"
-    done < <(python3 -I "$INSTANCE_DIR/scripts/broken-links.py" "$REPO_DIR")
+if ! python3 -c '' >/dev/null 2>&1; then
+    record "python3 does not run here — the checks on links, statement IDs, removed names, section references, Python syntax, scheduled jobs and the security ledger did not run; install it"
+elif [[ -f "$INSTANCE_DIR/scripts/broken-links.py" ]]; then
+    record_hits "broken link — its target is no file of the repository; correct the path, or drop the link when the target is gone: " \
+        < <(hits_of "the broken-link check" python3 -I "$INSTANCE_DIR/scripts/broken-links.py" "$REPO_DIR")
 fi
 
 # ---------------------------------------------------------------------------
 # Statement IDs — an ID that two statements of the knowledge domains carry, or a
 # pointer to an ID that no statement carries, read over every domain in one process by
-# scripts/statement-ids.py, whose header says what it reads. Skipped without python3 or
-# the script.
+# scripts/statement-ids.py, whose header says what it reads. Skipped without the
+# script.
 # ---------------------------------------------------------------------------
 if command -v python3 >/dev/null 2>&1 && [[ -f "$INSTANCE_DIR/scripts/statement-ids.py" && -d "$REPO_DIR/knowledge" ]]; then
-    while IFS= read -r hit; do
-        [[ -n "$hit" ]] && record "statement ID — $hit"
-    done < <(python3 -I "$INSTANCE_DIR/scripts/statement-ids.py" check "$REPO_DIR")
+    record_hits "statement ID — " < <(hits_of "the statement ID check" python3 -I "$INSTANCE_DIR/scripts/statement-ids.py" check "$REPO_DIR")
 fi
 
 # ---------------------------------------------------------------------------
@@ -913,13 +930,11 @@ fi
 # mentioned somewhere in the tree: a skill that says to run the removed one, a
 # test's cover list, a registry row. A link check sees links, not mentions.
 # scripts/dangling-names.py's header says which names it looks for, what it does not
-# read, and how a line records a removal on purpose. Skipped without python3 or the
-# script.
+# read, and how a line records a removal on purpose. Skipped without the script.
 # ---------------------------------------------------------------------------
 if [[ -n "$default_ref" ]] && command -v python3 >/dev/null 2>&1 && [[ -f "$INSTANCE_DIR/scripts/dangling-names.py" ]]; then
-    while IFS= read -r hit; do
-        [[ -n "$hit" ]] && record "still names what this branch deletes or renames — update the mention, drop it, or say on that line that the thing is gone: $hit"
-    done < <(python3 -I "$INSTANCE_DIR/scripts/dangling-names.py" "$REPO_DIR" "$default_ref")
+    record_hits "still names what this branch deletes or renames — update the mention, drop it, or say on that line that the thing is gone: " \
+        < <(hits_of "the check for names left behind" python3 -I "$INSTANCE_DIR/scripts/dangling-names.py" "$REPO_DIR" "$default_ref")
 fi
 
 # ---------------------------------------------------------------------------
@@ -1296,8 +1311,12 @@ if [[ -f "$REPO_DIR/scripts/skills-registry.sh" ]]; then
         hook=""
         for cand in "$REPO_DIR/$scope/scripts/validate-exobrain.sh" \
                     "$MAIN_ROOT/$scope/scripts/validate-exobrain.sh"; do
-            [[ -x "$cand" ]] && { hook="$cand"; break; }
+            [[ -e "$cand" ]] && { hook="$cand"; break; }
         done
+        if [[ -n "$hook" && ! -x "$hook" ]]; then
+            record "scope hook ($scope) did not run — it is not executable: chmod +x ${hook#"$MAIN_ROOT"/}"
+            continue
+        fi
         [[ -z "$hook" ]] && continue
         hook_output="$("$hook" "$REPO_DIR" 2>&1)"
         hook_status=$?
