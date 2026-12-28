@@ -115,6 +115,20 @@ test_nothing_to_read_calls_no_reader() {
     has "$TEST_DIR/o" "nothing to read: no line changed on a page the read takes"
 }
 
+test_a_page_whose_name_git_quotes_is_read() {
+    local r; r="$(make_repo)"
+    change "$r" "knowledge/garden/café plan.md" "Fernhill stands by the west wall."
+    reply '{}' '[]'
+    gate "$r" main >"$TEST_DIR/o" || die "no conflict: should pass"
+    lacks "$TEST_DIR/o" "nothing to read"
+    eq "$(wc -l <"$TEST_DIR/reader.log" | tr -d ' ')" 1 "reader calls"
+    # And the real reader finds its lines.
+    eq "$(python3 -c "
+import importlib.util, sys
+s = importlib.util.spec_from_file_location('kr', '$REPO_DIR/scripts/knowledge-reads.py'); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+print({f: sorted(l) for f, l in m.changed_lines('$r', 'main', 'work').items()})")" "{'knowledge/garden/café plan.md': [1]}" "changed lines"
+}
+
 test_asks_the_change_read_of_every_domain_since_the_merge_base() {
     local r; r="$(make_repo)"
     change "$r" knowledge/garden/README.md "Fernhill stands by the west wall."
@@ -253,6 +267,7 @@ test_what_it_cannot_start_on() {
 }
 
 run_test nothing_to_read_calls_no_reader                  test_nothing_to_read_calls_no_reader
+run_test a_page_whose_name_git_quotes_is_read             test_a_page_whose_name_git_quotes_is_read
 run_test asks_the_change_read_of_every_domain             test_asks_the_change_read_of_every_domain_since_the_merge_base
 run_test a_conflict_is_printed_as_its_question            test_a_conflict_is_printed_as_its_question_and_blocks
 run_test settled_findings_are_dropped                     test_settled_findings_are_dropped
