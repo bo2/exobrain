@@ -330,6 +330,24 @@ test_reworded_rename_grandfathered() {
     assert_eq 0 "$rc" "a reworded rename is grandfathered via its sibling files" || { echo "$o"; return 1; }
 }
 
+# What counts as proof is a test, by name or by place: a word that merely holds "test" is not.
+test_proof_is_a_test_file() {
+    local r o rc f; r="$(setup_skill_repo)"; make_fake_engine
+    write_skill "$r" demo-gamma; declare_skills "$r" demo-alpha demo-gamma
+    for f in latest.md contest.txt attestation.sh tests-of/x.md; do
+        mkdir -p "$(dirname "$r/skills/demo-gamma/$f")"; echo x > "$r/skills/demo-gamma/$f"
+    done
+    git -C "$r" add -A; git -C "$r" commit -q -m add --no-gpg-sign
+    o="$(run_review "$r" "AUTHORING-OK" 2>&1)" && rc=0 || rc=$?
+    assert_eq 2 "$rc" "latest.md proves nothing" || return 1
+    for f in tests/case.md scripts/test-gamma.sh gamma_test.py gamma.test.js behavior-test-runs.md TESTS.md ab-results.json; do
+        mkdir -p "$(dirname "$r/skills/demo-gamma/$f")"; echo x > "$r/skills/demo-gamma/$f"
+        o="$(run_review "$r" "AUTHORING-OK" 2>&1)" && rc=0 || rc=$?
+        assert_eq 0 "$rc" "$f is proof" || { echo "$o"; return 1; }
+        rm "$r/skills/demo-gamma/$f"
+    done
+}
+
 # The counterpart guard: grandfathering a rename must not blunt the gate for a
 # genuinely new, unproven skill.
 test_new_shared_skill_still_blocked() {
@@ -663,6 +681,7 @@ run_test "proxy env stripped from engine call"  test_proxy_stripped_from_engine
 run_test "reported violation exits non-zero"    test_violation_exits_nonzero
 run_test "renamed skill grandfathered"          test_renamed_shared_skill_grandfathered
 run_test "reworded rename grandfathered"        test_reworded_rename_grandfathered
+run_test "proof is a test file, not a word with test in it" test_proof_is_a_test_file
 run_test "new unproven skill blocked"           test_new_shared_skill_still_blocked
 run_test "a person or host scope is held to it too" test_person_and_host_scope_skills_are_gated
 run_test "--repo and --lens: another checkout, the lens ahead of the diff, workspaces in scope" test_repo_and_lens
