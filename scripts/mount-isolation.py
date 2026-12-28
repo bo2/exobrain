@@ -154,15 +154,20 @@ def load_charters():
         m["local"] = is_local
         return m
 
+    # An entry skipped here is a mount that gates nothing, so one that cannot be used stops the gate.
+    for path, src in ((tracked, data), (local, overlay)):
+        entries = src.get("mounts") or []
+        if not isinstance(entries, list) or not all(
+                isinstance(m, dict) and isinstance(m.get("name"), str) and MOUNT_NAME.match(m["name"]) for m in entries):
+            die(f"{path} has a mount entry that is no object with a kebab-case name")
+
     mounts, taken = [], set()
     over_by_name = {m.get("name"): m for m in (overlay.get("mounts") or []) if isinstance(m, dict)}
     for m in data.get("mounts") or []:
-        if not isinstance(m, dict) or not MOUNT_NAME.match(m.get("name", "")):
-            continue
         mounts.append(charter(m, (over_by_name.get(m["name"]) or {}).get("never"), False))
         taken.add(m["name"])
     for m in overlay.get("mounts") or []:
-        if not isinstance(m, dict) or not MOUNT_NAME.match(m.get("name", "")) or m["name"] in taken:
+        if m["name"] in taken:
             continue
         if not m.get("repo"):
             continue    # an overlay for a mount nothing declares: no mount (the validator names it)
