@@ -152,7 +152,7 @@ TLDR_MAX_WORDS=80
 BODY_MAX_CHARS=65000
 FINDINGS_HEADING="## Authoring review (unattended land, not blocking)"
 LOCK_STALE_MINUTES=30
-LOCK_WAIT_SECONDS="${EXOBRAIN_LAND_LOCK_WAIT_SECONDS:-600}"
+LOCK_WAIT_SECONDS=600
 # COMPAT 0001 (remove after 2027-03-13) — a knob set under its old PERSIST_* name is read under the new one.
 for _knob in QUIET_MINUTES STALE_DAYS CHECKS_WAIT_SECONDS; do
     _old="PERSIST_$_knob"; _new="EXOBRAIN_LAND_$_knob"
@@ -247,31 +247,13 @@ base_ref() {
 # ---------------------------------------------------------------------------
 
 LOCK_DIR=""; OLD_LOCK_DIR=""
-# lock_is_stale <dir> — nobody holds the lock: the process its owner file names is gone, or
-# is something else that got the number since. A running land keeps its lock however long it
-# takes. Without a readable owner, age decides.
-lock_is_stale() {
-    local pid=""
-    read -r pid _ 2>/dev/null < "$1/owner"
-    if [[ "$pid" =~ ^[0-9]+$ ]]; then
-        [[ "$(ps -o command= -p "$pid" 2>/dev/null)" != *land.sh* ]]; return
-    fi
-    [[ -n "$(find "$1" -maxdepth 0 -mmin +$LOCK_STALE_MINUTES 2>/dev/null)" ]]
-}
 # hold_lock <dir> — wait for the lock directory, taking over one gone stale.
 hold_lock() {
-    local waited=0 judged gone="$1.stale.$$"
+    local waited=0
     while ! mkdir "$1" 2>/dev/null; do
-        judged="$(cat "$1/owner" 2>/dev/null)"
-        if lock_is_stale "$1"; then
-            # Moved aside, then compared: another waiter may have taken it over meanwhile,
-            # and its lock goes back.
-            if mv "$1" "$gone" 2>/dev/null; then
-                if [[ "$(cat "$gone/owner" 2>/dev/null)" == "$judged" ]]; then
-                    warn "taking over a stale lock ($1)"; rm -rf "$gone"; continue
-                fi
-                mv "$gone" "$1" 2>/dev/null
-            fi
+        if [[ -n "$(find "$1" -maxdepth 0 -mmin +$LOCK_STALE_MINUTES 2>/dev/null)" ]]; then
+            warn "taking over a stale lock ($1)"
+            rm -rf "$1"; continue
         fi
         (( waited >= LOCK_WAIT_SECONDS )) && die "another land has held the lock for ${waited}s ($1)"
         sleep 5; waited=$((waited + 5))
@@ -287,15 +269,10 @@ take_lock() {
     # COMPAT 0001 (remove after 2027-03-13) — a land run by the script as it was before the rename, from a worktree branched earlier, serializes on the old name: hold that as well.
     hold_lock "$common/exobrain-persist.lock"; OLD_LOCK_DIR="$common/exobrain-persist.lock"
 }
-# drop_lock <dir> — remove a lock this process owns, and no other.
-drop_lock() {
-    [[ -n "$1" && "$(cut -d' ' -f1 "$1/owner" 2>/dev/null)" == "$$" ]] && rm -rf "$1"
-    return 0
-}
 release_lock() {
-    drop_lock "$LOCK_DIR"; LOCK_DIR=""
+    [[ -n "$LOCK_DIR" ]] && rm -rf "$LOCK_DIR"; LOCK_DIR=""
     # COMPAT 0001 (remove after 2027-03-13) — the old-name lock taken above.
-    drop_lock "$OLD_LOCK_DIR"; OLD_LOCK_DIR=""
+    [[ -n "$OLD_LOCK_DIR" ]] && rm -rf "$OLD_LOCK_DIR"; OLD_LOCK_DIR=""
 }
 
 # claim_file <git dir> — the claim a land left in a worktree's git dir, if any.
@@ -699,9 +676,11 @@ refuse_at_gate() {
 
 # timeline_rows <worktree> <base> <summary> <author> — append one row per
 # timeline-tracked domain or workspace this change touches. Idempotent: a row
-# with today's date and the same summary is not written twice.
+# with today's date and the same summary is not written twice. The summary is one table
+# cell: its first line with text, a "|" in it escaped.
 timeline_rows() {
     local wt="$1" base="$2" summary="$3" author="$4" today readme dir tl row
+    summary="$(grep -m1 '[^[:space:]]' <<< "$summary" | tr -d '\r')"; summary="${summary//|/\\|}"
     today="$(date +%F)"
     row="| $today | $author | $summary |"
     while IFS= read -r readme; do
