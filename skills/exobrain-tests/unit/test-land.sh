@@ -1472,6 +1472,25 @@ test_sweep_reports_a_failed_land_and_continues() {
     assert_no_file "$good"
 }
 
+# A land may run past any age limit: its lock is its own while the process lives, and goes
+# to the next land as soon as it does not.
+test_a_running_lands_lock_is_not_taken() {
+    setup_repo
+    local wt out rc pid lock="$MAIN/.git/exobrain-land.lock"; wt="$(add_worktree feat-lock)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    printf '#!/usr/bin/env bash\nsleep 300 & wait\n' > "$TEST_DIR/land.sh"
+    bash "$TEST_DIR/land.sh" & pid=$!
+    mkdir -p "$lock"; echo "$pid 1" > "$lock/owner"
+    touch -t "$(date -v-2H +%Y%m%d%H%M 2>/dev/null || date -d '2 hours ago' +%Y%m%d%H%M)" "$lock"
+    out="$(EXOBRAIN_LAND_LOCK_WAIT_SECONDS=1 run_land "$wt" 2>&1)" && rc=0 || rc=$?
+    pkill -P "$pid" 2>/dev/null; kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+    assert_eq 1 "$rc" "the second land waits, then gives up" || return 1
+    assert_contains "$out" "another land has held the lock" || return 1
+    assert_eq "$pid 1" "$(cat "$lock/owner" 2>/dev/null)" "the lock is still its owner's" || return 1
+    out="$(run_land "$wt" 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "taking over a stale lock" "a dead owner's lock is taken at once" || return 1
+    assert_eq "" "$(ls -d "$MAIN"/.git/exobrain-*.lock* 2>/dev/null)" "no lock is left behind"
+}
 test_stale_lock_is_taken_over() {
     setup_repo
     local wt; wt="$(add_worktree feat-q)"
@@ -1598,6 +1617,7 @@ run_test sweep_fails_on_a_stale_dirty_worktree       test_sweep_fails_on_a_stale
 run_test swept_land_posts_findings_as_a_pr_review  test_swept_land_posts_findings_as_a_pr_review
 run_test resumed_land_posts_the_findings_review_once test_resumed_land_posts_the_findings_review_once
 run_test sweep_reports_a_failed_land_and_continues   test_sweep_reports_a_failed_land_and_continues
+run_test a_running_lands_lock_is_not_taken           test_a_running_lands_lock_is_not_taken
 run_test stale_lock_is_taken_over                    test_stale_lock_is_taken_over
 
 echo ""
