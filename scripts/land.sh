@@ -880,7 +880,7 @@ land() {
 
     # A land whose pull request is merged already only has its last steps left: a row written
     # now, dated today, would be a new change.
-    if [[ -n "$dirty" || "$(pr_state "$wt" "$branch")" != *" MERGED" ]]; then
+    if [[ -n "$dirty" ]] || ! has_remote "$wt" || [[ "$(pr_state "$wt" "$branch")" != *" MERGED" ]]; then
         timeline_rows "$wt" "$base" "$tl_summary" "$author"
     fi
 

@@ -354,7 +354,7 @@ test_the_engine_is_bounded_without_timeout() {
     mkdir -p "$TEST_DIR/bare"; ln -s "$(command -v perl)" "$TEST_DIR/bare/perl"
     local start=$SECONDS rc=0
     ( PATH="$TEST_DIR/bare"; eval "$block"; [[ ${#TIMEOUT[@]} -gt 0 ]] || exit 99
-      TIMEOUT[${#TIMEOUT[@]}-1]=1; "${TIMEOUT[@]}" /bin/sleep 20 ) 2>/dev/null || rc=$?
+      TIMEOUT[${#TIMEOUT[@]}-1]=1; ${TIMEOUT[@]+"${TIMEOUT[@]}"} /bin/sleep 20 ) 2>/dev/null || rc=$?
     [[ $rc -ne 99 ]] || { echo "no time limit at all"; return 1; }
     [[ $rc -ne 0 && $(( SECONDS - start )) -lt 10 ]] || { echo "not ended: rc $rc after $(( SECONDS - start ))s"; return 1; }
 }
