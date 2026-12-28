@@ -40,6 +40,9 @@ set -uo pipefail
 # A caller's opt-out (land.sh run with the review skipped) must not reach the
 # harnesses that test the review gate itself.
 unset EXOBRAIN_SKIP_AUTHORING_REVIEW
+# Nor may the mark of a background land: a harness that starts a land of its own would
+# have it run in the foreground.
+unset EXOBRAIN_LAND_DETACHED
 # Set per part below; one inherited from an outer run would drop tests silently.
 unset UNIT_SHARD
 # A harness that runs the real exobrain-healthcheck.sh resolves the main checkout from a

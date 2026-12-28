@@ -100,6 +100,15 @@ test_runs_every_harness_and_passes() {
     assert_contains "$out" "All 5 harnesses passed"
 }
 
+# What the caller set for its own land must not reach the harnesses that test a land.
+test_a_callers_land_settings_reach_no_harness() {
+    make_instance
+    printf '#!/usr/bin/env bash\n# covers: x\necho "mark=${EXOBRAIN_LAND_DETACHED:-none} skip=${EXOBRAIN_SKIP_AUTHORING_REVIEW:-none}"\n' \
+        > "$INST/skills/exobrain-tests/unit/test-suite.sh"
+    local out; out="$(EXOBRAIN_LAND_DETACHED=1 EXOBRAIN_SKIP_AUTHORING_REVIEW=1 runner --harnesses suite 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "mark=none skip=none"
+}
+
 test_a_failing_harness_fails_the_run() {
     make_instance
     harness skills/k/tests/unit/test-skill.sh 1
@@ -289,6 +298,7 @@ run_test "discovers harnesses where they live"           test_discovers_harnesse
 run_test "--list prints the covers line and path"        test_list_prints_the_covers_line_and_path
 run_test "no covers line lists the path"                 test_a_harness_without_covers_lists_its_path
 run_test "runs every harness"                            test_runs_every_harness_and_passes
+run_test "a caller's land settings reach no harness"      test_a_callers_land_settings_reach_no_harness
 run_test "a failing harness fails the run"               test_a_failing_harness_fails_the_run
 run_test "--jobs: side by side, printed in order"        test_jobs_run_side_by_side_and_print_in_order
 run_test "shards: each test once, one harness"           test_shards_run_every_test_once
