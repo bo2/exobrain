@@ -1078,6 +1078,35 @@ test_hooks_install_into_repo_from_other_cwd() {
     assert_no_file "$TEST_DIR/elsewhere/.git" "nothing created in the caller's cwd"
 }
 
+# With core.hooksPath set, git never looks in .git/hooks: connect says so, writes nothing
+# into the other directory, and the command it prints makes the hooks run.
+test_connect_names_a_hooks_path_that_hides_the_hooks() {
+    local r out cmd; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    write_config "$r" people/alice/hosts/h1; mkdir -p "$TEST_DIR/shared-hooks"
+    out="$(connect_flags "$r" claude 2>&1)" || return 1
+    [[ "$out" != *"core.hooksPath"* ]] || { echo "warned with nothing set"; return 1; }
+    git -C "$r" config core.hooksPath "$TEST_DIR/shared-hooks"
+    out="$(connect_flags "$r" claude 2>&1)" || return 1
+    assert_contains "$out" "git runs hooks from $TEST_DIR/shared-hooks (core.hooksPath)" || return 1
+    assert_eq "" "$(ls "$TEST_DIR/shared-hooks")" "nothing written there" || return 1
+    cmd="$(grep -E '^ +git -C .* config core.hooksPath' <<< "$out")"; eval "$cmd" || return 1
+    [[ "$(cd "$r" && git rev-parse --git-path hooks)" -ef "$r/.git/hooks" ]] || { echo "the printed command did not point git at the hooks"; return 1; }
+    out="$(connect_flags "$r" claude 2>&1)"
+    [[ "$out" != *"core.hooksPath"* ]] || { echo "still warns after the fix"; return 1; }
+}
+
+test_connect_keeps_a_hook_it_did_not_write() {
+    local r out; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    write_config "$r" people/alice/hosts/h1; mkdir -p "$r/.git/hooks"
+    printf '#!/bin/sh\necho mine\n' > "$r/.git/hooks/pre-push"
+    out="$(connect_flags "$r" claude 2>&1)" || return 1
+    assert_contains "$out" "kept as pre-push.before-exobrain" || return 1
+    assert_contains "$(cat "$r/.git/hooks/pre-push.before-exobrain")" "echo mine" || return 1
+    out="$(connect_flags "$r" claude 2>&1)" || return 1
+    [[ "$out" != *"before-exobrain"* ]] || { echo "a second connect says it again"; return 1; }
+    assert_contains "$(cat "$r/.git/hooks/pre-push.before-exobrain")" "echo mine" "the copy survives"
+}
+
 # Whatever the committing agent was told to append, a connected checkout's history
 # stays agent-neutral: the commit-msg hook strips the attribution as the commit is made.
 test_commit_msg_hook_strips_agent_attribution() {
@@ -2244,6 +2273,8 @@ run_test "relink, no agent: every connected"    test_relink_all_connected_agents
 run_test "relink, no agent: none connected"     test_relink_all_nothing_connected
 run_test "relink, no agent: refuses flags"      test_relink_all_refuses_other_flags
 run_test "hooks install into repo, other cwd"  test_hooks_install_into_repo_from_other_cwd
+run_test "a hooks path that hides the hooks is named"   test_connect_names_a_hooks_path_that_hides_the_hooks
+run_test "a hook connect did not write is kept"         test_connect_keeps_a_hook_it_did_not_write
 run_test "commit-msg hook strips attribution"  test_commit_msg_hook_strips_agent_attribution
 run_test "relink hooks skip a linked worktree"   test_relink_hooks_skip_a_linked_worktree
 run_test "validate flags bash 4 constructs"    test_validate_flags_bash4_constructs
