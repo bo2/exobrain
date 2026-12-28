@@ -1078,6 +1078,35 @@ test_hooks_install_into_repo_from_other_cwd() {
     assert_no_file "$TEST_DIR/elsewhere/.git" "nothing created in the caller's cwd"
 }
 
+# With core.hooksPath set, git never looks in .git/hooks: connect says so, writes nothing
+# into the other directory, and the command it prints makes the hooks run.
+test_connect_names_a_hooks_path_that_hides_the_hooks() {
+    local r out cmd; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    write_config "$r" people/alice/hosts/h1; mkdir -p "$TEST_DIR/shared-hooks"
+    out="$(connect_flags "$r" claude 2>&1)" || return 1
+    [[ "$out" != *"core.hooksPath"* ]] || { echo "warned with nothing set"; return 1; }
+    git -C "$r" config core.hooksPath "$TEST_DIR/shared-hooks"
+    out="$(connect_flags "$r" claude 2>&1)" || return 1
+    assert_contains "$out" "git runs hooks from $TEST_DIR/shared-hooks (core.hooksPath)" || return 1
+    assert_eq "" "$(ls "$TEST_DIR/shared-hooks")" "nothing written there" || return 1
+    cmd="$(grep -E '^ +git -C .* config core.hooksPath' <<< "$out")"; eval "$cmd" || return 1
+    [[ "$(cd "$r" && git rev-parse --git-path hooks)" -ef "$r/.git/hooks" ]] || { echo "the printed command did not point git at the hooks"; return 1; }
+    out="$(connect_flags "$r" claude 2>&1)"
+    [[ "$out" != *"core.hooksPath"* ]] || { echo "still warns after the fix"; return 1; }
+}
+
+test_connect_keeps_a_hook_it_did_not_write() {
+    local r out; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    write_config "$r" people/alice/hosts/h1; mkdir -p "$r/.git/hooks"
+    printf '#!/bin/sh\necho mine\n' > "$r/.git/hooks/pre-push"
+    out="$(connect_flags "$r" claude 2>&1)" || return 1
+    assert_contains "$out" "kept as pre-push.before-exobrain" || return 1
+    assert_contains "$(cat "$r/.git/hooks/pre-push.before-exobrain")" "echo mine" || return 1
+    out="$(connect_flags "$r" claude 2>&1)" || return 1
+    [[ "$out" != *"before-exobrain"* ]] || { echo "a second connect says it again"; return 1; }
+    assert_contains "$(cat "$r/.git/hooks/pre-push.before-exobrain")" "echo mine" "the copy survives"
+}
+
 # Whatever the committing agent was told to append, a connected checkout's history
 # stays agent-neutral: the commit-msg hook strips the attribution as the commit is made.
 test_commit_msg_hook_strips_agent_attribution() {
@@ -1545,6 +1574,20 @@ test_openclaw_claude_auto_memory_off_for_cli_runtime() {
     echo '{"model":"opus"}' > "$TEST_DIR/home/.claude/settings.json"
     relink "$r" openclaw >/dev/null 2>&1 || return 1
     assert_eq '{"model":"opus"}' "$(jq -c . "$TEST_DIR/home/.claude/settings.json")" "settings untouched without the routing"
+}
+
+# Settings with a typo still hold what the person set: connect leaves the file and says so.
+test_openclaw_leaves_unreadable_claude_settings() {
+    local r out bad f="$TEST_DIR/home/.claude/settings.json"; r="$(setup_fake_exobrain)"; add_person "$r" people/alice
+    write_config "$r" people/alice/hosts/h1 openclaw
+    fake_openclaw; mkdir -p "$TEST_DIR/home/.claude"
+    for bad in '{"permissions":{"deny":["Bash(rm:*)"]},}' '["x"]'; do
+        echo '{"agents":{"defaults":{"models":{"anthropic/claude-x":{"agentRuntime":{"id":"claude-cli"}}}}}}' > "$TEST_DIR/oc-config.json"
+        printf '%s' "$bad" > "$f"
+        out="$(connect_flags "$r" openclaw 2>&1)" || { echo "$out"; return 1; }
+        assert_eq "$bad" "$(cat "$f")" "the file is left as it is" || return 1
+        assert_contains "$out" "cannot be read as settings" || return 1
+    done
 }
 
 test_openclaw_indexes_knowledge_domains() {
@@ -2241,6 +2284,8 @@ run_test "relink, no agent: every connected"    test_relink_all_connected_agents
 run_test "relink, no agent: none connected"     test_relink_all_nothing_connected
 run_test "relink, no agent: refuses flags"      test_relink_all_refuses_other_flags
 run_test "hooks install into repo, other cwd"  test_hooks_install_into_repo_from_other_cwd
+run_test "a hooks path that hides the hooks is named"   test_connect_names_a_hooks_path_that_hides_the_hooks
+run_test "a hook connect did not write is kept"         test_connect_keeps_a_hook_it_did_not_write
 run_test "commit-msg hook strips attribution"  test_commit_msg_hook_strips_agent_attribution
 run_test "relink hooks skip a linked worktree"   test_relink_hooks_skip_a_linked_worktree
 run_test "validate flags bash 4 constructs"    test_validate_flags_bash4_constructs
@@ -2271,6 +2316,7 @@ run_test "openclaw runtime config reconciled"   test_openclaw_runtime_config_rec
 run_test "openclaw: own scripts/ lead its PATH" test_openclaw_path_prepend
 run_test "openclaw thin keys only where they apply" test_openclaw_thin_keys_only_where_they_apply
 run_test "openclaw claude auto-memory off for cli runtime" test_openclaw_claude_auto_memory_off_for_cli_runtime
+run_test "openclaw leaves unreadable claude settings"   test_openclaw_leaves_unreadable_claude_settings
 run_test "openclaw connect syncs the chain's crons" test_openclaw_connect_syncs_the_chains_crons
 run_test "no registry in the chain: scheduler untouched" test_openclaw_connect_without_a_registry_leaves_the_scheduler
 run_test "cron sync: openclaw only, never in a sandbox" test_cron_sync_only_for_openclaw_and_never_in_a_sandbox

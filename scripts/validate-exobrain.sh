@@ -351,6 +351,10 @@ check_charters() {
     if ! jq -e '(.mounts // []) | type == "array"' "$file" >/dev/null 2>&1; then
         record "$label: 'mounts' must be an array"; return
     fi
+    # The list below ends at an entry it cannot take apart, with the ones after it unread.
+    if ! jq -e '(.mounts // []) | all(.[]; type == "object")' "$file" >/dev/null 2>&1; then
+        record "$label: every entry of 'mounts' must be an object — the entries were not checked"; return
+    fi
     while IFS=$'\x1f' read -r m_name m_repo m_aud_ok m_audience m_purpose m_holds_ok m_holds m_never_ok m_legacy; do
         if [[ -z "$m_name" ]]; then record "$label: entry missing 'name'"; continue; fi
         if [[ -n "$tracked" && $'\n'"$tracked"$'\n' == *$'\n'"$m_name"$'\n'* ]]; then
