@@ -1477,8 +1477,14 @@ disable_claude_auto_memory() {
         echo "  ✓ Claude auto-memory off for the Claude CLI runtime"; return 0
     fi
     local cur='{}'
-    if [[ -f "$f" ]]; then cur="$(jq -c . "$f" 2>/dev/null || echo '{}')"; fi
-    jq '.autoMemoryEnabled = false' <<< "$cur" > "${f}.tmp" && mv "${f}.tmp" "$f"
+    if [[ -s "$f" ]]; then
+        if ! cur="$(jq -ces 'if length == 1 and (.[0] | type) == "object" then .[0] else error("no single object") end' "$f" 2>/dev/null)"; then
+            echo "  ! $f cannot be read as settings, so it is left as it is — fix it, then relink to turn Claude auto-memory off"
+            return 0
+        fi
+    fi
+    # Written through the name, so a settings file that is a link stays one.
+    jq '.autoMemoryEnabled = false' <<< "$cur" > "${f}.tmp" && cat "${f}.tmp" > "$f"; rm -f "${f}.tmp"
     echo "  ✓ Claude auto-memory off for the Claude CLI runtime ($f)"
 }
 if [[ "$AGENT" == "openclaw" ]]; then configure_openclaw_runtime; disable_claude_auto_memory; fi

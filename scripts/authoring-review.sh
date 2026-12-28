@@ -177,8 +177,9 @@ skill_proof_signal() {   # $1 = skill dir (abs), $2 = skill name — 0 if proof 
         grep -qF -- "$name" "$REPO_DIR/$sched" 2>/dev/null && return 0
     done < <(git -C "$REPO_DIR" ls-files 'crons.json' '*/crons.json' 2>/dev/null)
     [[ -n "$(find "$dir" -type d -iname 'evals' 2>/dev/null | head -1)" ]] && return 0
-    [[ -n "$(find "$dir" -type f \( -iname '*test*' -o -name 'ab-results.json' \
-             -o -iname '*.eval.json' \) 2>/dev/null | head -1)" ]] && return 0
+    # "test" as a word of a file's name, or a file in a tests/ directory: latest.md is neither.
+    [[ -n "$(cd "$dir" 2>/dev/null && find . -type f 2>/dev/null \
+        | grep -iE '(^|/)tests?/[^/]|(^|[/._-])tests?([._-][^/]*)?$|(^|/)ab-results\.json$|\.eval\.json$' | head -1)" ]] && return 0
     return 1
 }
 
