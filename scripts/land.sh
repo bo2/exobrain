@@ -676,9 +676,11 @@ refuse_at_gate() {
 
 # timeline_rows <worktree> <base> <summary> <author> — append one row per
 # timeline-tracked domain or workspace this change touches. Idempotent: a row
-# with today's date and the same summary is not written twice.
+# with today's date and the same summary is not written twice. The summary is one table
+# cell: its first line with text, a "|" in it escaped.
 timeline_rows() {
     local wt="$1" base="$2" summary="$3" author="$4" today readme dir tl row
+    summary="$(grep -m1 '[^[:space:]]' <<< "$summary" | tr -d '\r')"; summary="${summary//|/\\|}"
     today="$(date +%F)"
     row="| $today | $author | $summary |"
     while IFS= read -r readme; do
