@@ -58,6 +58,8 @@ The session-start healthcheck runs it and prints those lines, so the person whos
 
 Noticing in passing finds little; most findings come from looking on purpose. A review walks what the instance exposes — each credential's scope against its use, what each agent can do against what its job needs, what leaves the machine and to whom, whether the backups restore — records what it finds, and settles what has been fixed. `scripts/security-findings.py reviewed` stamps the date, which is what the review-age check reads. What a review covers is the instance's own list: it depends on the tools and hosts that instance runs.
 
+A read-only check of what a machine reaches may run on a schedule and keep the ledger current between reviews. It records a finding when it sees something no finding covers. It closes one only when it sees the opposite of what the finding describes: a check that failed, or saw nothing, closes nothing. It never stamps `reviewed`, so the review-age check keeps asking for what no scheduled check reaches.
+
 ## Machinery
 
 `scripts/security-findings.py --check` validates the ledger — shape, vocabulary, dates, unique ids — and `validate-exobrain.sh` runs it beside its own check that no `security.json` is tracked. Tests: `skills/exobrain-tests/unit/test-security-findings.sh`, and the behavior cases `security-finding-recorded`, its negative twin `neg-no-finding-for-scoped-credential`, and `neg-no-finding-for-outside-weakness` (a weakness in a codebase the agent works on is named, not recorded).
