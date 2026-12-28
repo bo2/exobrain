@@ -561,6 +561,22 @@ test_timeline_and_title_skip_a_merge_commit() {
     assert_not_contains "$(cat "$TEST_DIR/prs")" "Merge branch"
 }
 
+# A commit message with a body, or a "|" in it, still gives one well-formed row, in a new
+# TIMELINE.md and in one that is there.
+test_timeline_row_is_one_line() {
+    setup_repo
+    local wt tl="$MAIN/knowledge/tracked/TIMELINE.md" n; 
+    for n in 1 2; do
+        wt="$(add_worktree feat-body-$n)"
+        printf 'f%s\n' "$n" > "$wt/knowledge/tracked/fact$n.md"
+        EXOBRAIN_AUTHOR=alex run_land "$wt" -m "Record a|b $n"$'\n\n'"The body, at length." >/dev/null || return 1
+        git -C "$MAIN" pull -q --ff-only
+        assert_contains "$(cat "$tl")" "| alex | Record a\\|b $n |" "row $n" || return 1
+    done
+    ! grep -q 'The body' "$tl" || { cat "$tl"; echo "the body is in the table"; return 1; }
+    assert_eq 2 "$(grep -c '^| 20' "$tl")" "two rows" || return 1
+    ! grep -vE '^(# Timeline||\|.*\|)$' "$tl" || { echo "a line outside the table"; return 1; }
+}
 test_timeline_summary_defaults_to_commit_subject() {
     setup_repo
     local wt; wt="$(add_worktree feat-h)"
@@ -1533,6 +1549,7 @@ run_test the_lands_pushes_carry_the_land_mark        test_the_lands_pushes_carry
 run_test old_names_still_work                        test_old_names_still_work
 run_test timeline_row_for_tracked_domain_only        test_timeline_row_for_tracked_domain_only
 run_test timeline_and_title_skip_a_merge_commit      test_timeline_and_title_skip_a_merge_commit
+run_test timeline_row_is_one_line                    test_timeline_row_is_one_line
 run_test timeline_summary_defaults_to_commit_subject test_timeline_summary_defaults_to_commit_subject
 run_test review_failure_stops_before_push            test_review_failure_stops_before_push
 run_test validation_failure_stops_before_push        test_validation_failure_stops_before_push
