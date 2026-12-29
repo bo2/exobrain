@@ -1,5 +1,5 @@
 {
   "$schema": "./models.schema.json",
   "claude": { "production": "opus", "fast": "sonnet", "judge": "claude-sonnet-4-6" },
-  "codex":  { "production": "gpt-5.5" }
+  "codex":  { "production": "gpt-6.2-sol" }
 }
