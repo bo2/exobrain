@@ -26,6 +26,10 @@ When the work ends, its conclusion is **promoted**: written into a knowledge are
 
 **Nothing that must stay current points to a workspace for the current fact.** Such a link looks like a citation and behaves like a trapdoor: the workspace ages, the link stays, and nothing announces it went stale. Copy the conclusion up and leave the story behind. Naming a workspace as where a fact came from is fine.
 
+## Audited on request
+
+Ask your agent to audit the repository, about once a quarter. It looks for what is stale, contradictory, repeated or dead, fixes what is certain, and asks you about the rest.
+
 ## Synthesized, not raw
 
 Both folders hold what was made from data: facts, decisions, analysis, the code behind them. Exports, dumps, statements and scans stay in their own system; the repo keeps the conclusion and the call that fetches the data.

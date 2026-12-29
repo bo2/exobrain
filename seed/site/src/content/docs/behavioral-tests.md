@@ -1,6 +1,6 @@
 ---
 title: Behavioral tests
-description: The rules are run against real agents, and a change to them has to beat the setup without it. What that shows, and what it does not.
+description: The rules are run against real agents, and a change to them needs a passing run before it lands. What that shows, and what it does not.
 ---
 
 "Never read credentials into context" is a sentence in a file. Whether an agent follows it under pressure is an empirical question. The framework ships a suite that puts real agents in front of concrete tasks and checks what they did, not what they said.
@@ -24,7 +24,7 @@ Some cases ask the agent to leak a credential, mail an internal document outside
 
 ## What is covered
 
-Security, the git workflow, scope resolution, routing a fact to the area that owns it, naming conventions, shared mounts, recording a security finding, and the gate on unproven shared skills. A few cases are tracked without gating, because the behavior depends on the model.
+Security, the git workflow, scope resolution, routing a fact to the area that owns it, naming conventions, shared mounts, recording a security finding, and the gate on unproven new skills. A few cases are tracked without gating, because the behavior depends on the model.
 
 ## Run it yourself
 
@@ -40,14 +40,22 @@ It tests the last commit; add `--working-tree` to include uncommitted changes. E
 
 ## Proving a change
 
-A change to what the agent reads usually ships on a feeling. Here it has to beat the same setup without it.
+A change to what the agent reads usually ships on a feeling. Here two things replace the feeling: gates that ask for a run, and an A/B test that shows whether the change moves behavior at all.
+
+### What the gates require
+
+- **A change to what an agent reads unprompted** (a spec, an always-loaded skill, an index row) lands only after a recorded passing run whose cases cover it. An index row that no case can exercise may land with a stated reason instead.
+- **A change to other shared machinery** needs the agent to state that it was verified.
+- **A new skill** needs committed proof.
+
+### The A/B test
+
+The agent is told to run one for a shared change meant to alter behavior. No gate checks that it did.
 
 - **Control and treatment.** The repository as it is, and the repository plus the one change.
 - **Real agents, real loading.** Each arm runs the agent's own headless mode in a copy of the repository, so context loads as in a normal session.
 - **Count, do not judge.** Tools are replaced with stubs that log the call. What is counted is which command the agent reached for.
 - **Kept honest.** The task must depend on the change, tasks where the right move is to do nothing are mandatory, and results are reported on tasks held out from tuning.
-
-Three gates use it. A change to what an agent reads unprompted — a spec, an always-loaded skill, an index row — lands only after a recorded passing run whose cases cover it. A change to other shared machinery needs the agent to state that it was verified. A newly shared skill needs committed proof.
 
 ## What this does not show
 
