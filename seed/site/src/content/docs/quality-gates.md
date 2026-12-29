@@ -1,6 +1,6 @@
 ---
 title: Quality gates
-description: The path a fact takes from noticed to committed. A branch, a validator wired into git, a second model reviewing the writing, and a pull request.
+description: The path a fact takes from noticed to committed. A branch, a validator wired into git, a second model reviewing the writing, a conflict check, and a pull request.
 ---
 
 Agents now ship memory that writes itself: the agent decides something is worth keeping, and keeps it. An exobrain makes the opposite trade. The agent still does the writing, but a fact lands the way code does.
@@ -11,16 +11,18 @@ Agents now ship memory that writes itself: the agent decides something is worth 
 2. **One commit per logical change.** The unit of review is a change, not a session.
 3. **A deterministic validator.** File naming, registry shape, machine-specific paths in files shared across machines, secrets in outgoing commits, raw exports dropped into the repo, scripts that do not parse. It is wired into git as a pre-push hook, so it runs whether or not anyone remembered.
 4. **A second model reviews the writing.** Changed specs and knowledge files are read against the authoring rules: prose that serves its author and not a reader, a rationale repeated at every mention, text that only makes sense as a reply to the session that produced it.
-5. **A squash-merged pull request.** The change arrives as a diff with a title, in a history you can walk backwards.
+5. **A conflict check.** Each changed knowledge page is read against what the knowledge areas already say. A contradiction stops the change until the pages agree, and how it was settled is recorded.
+6. **A squash-merged pull request.** The change arrives as a diff with a title, in a history you can walk backwards.
 
-Your agent runs all of it as one command, at each completed change. Each step is a place the change can be stopped, including by you. A land nobody is attending does not wait on the review: it posts the findings on the pull request.
+Your agent runs all of it as one command, at each completed change. The checks read the change with the latest default branch merged in, and run again if another change lands first. Each step is a place the change can be stopped, including by you. When nobody is attending, the review still has to answer, but its findings are posted on the pull request and do not stop the change. The exception is an exobrain that mounts a shared knowledge repository: there a finding always stops it.
 
 A change to what agents load or run has one more gate: an agent spec lands only after a recorded [behavioral run](/behavioral-tests/) that tested it.
 
 ## What the gates are worth
 
 - **The validator is exactly as good as its rules.** It catches a bad file name or a laptop-only path. It never catches a fact that is simply wrong.
-- **The review is a model.** It reads writing, not truth, and will pass a confidently stated falsehood. If no agent CLI is installed, or the review errors, an ordinary land proceeds. It can be skipped with an environment variable, on purpose.
+- **The review is a model.** It reads writing, not truth, and will pass a confidently stated falsehood. It has to answer: with no agent CLI installed, or when the review errors or is skipped, the change does not land.
+- **The conflict check compares, it does not verify.** It catches a new fact that contradicts what is already written. A false fact that contradicts nothing gets through.
 - **So: a floor, not a guarantee.** What it guarantees is narrower and more useful than correctness: nothing enters your knowledge base without a diff you could have read, rejected, or reverted.
 
 ## One memory, not two

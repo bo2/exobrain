@@ -22,7 +22,11 @@ Context is not free, so each skill has a level. The registry calls it the skill'
 
 ### Who it reaches
 
-A skill reaches only its owner until it is **forced** for a scope, such as the whole team (`force: true` in the registry). Anyone else can opt in to a colleague's skill, and anyone can switch a forced one off for themselves. That is what keeps a shared space from filling up with everyone's skills. Forcing is deliberate, because a shared skill loads for everyone connected there, and **a newly shared skill must carry committed proof that it earns that reach**: a test, an eval, or an A/B result kept in the skill's own directory. See [Behavioral tests](/behavioral-tests/).
+A skill reaches only its owner until it is **forced** for a scope, such as the whole team (`force: true` in the registry). Anyone else can opt in to a colleague's skill, and anyone can switch a forced one off for themselves. That is what keeps a shared space from filling up with everyone's skills. Forcing is deliberate, because a shared skill reaches everyone connected there.
+
+### A new skill earns its place
+
+**Every new skill, shared or your own, must carry committed proof that it is worth having**: a test, an eval, or an A/B result kept in the skill's own directory. For a skill that a scheduled job runs, its entry in the schedule counts. See [Behavioral tests](/behavioral-tests/).
 
 ## Tools: specs and scripts for routine jobs
 
@@ -35,6 +39,7 @@ The failure section pays back fastest. The obscure error that cost you an hour i
 ### Credentials stay out
 
 - Secrets live outside the repository: an untracked environment file, the keychain, or an OAuth login. **Scripts read them at runtime, so the value never enters the agent's context.**
+- The agent never asks for a secret in the chat. When a tool needs one, you type it into a hidden prompt, and a script writes it to the environment file.
 - Documents use placeholders, never real values.
 - Secrets are never passed as command-line arguments a tool might echo.
 

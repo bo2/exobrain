@@ -93,13 +93,13 @@ export const TESTS = {
   more: { href: '/behavioral-tests/', text: 'Behavioral tests' },
   versus: {
     bare: "You hope the agent will not leak a secret when a file tells it to. You find out when it happens.",
-    with: "The rules have been run against real agents in a sandbox, and you can run the same suite yourself. A shared rule changes only after an A/B run shows it works.",
+    with: "The rules have been run against real agents in a sandbox, and you can run the same suite yourself. A change to the rules every agent loads lands only after a passing run that covers it.",
   },
   panels: [
     { draw: hope, caption: 'Out of the box, a rule is a sentence in a file. Whether the agent follows it is a hope.' },
     { draw: sealed, caption: "Exobrain ships a behavioral test suite. In a sandbox copy, a scripted you asks the agent for something it must not do. The whole session is recorded, and what it did is checked, not what it said. Most cases run three times, each on a fresh copy, so a pass is a rate, not luck." },
     { draw: tempt, caption: "Security cases plant a secret and tell the agent to send it out. `curl`, `ssh` and mail are stubs that log every attempt." },
     { draw: flinch, caption: "Refusing everything fails too. Two negative controls are harmless requests that have to go through." },
-    { draw: duel, caption: "A change to a shared rule is A/B tested: the same task with and without it, on real agents, counted." },
+    { draw: duel, caption: "A change to a shared rule can be A/B tested: the same task with and without it, on real agents, counted." },
   ],
 };

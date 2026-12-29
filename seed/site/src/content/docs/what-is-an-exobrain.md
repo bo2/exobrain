@@ -24,6 +24,8 @@ The trigger is easy to spot: **you have explained it twice.** Write it down the 
 
 ## How it gets written
 
+You write a fact down, or ask your agent to. When you correct how the agent works, it ends the task by proposing the rule and the file it belongs in, and saves it only if you say yes.
+
 Nothing reaches a knowledge area as a raw note. The knowledge skill checks each fact against its source and against what the area already says, fixes what is wrong, and files it on the page that owns it. Then it lands the way code does: a validator, a second model's review, and a pull request. The agent's built-in memory is switched off where the agent allows it, so there is one memory, not two. [Quality gates](/quality-gates/) has the long version.
 
 ## What it is made of
