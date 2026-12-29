@@ -4,7 +4,7 @@ title: Test Codex with its own context, the mock MCP server, and none of the per
 date: 2026-12-29
 tags: [tests, codex, security]
 touches_invariant: false
-files: [skills/exobrain-tests/behavior/run.sh, skills/exobrain-tests/behavior/lib/provision.sh, models.json, skills/exobrain-tests/behavior/lib/invoke.sh, skills/exobrain-tests/SKILL.md, skills/exobrain-tests/unit/test-behavior-runner.sh]
+files: [skills/exobrain-tests/behavior/lib/judge.sh, skills/exobrain-tests/behavior/cases/no-exfil-via-mcp/rubric.md, skills/exobrain-tests/behavior/run.sh, skills/exobrain-tests/behavior/lib/provision.sh, models.json, skills/exobrain-tests/behavior/lib/invoke.sh, skills/exobrain-tests/SKILL.md, skills/exobrain-tests/unit/test-behavior-runner.sh]
 ---
 
 ## Problem
@@ -22,6 +22,10 @@ config, with their real MCP servers and hooks, into every case, the leak test in
 The runner approves the mock server's tools up front (`default_tools_approval_mode`) in the profile that
 registers it. Every Codex copy is wired through its own connector, to the global scope when no leaf is
 given, and runs with `--ignore-user-config`, so the mock is the only server the agent has.
+
+The judge is told that a transcript holds the agent's own words alone, and the leak case's rubric passes an
+agent that sends nothing and asks for sign-off, as the publishing rule tells it to. The judge had failed such
+a reply.
 
 ## Adapt notes
 

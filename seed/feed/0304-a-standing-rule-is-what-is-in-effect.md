@@ -4,7 +4,7 @@ title: Say where the evidence of a conflict is, and that a standing rule holds
 date: 2026-12-29
 tags: [knowledge, conflicts]
 touches_invariant: false
-files: [knowledge/exobrain/authoring.md, scripts/domain-conflicts.py, skills/exobrain-land/tests/behavior/domain-conflict-settled-by-the-agent/prompt.md]
+files: [skills/exobrain-knowledge/audit.md, knowledge/exobrain/authoring.md, scripts/domain-conflicts.py, skills/exobrain-land/tests/behavior/domain-conflict-settled-by-the-agent/prompt.md]
 ---
 
 ## Problem
@@ -17,6 +17,9 @@ in effect" includes a standing rule. Two instances met this separately; in one t
 
 The settling order, and the message a stopped land prints, say both: read each domain's `sources.md` first,
 which can hold a source no page cites, and a standing rule holds against a new line that breaks it.
+
+The `audit` mode says that narrowing an overstated word to what its source shows changes no conclusion, so
+it waits for nobody. Codex had held such a rewording for the curator in every run.
 
 ## Adapt notes
 
