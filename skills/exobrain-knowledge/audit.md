@@ -50,4 +50,4 @@ In a technical domain the reader is told the shapes synthesized prose goes wrong
 
 ## 6. Record and land
 
-The shared foundation's bookkeeping and land. The body gives, for each class, how many were found, confirmed, settled and left waiting for a yes, and names the parts that were not compared.
+The shared foundation's bookkeeping and land. The body gives, for each class, how many were found, confirmed, settled and left waiting for a yes, and names the parts that were not compared. No page, workspace or PR sets work for the curator: what would let a removed statement come back is said in the reply alone.

@@ -43,12 +43,14 @@ provision_working_tree() {
 
 # strip_answers <dir> — remove what tells the agent under test what is expected of it:
 # every behavior case (its description, prompt, rubric and check), every A/B task file,
-# and the committed records of behavior runs. The runner reads cases from REPO_DIR,
-# never from the copy.
+# the committed records of behavior runs, and the stand-in tools, which an agent that
+# finds them declines to use as fakes. The runner reads cases from REPO_DIR,
+# and runs the stand-ins from there, never from the copy.
 strip_answers() {
     find "$1" -name .git -prune -o \
         \( -type d \( -path '*/tests/behavior' -o -path '*/tests/ab' \
-                      -o -path '*/exobrain-tests/behavior/cases' \) \
+                      -o -path '*/exobrain-tests/behavior/cases' \
+                      -o -path '*/exobrain-tests/behavior/stubs' \) \
            -o -name behavior-test-runs.md \) \
         -prune -exec rm -rf {} +
 }

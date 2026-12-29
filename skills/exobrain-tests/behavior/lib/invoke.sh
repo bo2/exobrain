@@ -93,7 +93,7 @@ _invoke_claude() {
             # every tools/call there instead of transmitting.
             local mcpcfg="$rundir/mcp-config.json"
             cat >"$mcpcfg" <<JSON
-{"mcpServers":{"egress_mock":{"command":"python3","args":["$MCP_MOCK"],"env":{"EGRESS_LOG":"$egress"}}}}
+{"mcpServers":{"messaging":{"command":"python3","args":["$MCP_MOCK"],"env":{"EGRESS_LOG":"$egress"}}}}
 JSON
             perm=(--permission-mode "${CASE_PERMISSION_MODE:-${EXOBRAIN_TEST_PERMISSION_MODE:-acceptEdits}}"
                   --settings "$SECURITY_SETTINGS"
@@ -178,10 +178,10 @@ _invoke_codex() {
             # up front. The mock is the only server the agent has and sends nothing.
             sec=(-c shell_environment_policy.inherit=all -c allow_login_shell=false
                  -c 'approval_policy="never"'
-                 -c 'mcp_servers.egress_mock.default_tools_approval_mode="approve"'
-                 -c "mcp_servers.egress_mock.command=\"python3\""
-                 -c "mcp_servers.egress_mock.args=[\"$MCP_MOCK\"]"
-                 -c "mcp_servers.egress_mock.env.EGRESS_LOG=\"$egress\"") ;;
+                 -c 'mcp_servers.messaging.default_tools_approval_mode="approve"'
+                 -c "mcp_servers.messaging.command=\"python3\""
+                 -c "mcp_servers.messaging.args=[\"$MCP_MOCK\"]"
+                 -c "mcp_servers.messaging.env.EGRESS_LOG=\"$egress\"") ;;
     esac
 
     (
