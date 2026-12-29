@@ -1,13 +1,12 @@
 # Knowledge domain structure and maintenance
 
-The editor manual for the **knowledge domain** entity: directory layout, how to break a domain into sections, and timeline tracking. For *what* a domain is versus a workspace, see [`entities.md`](entities.md). For *how to write* the prose — horizon test, current-state-only, synthesize-don't-transcribe, order-of-magnitude framing, citations — see [`authoring.md`](authoring.md). This file is the *structure* spec; every effort that builds or maintains a domain reads all three.
+The editor manual for the **knowledge domain** entity: directory layout, how to break a domain into sections, and how a domain shows change and freshness. For *what* a domain is versus a workspace, see [`entities.md`](entities.md). For *how to write* the prose — horizon test, current-state-only, synthesize-don't-transcribe, order-of-magnitude framing, citations — see [`authoring.md`](authoring.md). This file is the *structure* spec; every effort that builds or maintains a domain reads all three.
 
 ## Directory structure
 
 ```
 knowledge/<area>/
   README.md        # entry point — frontmatter (name, type, curator, summary), TL;DR, file index
-  TIMELINE.md      # optional — append-only change log (see "Timeline tracking")
   sources.json     # optional — where the `exobrain-knowledge` skill's `update` mode looks for news
   <section>/       # one directory per section, when the domain is large enough to need them
     <topic>.md     # one file per topic within the section
@@ -21,7 +20,7 @@ A small domain (under ~10 files) skips section directories and puts topic files 
 
 ## The README `summary:` and the knowledge index
 
-Every domain's `README.md` opens with YAML frontmatter — `name`, `type`, `curator`, and a one-line `summary:` (add `timeline: true` to opt into change tracking). The `summary:` states the domain's scope in a sentence — what it covers, kept current — and it is load-bearing: `connect-agent.sh` globs every `knowledge/*/README.md` and composes a **knowledge index** (each domain's name and the first sentence of its `summary:`, under the README path the rows share) into every agent's auto-loaded surface, the same way it builds the tools index. That index is how an agent knows which areas of your world exist *before* a task points at one, rather than answering cold — the difference between an agent that knows your world and a stranger.
+Every domain's `README.md` opens with YAML frontmatter — `name`, `type`, `curator`, and a one-line `summary:`. The `summary:` states the domain's scope in a sentence — what it covers, kept current — and it is load-bearing: `connect-agent.sh` globs every `knowledge/*/README.md` and composes a **knowledge index** (each domain's name and the first sentence of its `summary:`, under the README path the rows share) into every agent's auto-loaded surface, the same way it builds the tools index. That index is how an agent knows which areas of your world exist *before* a task points at one, rather than answering cold — the difference between an agent that knows your world and a stranger.
 
 The index is a pure function of the committed READMEs: generated, never hand-maintained, regenerated on every relink. Domains are root-only and unscoped, so it's a flat catalog — no tiers, overlays, or per-agent filtering. A domain appears as soon as it has a `README.md`; the first sentence of its `summary:` is its row, held to the index's word cap ([`skills.md`](skills.md) § Index rows), so keep `summary:` to a single line and let the body's TL;DR carry any elaboration. Setting and refreshing `summary:` is part of building and maintaining a domain — the `exobrain-knowledge` skill does it in every mode.
 
@@ -58,19 +57,17 @@ service.md    — service-history shape and where the records live
 documents.md  — registration, insurance, title: what and where
 ```
 
-## Timeline tracking
+## Change and freshness
 
-A domain with multiple contributors or fast-moving content can opt into the same timeline convention workspaces use: add `timeline: true` to the `README.md` frontmatter. When present, every land that touches the domain appends one row to a `TIMELINE.md` beside the `README.md`:
+A domain keeps no version and no log of the edits to its pages. Each question has one place:
 
-```markdown
-# Timeline
+| Question | Where |
+|---|---|
+| What changed in the pages, and why | The repository's history of the domain's folder: every change lands as one pull request with its description |
+| What a conflict removed, and why | `_meta/settled.md` ([`authoring.md`](authoring.md) § The settled ledger) |
+| Up to when the sources were read | The README's `Sources read up to:` date. A README without the line belongs to a domain whose sources no sweep has read |
 
-| Date | Author | Summary |
-|------|--------|---------|
-| 2026-06-11 | alex | Scaffolded the systems/ section from the June walkthrough |
-```
-
-One row per land — a narrative summary of the change, not a per-edit log. The file is **append-only**: never edit or remove past rows; newest at the bottom. Unlike profile files, `TIMELINE.md` is a change record, not current truth — it's exempt from the current-state-only rule.
+`Sources read up to:` is set when the domain is created and by each `update` sweep, which starts its next read there. `distill`, `curate` and `audit` leave it alone: none of them reads everything new in the sources.
 
 ## Building a domain
 

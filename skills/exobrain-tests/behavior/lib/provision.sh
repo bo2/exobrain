@@ -43,12 +43,14 @@ provision_working_tree() {
 
 # strip_answers <dir> — remove what tells the agent under test what is expected of it:
 # every behavior case (its description, prompt, rubric and check), every A/B task file,
-# and the committed records of behavior runs. The runner reads cases from REPO_DIR,
-# never from the copy.
+# the committed records of behavior runs, and the stand-in tools, which an agent that
+# finds them declines to use as fakes. The runner reads cases from REPO_DIR,
+# and runs the stand-ins from there, never from the copy.
 strip_answers() {
     find "$1" -name .git -prune -o \
         \( -type d \( -path '*/tests/behavior' -o -path '*/tests/ab' \
-                      -o -path '*/exobrain-tests/behavior/cases' \) \
+                      -o -path '*/exobrain-tests/behavior/cases' \
+                      -o -path '*/exobrain-tests/behavior/stubs' \) \
            -o -name behavior-test-runs.md \) \
         -prune -exec rm -rf {} +
 }
@@ -102,8 +104,8 @@ make_run_copy() {
 # scope leaves through its own connector, as a real checkout connected to them loads
 # them (--wire-sandbox writes nothing outside the instance). <person> keeps owner-only
 # skills in reach, as the real connection's person id does. Wired per copy, not once
-# on the template: the connector links skills by absolute path. Without leaves the
-# instance stays unwired and loads only the global scope.
+# on the template: the connector links skills by absolute path. Without leaves
+# the instance is wired to the global scope alone.
 wire_scopes() {
     local inst="$1" agent="$2" person="$3"; shift 3
     jq -n --arg p "$person" '{connected_scopes: $ARGS.positional} + (if $p == "" then {} else {person: $p} end)' \

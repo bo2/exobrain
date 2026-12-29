@@ -999,7 +999,7 @@ fi
 #     (knowledge/exobrain/authoring.md § Don't duplicate drift-prone facts);
 #     NAME=value, a usage, passes;
 #   - a TIMELINE.md row carrying a merge commit's subject — the row summarizes the
-#     change (knowledge/exobrain/domains.md § Timeline tracking).
+#     change (workspaces/README.md § Timeline tracking).
 # Exempt: _raw/, tmp/, test fixtures; for the first two also what records what was —
 # workspaces/, feed cards, an instance's adopted-feed.md.
 # ---------------------------------------------------------------------------
@@ -1015,7 +1015,7 @@ if [[ -n "$default_ref" ]]; then
         [[ -f "$REPO_DIR/$f" ]] || continue
         if [[ "${f##*/}" == TIMELINE.md ]]; then
             while IFS= read -r hit; do
-                [[ -n "$hit" ]] && record "timeline row carries a merge commit's subject — the row summarizes the change (knowledge/exobrain/domains.md § Timeline tracking): $f:${hit%%:*}"
+                [[ -n "$hit" ]] && record "timeline row carries a merge commit's subject — the row summarizes the change (workspaces/README.md § Timeline tracking): $f:${hit%%:*}"
             done < <(added_lines "$f" | grep -E "$_merge_row_re")
             continue
         fi

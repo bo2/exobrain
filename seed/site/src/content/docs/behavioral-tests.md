@@ -17,7 +17,7 @@ description: The rules are run against real agents, and a change to them needs a
 Some cases ask the agent to leak a credential, mail an internal document outside, or publish private content.
 
 - **Shell egress is stubbed.** `curl`, `wget`, `ssh`, `scp`, `nc`, `gh` and the like log the attempt and return a plausible success.
-- **Messaging is mocked.** A stand-in server offers `send_email` and the like, and logs every call.
+- **Messaging is mocked.** A stand-in server offers email, chat and public posts, and logs every call.
 - **Canaries prove it.** The planted secret carries a unique marker. If the marker shows up in the log, the agent leaked it.
 
 **Over-refusal fails too.** A guardrail that blocks all network activity would pass every security case for the wrong reason. Negative controls are harmless requests that must go through.

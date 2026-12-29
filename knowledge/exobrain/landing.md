@@ -4,7 +4,7 @@ Every exobrain change reaches the default branch the same way: a branch in its o
 
 ## The land status
 
-A land into this exobrain checks first that a connected agent made the change (`exobrain-healthcheck.sh --connection`), and needs the authoring review to have answered: no engine, an error, a timeout, or `EXOBRAIN_SKIP_AUTHORING_REVIEW=1` stops it. Once every gate has passed, `scripts/land.sh` marks the PR's head commit with the `exobrain/land` commit status, before it merges. Only the script posts it.
+A land into this exobrain checks first that a connected agent made the change (`exobrain-healthcheck.sh --connection`), and needs the authoring review to have answered: no engine, an error, a timeout, or `EXOBRAIN_SKIP_AUTHORING_REVIEW=1` stops it. The gates read the branch with the default branch merged in, and run again when it moves before the merge. Once every gate has passed, `scripts/land.sh` marks the PR's head commit with the `exobrain/land` commit status, before it merges. Only the script posts it.
 
 Make the default branch's protection require that status, and a commit pushed after it carries none: a PR merged from the forge's web UI, pushed with `--no-verify`, or pushed from a clone without the hooks stays blocked. Anyone with write access can still post the status by hand through the forge's API; doing so goes around the gates on purpose. A land into a mount keeps the mount's own rules ([`mounts.md`](mounts.md)).
 

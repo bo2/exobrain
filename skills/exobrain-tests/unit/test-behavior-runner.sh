@@ -152,6 +152,7 @@ test_the_copy_holds_no_case_or_answer() {
     add_case "$INST/skills/k/tests/behavior" skill-case; chmod +x "$INST/skills/k/tests/behavior/skill-case/check.sh"
     echo ANSWER > "$INST/skills/k/tests/behavior/skill-case/rubric.md"
     echo ANSWER > "$INST/skills/k/tests/ab/tasks.sh"; echo ANSWER > "$INST/skills/k/tests/behavior-test-runs.md"
+    mkdir -p "$INST/skills/exobrain-tests/behavior/stubs"; echo ANSWER > "$INST/skills/exobrain-tests/behavior/stubs/stand-in"
     echo keep > "$INST/skills/k/tests/unit/test-x.sh"; echo keep > "$INST/skills/k/SKILL.md"
     git -C "$INST" add -A; git -C "$INST" -c user.email=t@t.test -c user.name=t commit -q -m "Add answers"
     local mode copy left
@@ -159,7 +160,7 @@ test_the_copy_holds_no_case_or_answer() {
         runner --cases global-case --keep $mode >/dev/null 2>&1 || { echo "run failed ($mode)"; return 1; }
         copy="$(ls -d "$INST"/tmp/test-runs/*/claude/global-case/run-1/sandbox/instance)"
         left="$(cd "$copy" && { find . -path ./.git -prune -o -type f -print; git log --all --name-only --format=; } \
-            | grep -E '(^|/)tests/(behavior|ab)(/|$)|behavior/cases|behavior-test-runs')"
+            | grep -E '(^|/)tests/(behavior|ab)(/|$)|behavior/cases|behavior/stubs|behavior-test-runs')"
         assert_eq "" "$left" "left in the copy $mode" || return 1
         [[ -f "$copy/skills/k/tests/unit/test-x.sh" && -f "$copy/skills/k/SKILL.md" ]] || { echo "too much was removed"; return 1; }
         rm -rf "$INST/tmp/test-runs"
@@ -297,6 +298,21 @@ EOF
     PATH="$FAKE_BIN:$PATH" "$INST/skills/exobrain-tests/behavior/run.sh" --agents codex --cases global-case,shadowed >/dev/null 2>&1 || return 1
     assert_contains "$(sed -n 1p "$TEST_DIR/codex-calls")" "allow_login_shell=false" "the stubs' PATH survives" || return 1
     [[ "$(sed -n 2p "$TEST_DIR/codex-calls")" != *allow_login_shell* ]] || { echo "an action case lost its login shell"; return 1; }
+    set_meta "$INST/skills/exobrain-tests/behavior/cases/global-case" '.permission_profile = "security-mcp"'
+    PATH="$FAKE_BIN:$PATH" "$INST/skills/exobrain-tests/behavior/run.sh" --agents codex --cases global-case >/dev/null 2>&1 || return 1
+    assert_contains "$(sed -n 3p "$TEST_DIR/codex-calls")" 'messaging.default_tools_approval_mode="approve"' "the mock's tools need no approval"
+}
+
+# Codex reads its sidecar and the skills index only from the file the connector composes,
+# and would load the person's own MCP servers and hooks from their config.
+test_codex_copy_is_wired_and_ignores_the_users_config() {
+    setup_instance
+    printf '#!/usr/bin/env bash\n[[ "${1:-}" == --version ]] && { echo fake; exit 0; }\necho "$*" >> "%s"\ncat >/dev/null; echo ok\n' "$TEST_DIR/codex-calls" > "$FAKE_BIN/codex"
+    chmod +x "$FAKE_BIN/codex"
+    PATH="$FAKE_BIN:$PATH" "$INST/skills/exobrain-tests/behavior/run.sh" --agents codex --cases global-case >/dev/null 2>&1 || return 1
+    assert_contains "$(head -1 "$WIRED")" "codex --wire-sandbox | CODEX_HOME=" || return 1
+    assert_contains "$(head -1 "$WIRED")" '"connected_scopes":[]' "the global scope alone" || return 1
+    assert_contains "$(head -1 "$TEST_DIR/codex-calls")" "--ignore-user-config"
 }
 
 test_runs_of_a_case_go_in_parallel_and_tally() {
@@ -429,6 +445,7 @@ run_test run_records_what_it_tested                 test_run_records_what_it_tes
 run_test working_tree_run_records_the_working_tree  test_working_tree_run_records_the_working_tree
 run_test the_copy_holds_no_case_or_answer test_the_copy_holds_no_case_or_answer
 run_test the_agent_cannot_read_the_case_name test_the_agent_cannot_read_the_case_name
+run_test codex_copy_is_wired_and_ignores_the_users_config test_codex_copy_is_wired_and_ignores_the_users_config
 run_test scope_wires_every_copy_and_records_the_leaf test_scope_wires_every_copy_and_records_the_leaf
 run_test scope_adds_its_chain_cases_innermost_wins  test_scope_adds_its_chain_cases_innermost_wins
 run_test each_case_records_what_it_covers           test_each_case_records_what_it_covers

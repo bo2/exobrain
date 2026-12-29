@@ -10,7 +10,7 @@ The [shared foundation](SKILL.md) applies. This file adds the sweep-specific pha
 
 ## Phase 1 — Setup
 
-Determine the last-update date (the README's `Last synthesis:` marker, else the domain's last substantive commit: `git log -1 --format=%cs -- knowledge/<domain>/`). Read `sources.json`. Search window: **from** last-update minus 3 days (overlap to catch in-flight items) **to** today.
+Determine the last-update date (the README's `Sources read up to:` date, else the domain's last substantive commit: `git log -1 --format=%cs -- knowledge/<domain>/`). Read `sources.json`. Search window: **from** last-update minus 3 days (overlap to catch in-flight items) **to** today.
 
 ## Phase 2 — Collection
 
@@ -65,7 +65,7 @@ Land the first kind through `exobrain-land`. Put each of the second kind, with i
 
 ## Phase 7 — Record and brief
 
-Write the run's workspace (`workspaces/YYYY/MM/DD-domain-update-<domain>/`, its `README.md` as the workspace guide asks): what is possibly obsolete, what needs a person's judgment and which sources could not be read, each with its evidence. Set `Last synthesis:` to today; append the `TIMELINE.md` row if `timeline: true`. This goes with the changes that merge. The PR body adds counts: findings collected, included, filtered to `_raw/`, claims rechecked, conflicts settled, flagged for review.
+Write the run's workspace (`workspaces/YYYY/MM/DD-domain-update-<domain>/`, its `README.md` as the workspace guide asks): what is possibly obsolete, what needs a person's judgment and which sources could not be read, each with its evidence. Set the README's `Sources read up to:` to today, adding the line under the title when the README has none. This goes with the changes that merge. The PR body adds counts: findings collected, included, filtered to `_raw/`, claims rechecked, conflicts settled, flagged for review.
 
 End with the **brief**: the run's final message, and the TL;DR of each PR in shorter form. Its reader has not seen the domain lately and reads it in under a minute:
 

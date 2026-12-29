@@ -51,7 +51,7 @@ A workspace can hold many sub-efforts as **workstreams**, each in its own folder
 
 ## Timeline tracking (opt-in)
 
-For multi-participant or long-running efforts, add `timeline: true` to the workspace `README.md` frontmatter. When present, each time you save changes that touch the workspace, append a row to a `TIMELINE.md` next to the `README.md`:
+For multi-participant or long-running efforts, add `timeline: true` to the workspace `README.md` frontmatter. When present, every land that changes another file of the workspace appends one row to a `TIMELINE.md` next to the `README.md`:
 
 ```markdown
 # Timeline
@@ -61,7 +61,7 @@ For multi-participant or long-running efforts, add `timeline: true` to the works
 | 2026-06-08 | alex | Created workspace, initial scope |
 ```
 
-The timeline is **append-only** — never edit or remove past rows; newest go at the bottom. It's the audit trail of who did what and when, kept out of the `README.md` itself.
+`scripts/land.sh` writes the row: its `--timeline` summary, else the subject of the branch's newest commit that is not a merge. A row written by hand with other words becomes a second row for the same land. The timeline is **append-only** — never edit or remove past rows; newest go at the bottom. It's the audit trail of who did what and when, kept out of the `README.md` itself.
 
 ## Optional patterns
 

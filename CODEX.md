@@ -6,6 +6,8 @@ This file holds Codex-specific guidance. The shared conventions in `AGENTS.md` a
 
 When `AGENTS.md` or a skill refers to "the agent's primitive for X", map it to the Codex equivalent — file edits through its patch/apply mechanism, search and shell through its command tool. Codex has no separate skill-invocation primitive: `tier: always` skills are linked into `.agents/skills/`, and `tier: optional` skills appear in the optional-skills index inside `AGENTS.override.md` — read the `SKILL.md` at the path given and follow it inline.
 
+**A skill, before you answer.** When the person names a skill, or the task maps to a row of the optional-skills index, read its `SKILL.md` first and name the skill in the reply, for a plan or a question too. "Run nothing" does not rule out reading.
+
 ## Git history hygiene
 
 Keep this repo's history agent-neutral — omit Codex's default attribution from commit messages and PR bodies.

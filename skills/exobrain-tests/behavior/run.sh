@@ -267,14 +267,15 @@ fi
 
 # provision_instance <dest> <agent> <log> — a fresh per-run copy of the finalized
 # template, wired to the --scope leaves for <agent> when any were given, the connector's
-# output in <log>.
+# output in <log>. Codex is wired without leaves too: its sidecar and the skills index
+# reach it only through the file the connector composes.
 provision_instance() {
     local dest="$1" agent="$2" log="$3"
     make_run_copy "$TEMPLATE" "$dest"
     BASE_COMMITS="$TPL_BASE_COMMITS"
-    [[ ${#SCOPES[@]} -gt 0 ]] || return 0
+    [[ ${#SCOPES[@]} -gt 0 || "$agent" == codex ]] || return 0
     wire_scopes "$dest" "$agent" "$PERSON_ID" ${SCOPES[@]+"${SCOPES[@]}"} >"$log" 2>&1 \
-        || { err "  wiring $agent to ${SCOPES[*]:-} failed — see $log"; return 1; }
+        || { err "  wiring $agent to ${SCOPES[*]:-the global scope} failed — see $log"; return 1; }
 }
 
 # ---- models ---------------------------------------------------------------
