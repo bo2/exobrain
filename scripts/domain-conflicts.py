@@ -24,8 +24,8 @@ pages can give the same finding another id: the lines of each settled finding ar
 (settled.json), and a finding that flags only lines of one the author still names is dropped with it.
 
 A read is kept beside the change it judged, under tmp/domain-conflicts/ of the checkout read, keyed by
-the merge base and the knowledge folder's tree, so a second run on unchanged pages calls no model. A
-read that lost a call or stopped at its budget or clock is not kept.
+the knowledge folder's tree at the merge base and at HEAD, so a second run on unchanged pages calls no
+model, and neither does one after the base moved without touching the folder. A read that lost a call or stopped at its budget or clock is not kept.
 
 What the read is not shown to catch (knowledge/harness-engineering/claim-checking.md): a clash that only
 several statements give together, and what a source left out of the pages says. Passing means no
@@ -194,7 +194,10 @@ def main():
         return 5
 
     tree = git(root, "rev-parse", f"HEAD:{folder}").stdout.strip()
-    key = hashlib.sha256(f"{mb} {tree}".encode()).hexdigest()[:16]
+    # The read sees the folder at the merge base and at HEAD, and nothing else: a base
+    # that moved without touching the folder keeps the read.
+    base_tree = git(root, "rev-parse", "--verify", "--quiet", f"{mb}:{folder}").stdout.strip() or mb
+    key = hashlib.sha256(f"{base_tree} {tree}".encode()).hexdigest()[:16]
     out = root / "tmp" / "domain-conflicts" / key
     outbox, record = out / "outbox.json", out / "run.json"
     kept = None
@@ -250,7 +253,8 @@ def main():
             f"say ({len(pages)} pages read, {cost}{f', {dropped} settled by the author' if dropped else ''})",
             *printed(groups), "",
             "Settle each yourself, in the pages, without parking a question: look for the evidence before anything "
-            "else, and before asking anyone; else keep what is in effect; else put the options to the person in the "
+            "else, in each domain's sources.md first, and before asking anyone; else keep what is in effect, "
+            "as a standing rule is against a new line that breaks it; else put the options to the person in the "
             "session, and with nobody there take the disputed statement off every page (knowledge/exobrain/authoring.md "
             "§ Gaps and conflicts). Record each in the _meta/settled.md of the domain that lost a statement, and name "
             "them in your reply. The read runs again on the next land.",

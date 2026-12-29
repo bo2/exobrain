@@ -166,10 +166,19 @@ test_quiet_when_nothing_is_stale() {
 }
 
 echo -e "\n${BOLD}scratch retention — exobrain-healthcheck.sh${RESET}\n"
+test_scripted_session_start_deletes_silently() {
+    local r o; r="$(setup_repo)"; fake_stat
+    old "$r/tmp/dump/db.sql" 60
+    o="$(cd "$r" && CLAUDE_CODE_ENTRYPOINT=sdk-cli bash scripts/exobrain-healthcheck.sh claude --session-start 2>&1)"
+    [[ ! -e "$r/tmp/dump" ]] || { echo "the stale tmp entry is still there"; return 1; }
+    assert_not_contains "$o" "deleted" "no notice"
+}
+
 run_test "stale tmp/ deleted; _cache/ only named"         test_stale_tmp_deleted_and_cache_named
 run_test "old dates on a new arrival are kept"     test_old_dates_on_a_new_arrival_are_kept
 run_test "EXOBRAIN_SCRATCH_PRUNE=0 names instead"        test_prune_off_names_instead
 run_test "a window below one day never deletes"          test_window_below_one_day_never_deletes
+run_test "a scripted session start deletes silently"      test_scripted_session_start_deletes_silently
 run_test "a symlink is never followed"                   test_symlink_never_followed
 run_test "one fresh file clears a directory"             test_one_fresh_file_clears_a_directory
 run_test "window configurable; listing capped at ten"    test_window_is_configurable_and_listing_capped

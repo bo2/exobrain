@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # land.sh — land a completed logical change from a worktree onto the default
-# branch: timeline rows → commit → validate → authoring review → domain conflicts →
-# push → PR → squash-merge → update the main checkout → remove the worktree and branch.
+# branch: timeline rows → commit → merge the default branch in → validate → authoring
+# review → domain conflicts → push → PR → squash-merge → update the main checkout →
+# remove the worktree and branch. The gates judge the branch as it will merge: when the
+# default branch moves before the merge, the land takes it in and runs them again.
 # The mechanical tail of the exobrain-land skill, in one idempotent command.
 #
 #   scripts/land.sh [-m <message>] [--timeline <summary>] [--title <PR title>]
@@ -280,6 +282,7 @@ hold_lock() {
 }
 take_lock() {
     local common
+    [[ -z "$LOCK_DIR" ]] || return 0   # a land that runs its gates again already holds it
     common="$(git -C "$1" rev-parse --git-common-dir)"
     [[ "$common" = /* ]] || common="$1/$common"
     trap 'release_lock' EXIT
@@ -698,7 +701,7 @@ refuse_at_gate() {
 }
 
 # timeline_rows <worktree> <base> <summary> <author> — append one row per
-# timeline-tracked domain or workspace this change touches. Idempotent: a row
+# timeline-tracked workspace this change touches; a domain keeps none. Idempotent: a row
 # with today's date and the same summary is not written twice. The summary is one table
 # cell: its first line with text, a "|" in it escaped.
 timeline_rows() {
@@ -722,7 +725,7 @@ timeline_rows() {
         # Keep the table well-formed: a file whose last line isn't a newline-terminated row.
         [[ -z "$(tail -c1 "$tl")" ]] || echo >> "$tl"
         echo "$row" >> "$tl"
-    done < <(cd "$wt" && grep -rl --include=README.md -E '^timeline:[[:space:]]*true' knowledge workspaces 2>/dev/null || true)
+    done < <(cd "$wt" && grep -rl --include=README.md -E '^timeline:[[:space:]]*true' workspaces 2>/dev/null || true)
 }
 
 # pr_state <worktree> <branch> — "<number> <STATE>" for the PR carrying the branch's
@@ -804,7 +807,6 @@ wait_for_checks() {
     done
 }
 
-# land <worktree path> [message] [timeline summary] [author]
 # post_findings_review <worktree> <number> — post REVIEW_NOTE's findings as a
 # comment review on PR <number>, unless an earlier run of this land already did.
 post_findings_review() {
@@ -815,6 +817,32 @@ post_findings_review() {
     log "posting the authoring findings as a review on PR $2"
     (cd "$1" && gh pr review "$2" --comment --body "$FINDINGS_HEADING"$'\n\n'"$findings") \
         || die "posting the authoring review on PR $2 failed"
+}
+
+# sync_with_base merges the default branch into the worktree's branch before the gates
+# run; base_moved says whether it has moved again since. A land that finds it moved runs
+# again from the top, at most LAND_RESYNC_MAX times.
+LAND_RESYNCS=0; LAND_RESYNC_MAX=3
+
+# sync_with_base <worktree> <base> <default> <branch>. Hooks off for the merge: the
+# post-merge hook relinks the agents, which is for a pull into the main checkout.
+sync_with_base() {
+    local wt="$1" base="$2" default="$3" branch="$4"
+    git -C "$wt" merge-base --is-ancestor "$base" HEAD 2>/dev/null && return 0
+    log "$default has moved: merging $base into $branch before the gates"
+    (( DRY_RUN )) && return 0
+    if ! git -C "$wt" -c core.hooksPath=/dev/null merge --quiet --no-edit "$base"; then
+        git -C "$wt" merge --abort 2>/dev/null || true
+        die "conflict with $default — merge $base into $branch in $wt, resolve it, then re-run"
+    fi
+}
+
+# base_moved <worktree> <main> <base> <default> — fetch, and succeed when the default
+# branch holds a commit the worktree's branch lacks.
+base_moved() {
+    has_remote "$2" || return 1
+    git -C "$2" fetch --quiet origin "$4" 2>/dev/null || warn "fetch failed; measuring against the last known $3"
+    ! git -C "$1" merge-base --is-ancestor "$3" HEAD 2>/dev/null
 }
 
 # land <worktree path> [message] [timeline summary] [author]
@@ -852,6 +880,14 @@ land() {
 
     log "landing $branch from $wt onto $default"
     take_lock "$main"
+    GATES_NOTE=""; GATES_DETAILS=""; REVIEW_NOTE=""; VERIFY_NOTE=""
+    # Run again from the top: the default branch moved while this land ran.
+    regate() {
+        (( LAND_RESYNCS < LAND_RESYNC_MAX )) || die "$default kept moving while this land ran (gated again $LAND_RESYNCS times) — re-run when it is quiet"
+        LAND_RESYNCS=$((LAND_RESYNCS + 1))
+        log "$default moved while this land ran: reading the change again as it will merge"
+        land "$wt" "$message" "$tl_summary" "$author"
+    }
     # The claim carries the description's path, the machinery assertion, the
     # --untested reason and the conflict findings settled by word, so a run that dies
     # after giving them is swept without any being repeated.
@@ -919,6 +955,23 @@ land() {
         else
             [[ -n "$message" ]] || message="Land $branch"
             run git -C "$wt" add -A && run git -C "$wt" commit --quiet -m "$message" || die "commit failed"
+        fi
+    fi
+
+    # ---- sync with the default branch --------------------------------------
+    # A land killed after its merge resumes at "already merged" below: its change is on
+    # the default branch, so there is nothing to sync, and nothing to gate again.
+    local already_merged=0 synced_from
+    if has_remote "$main" && [[ "$(pr_state "$wt" "$branch")" == *" MERGED" ]]; then already_merged=1; fi
+    if (( ! already_merged )); then
+        synced_from="$(git -C "$wt" rev-parse HEAD)"
+        sync_with_base "$wt" "$base" "$default" "$branch"
+        if [[ "$(git -C "$wt" rev-parse HEAD)" != "$synced_from" ]]; then
+            # The verification gate judges text as it reads after the merge: a spec both
+            # sides changed is not the one a run tested.
+            refusal="$(gate_refusal "$wt" "$base")"
+            [[ -z "$refusal" ]] || { rm -f "$marker"; echo "$refusal" >&2; exit 3; }
+            VERIFY_NOTE="$(verification_note "$wt" "$base")"
         fi
     fi
 
@@ -1070,6 +1123,7 @@ land() {
     fi
 
     # ---- push · PR · merge ---------------------------------------------------
+    if (( ! DRY_RUN && ! already_merged )) && base_moved "$wt" "$main" "$base" "$default"; then regate; return $?; fi
     local pr number state
     pr="$(pr_state "$wt" "$branch")"; number="${pr%% *}"; state="${pr#* }"
     if [[ "$state" != "MERGED" ]]; then
@@ -1102,24 +1156,16 @@ land() {
             [[ "$target_label" != "this instance" ]] || post_land_status "$wt" "$main"
             local checks_waited_out=0
             wait_for_checks "$wt" "$number" || checks_waited_out=1
+            if base_moved "$wt" "$main" "$base" "$default"; then regate; return $?; fi
             log "squash-merging PR $number"
             if ! (cd "$wt" && gh pr merge "$number" --squash 2>&1 | sed 's/^/    /'; exit "${PIPESTATUS[0]}"); then
                 # Still blocked when the wait ran out: a check or a review is
                 # outstanding, which syncing the branch cannot fix.
                 (( ! checks_waited_out )) || die "PR $number is blocked on a required check or review — re-run once it clears"
-                # Usually a conflict with what landed on the default branch since
-                # this branch forked: bring the branch up to date and try once more.
-                # Hooks off: the post-merge hook relinks the agents after a pull into
-                # the main checkout, never after a branch sync in a worktree.
-                log "merge refused; merging $base into $branch and retrying"
-                git -C "$wt" fetch --quiet origin "$default" || true
-                if ! git -C "$wt" -c core.hooksPath=/dev/null merge --quiet --no-edit "$base"; then
-                    git -C "$wt" merge --abort 2>/dev/null || true
-                    die "conflict with $default — resolve it in $wt, then re-run"
-                fi
-                git -C "$wt" push --quiet origin "$branch" || die "push after merge failed"
-                gated_head="$(git -C "$wt" rev-parse HEAD)"
-                [[ "$target_label" != "this instance" ]] || post_land_status "$wt" "$main"
+                # The default branch moved since the gates read the branch: sync and gate
+                # again. Otherwise the forge was not ready: try once more.
+                if base_moved "$wt" "$main" "$base" "$default"; then regate; return $?; fi
+                log "merge refused; retrying"
                 wait_for_checks "$wt" "$number" || true
                 (cd "$wt" && gh pr merge "$number" --squash) || die "gh pr merge failed after retry"
             fi

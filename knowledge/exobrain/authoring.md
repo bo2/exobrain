@@ -73,8 +73,8 @@ A domain keeps no list of what is unknown or disputed. A page states what its so
 
 **Domains never contradict themselves or each other.** An agent that finds a conflict settles it itself, in the same change, with a person present or not. The first of these that applies decides:
 
-1. **The evidence.** Code beats a page about it, a later dated and attributed statement beats an earlier one, and the page that owns a fact beats a copy. Look the answer up before going on.
-2. **What is in effect.** With no evidence either way, the version in use stays.
+1. **The evidence.** Code beats a page about it, a later dated and attributed statement beats an earlier one, and the page that owns a fact beats a copy. Look the answer up before going on, and read each domain's `sources.md` (in `_meta/`, or at the domain's root): it can hold a source that no page cites.
+2. **What is in effect.** With no evidence either way, the version in use stays: a standing rule holds against a new line that breaks it.
 3. **Neither.** Where nothing shows which holds, or nobody has decided, every page drops the disputed statement and says only what is agreed. An agent never makes a decision of the owner's to fill the gap.
 
 **A person who is in the session is asked before rule 3 takes a statement off the pages**: one question in plain words, with the options and what each would change. What rules 1 and 2 settle is not asked. With nobody there, or no answer, rule 3 applies.

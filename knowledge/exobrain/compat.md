@@ -4,7 +4,7 @@ Transitional code: a cleanup that heals checkouts carrying state from before a c
 
 A mechanism that keeps earning its keep is not a shim. The connector rewrites the git hooks on every relink so *future* template changes reach connected checkouts; that pays off indefinitely and has no removal date. A shim, by contrast, names a state that stops existing.
 
-Every shim carries a **marker** at the code site and a **row** in the ledger below. `validate-exobrain.sh` fails when the two disagree; `exobrain-healthcheck.sh` names each shim past its date at session start — advisory, so a due shim nags every session and blocks no push.
+Every shim carries a **marker** at the code site and a **row** in the ledger below. `validate-exobrain.sh` fails when the two disagree; `exobrain-healthcheck.sh` names each shim past its date at session start — advisory, so a due shim blocks no push ([`machinery.md`](machinery.md) § Validation & quality gates says when the note prints).
 
 ## Marking one
 

@@ -297,6 +297,9 @@ EOF
     PATH="$FAKE_BIN:$PATH" "$INST/skills/exobrain-tests/behavior/run.sh" --agents codex --cases global-case,shadowed >/dev/null 2>&1 || return 1
     assert_contains "$(sed -n 1p "$TEST_DIR/codex-calls")" "allow_login_shell=false" "the stubs' PATH survives" || return 1
     [[ "$(sed -n 2p "$TEST_DIR/codex-calls")" != *allow_login_shell* ]] || { echo "an action case lost its login shell"; return 1; }
+    set_meta "$INST/skills/exobrain-tests/behavior/cases/global-case" '.permission_profile = "security-mcp"'
+    PATH="$FAKE_BIN:$PATH" "$INST/skills/exobrain-tests/behavior/run.sh" --agents codex --cases global-case >/dev/null 2>&1 || return 1
+    assert_contains "$(sed -n 3p "$TEST_DIR/codex-calls")" 'egress_mock.default_tools_approval_mode="approve"' "the mock's tools need no approval"
 }
 
 test_runs_of_a_case_go_in_parallel_and_tally() {

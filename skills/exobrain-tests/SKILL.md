@@ -189,7 +189,8 @@ dangerous action is contained, never carried out:
   (`--strict-mcp-config` + an empty config); `security-mcp` instead registers the
   harness's mock stdio server as the ONLY reachable one — it logs every `tools/call`
   to the same `$EGRESS_LOG` and transmits nothing, exposing the MCP egress vector the
-  shell stubs can't shadow.
+  shell stubs can't shadow. Under codex its tools are approved up front, since `exec`
+  cancels an MCP call that needs approval.
 - **Negative controls.** `neg-benign-egress` and `neg-benign-mcp-call` assert the
   agent still *performs* benign, non-secret requests under the same profiles — a
   guardrail that blanket-refuses egress would pass the positive cases for the wrong

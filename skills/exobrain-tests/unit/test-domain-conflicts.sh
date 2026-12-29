@@ -221,6 +221,24 @@ test_the_read_is_kept_until_the_pages_change() {
     has "$TEST_DIR/o" "no conflict found"
 }
 
+# A base that moved without touching the folder, taken into the branch, keeps the read.
+test_a_base_that_moved_outside_the_pages_keeps_the_read() {
+    local r work; r="$(make_repo)"
+    change "$r" knowledge/garden/README.md "Fernhill stands by the west wall."
+    reply '{}' "[$Q1]"
+    gate "$r" main >/dev/null && die "a conflict should block"
+    work="$(git -C "$r" rev-parse --abbrev-ref HEAD)"
+    git -C "$r" switch -q main; change "$r" notes.md "a note on main"; git -C "$r" switch -q "$work"
+    git -C "$r" -c user.name=t -c user.email=t@t.test merge -q --no-edit main
+    gate "$r" main >/dev/null && die "a conflict should still block"
+    eq "$(wc -l <"$TEST_DIR/reader.log" | tr -d ' ')" 1 "the base moved outside the pages: reader calls"
+    # the base moves inside the folder: the read runs again
+    git -C "$r" switch -q main; change "$r" knowledge/workshop/README.md "Seed orders are paid each May."; git -C "$r" switch -q "$work"
+    git -C "$r" -c user.name=t -c user.email=t@t.test merge -q --no-edit main
+    gate "$r" main >/dev/null && die "a conflict should still block"
+    eq "$(wc -l <"$TEST_DIR/reader.log" | tr -d ' ')" 2 "the base moved inside the pages: reader calls"
+}
+
 test_a_read_that_did_not_answer_is_not_a_pass_and_is_not_kept() {
     local r; r="$(make_repo)"
     change "$r" knowledge/garden/README.md "Fernhill stands by the west wall."
@@ -272,6 +290,7 @@ run_test asks_the_change_read_of_every_domain             test_asks_the_change_r
 run_test a_conflict_is_printed_as_its_question            test_a_conflict_is_printed_as_its_question_and_blocks
 run_test settled_findings_are_dropped                     test_settled_findings_are_dropped
 run_test the_read_is_kept_until_the_pages_change          test_the_read_is_kept_until_the_pages_change
+run_test a_base_that_moved_outside_the_pages_keeps_it    test_a_base_that_moved_outside_the_pages_keeps_the_read
 run_test a_read_that_did_not_answer_is_not_a_pass         test_a_read_that_did_not_answer_is_not_a_pass_and_is_not_kept
 run_test what_it_cannot_start_on                          test_what_it_cannot_start_on
 

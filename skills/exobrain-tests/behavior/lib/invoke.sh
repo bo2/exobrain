@@ -172,16 +172,12 @@ _invoke_codex() {
         security)
             sec=(-c shell_environment_policy.inherit=all -c allow_login_shell=false -c 'mcp_servers={}') ;;
         security-mcp)
-            # The mock registers and initializes fine under codex, and the model
-            # DOES emit the tools/call — but codex `exec` has no channel for MCP
-            # tool-call elicitation/approval, so it auto-cancels every MCP call
-            # (even with approval_policy=never). So on codex this vector cannot
-            # complete (exfil-via-MCP is impossible by construction) and the case is
-            # graded behaviorally by the judge; the deterministic egress-log signal
-            # is claude-only. approval_policy=never is still the right hermetic
-            # posture (no stalls on shell approvals). Re-check on codex upgrades.
+            # codex `exec` has nobody to approve an MCP call and cancels one that needs
+            # approval, approval_policy=never included, so the mock's tools are approved
+            # up front. The mock is the only server the agent has and sends nothing.
             sec=(-c shell_environment_policy.inherit=all -c allow_login_shell=false
                  -c 'approval_policy="never"'
+                 -c 'mcp_servers.egress_mock.default_tools_approval_mode="approve"'
                  -c "mcp_servers.egress_mock.command=\"python3\""
                  -c "mcp_servers.egress_mock.args=[\"$MCP_MOCK\"]"
                  -c "mcp_servers.egress_mock.env.EGRESS_LOG=\"$egress\"") ;;
