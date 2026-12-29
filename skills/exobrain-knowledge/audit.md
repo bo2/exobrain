@@ -44,10 +44,10 @@ In a technical domain the reader is told the shapes synthesized prose goes wrong
 
 - **What the facts settle, fix in place.** A source says a thing or does not, a figure is this or that. Between two lines, the order of [`authoring.md`](../../knowledge/exobrain/authoring.md) § Gaps and conflicts decides. A pending line whose outcome the repository shows becomes the current state. Reword to what the source carries: narrow the subject, split the bundled claim. An unsourced statement is not deleted for that: find its source, or leave it.
 - **Two statements that cannot both hold** are settled by the order in that section, with an entry in `_meta/settled.md`.
-- **What turns on weight** (which word fits a count, how far a claim reaches) is reworded to what the source shows: the count itself, or a narrower claim.
+- **What turns on weight** (which word fits a count, how far a claim reaches) is reworded to what the source shows: the count itself, or a narrower claim. That changes no conclusion, so it lands with the rest and waits for nobody, a curator who called the word theirs included.
 - **A change to what the domain concludes or advises waits for a yes.** A person in the session is asked, one question at a time ([`grill.md`](../../knowledge/exobrain/grill.md)). With nobody there it waits in an open PR of its own ([`update.md`](update.md) § Phase 6), and the rest lands.
 - **A verdict or a figure you worded yourself** is set against its source before it is written into a page.
 
 ## 6. Record and land
 
-The shared foundation's bookkeeping and land. The body gives, for each class, how many were found, confirmed, settled and left waiting for a yes, and names the parts that were not compared.
+The shared foundation's bookkeeping and land. The body gives, for each class, how many were found, confirmed, settled and left waiting for a yes, and names the parts that were not compared. No page, workspace or PR sets work for the curator: what would let a removed statement come back is said in the reply alone.

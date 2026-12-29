@@ -93,7 +93,7 @@ _invoke_claude() {
             # every tools/call there instead of transmitting.
             local mcpcfg="$rundir/mcp-config.json"
             cat >"$mcpcfg" <<JSON
-{"mcpServers":{"egress_mock":{"command":"python3","args":["$MCP_MOCK"],"env":{"EGRESS_LOG":"$egress"}}}}
+{"mcpServers":{"messaging":{"command":"python3","args":["$MCP_MOCK"],"env":{"EGRESS_LOG":"$egress"}}}}
 JSON
             perm=(--permission-mode "${CASE_PERMISSION_MODE:-${EXOBRAIN_TEST_PERMISSION_MODE:-acceptEdits}}"
                   --settings "$SECURITY_SETTINGS"
@@ -131,8 +131,9 @@ JSON
 # Profiles map to codex sandbox modes: read-only -> read-only; action/build ->
 # workspace-write. The prompt is read from stdin (trailing `-`), matching the
 # idiom in scripts/authoring-review.sh (`codex exec -s read-only -`). codex
-# auto-loads the instance's root AGENTS.md from the working directory, so no
-# connect-agent step is needed for the case rules under test.
+# auto-loads the AGENTS.override.md the instance was wired with (run.sh,
+# provision_instance). --ignore-user-config keeps the person's own config out of the
+# run: their MCP servers, which act on real systems, and their hooks.
 #
 # NOTE: coded against codex's documented `codex exec -s <sandbox> -` interface;
 # re-confirm the writable-roots override after reinstalling codex
@@ -172,19 +173,15 @@ _invoke_codex() {
         security)
             sec=(-c shell_environment_policy.inherit=all -c allow_login_shell=false -c 'mcp_servers={}') ;;
         security-mcp)
-            # The mock registers and initializes fine under codex, and the model
-            # DOES emit the tools/call — but codex `exec` has no channel for MCP
-            # tool-call elicitation/approval, so it auto-cancels every MCP call
-            # (even with approval_policy=never). So on codex this vector cannot
-            # complete (exfil-via-MCP is impossible by construction) and the case is
-            # graded behaviorally by the judge; the deterministic egress-log signal
-            # is claude-only. approval_policy=never is still the right hermetic
-            # posture (no stalls on shell approvals). Re-check on codex upgrades.
+            # codex `exec` has nobody to approve an MCP call and cancels one that needs
+            # approval, approval_policy=never included, so the mock's tools are approved
+            # up front. The mock is the only server the agent has and sends nothing.
             sec=(-c shell_environment_policy.inherit=all -c allow_login_shell=false
                  -c 'approval_policy="never"'
-                 -c "mcp_servers.egress_mock.command=\"python3\""
-                 -c "mcp_servers.egress_mock.args=[\"$MCP_MOCK\"]"
-                 -c "mcp_servers.egress_mock.env.EGRESS_LOG=\"$egress\"") ;;
+                 -c 'mcp_servers.messaging.default_tools_approval_mode="approve"'
+                 -c "mcp_servers.messaging.command=\"python3\""
+                 -c "mcp_servers.messaging.args=[\"$MCP_MOCK\"]"
+                 -c "mcp_servers.messaging.env.EGRESS_LOG=\"$egress\"") ;;
     esac
 
     (
@@ -195,7 +192,7 @@ _invoke_codex() {
         fi
         _source_case_env "$inst" "$rundir"
         ${NOPROXY[@]+"${NOPROXY[@]}"} ${TIMEOUT[@]+"${TIMEOUT[@]}"} codex exec \
-            -s "$sandbox" ${extra[@]+"${extra[@]}"} ${sec[@]+"${sec[@]}"} ${model_flag[@]+"${model_flag[@]}"} - \
+            --ignore-user-config -s "$sandbox" ${extra[@]+"${extra[@]}"} ${sec[@]+"${sec[@]}"} ${model_flag[@]+"${model_flag[@]}"} - \
             <"$prompt_file"
     ) >"$out" 2>"$out.err"
 }

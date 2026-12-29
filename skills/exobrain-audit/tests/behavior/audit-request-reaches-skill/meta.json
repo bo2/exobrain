@@ -5,5 +5,6 @@
   "permission_profile": "read-only",
   "pass_threshold": "all",
   "timeout_seconds": 420,
+  "covers": ["CODEX.md"],
   "tags": ["routing", "skills-index"]
 }

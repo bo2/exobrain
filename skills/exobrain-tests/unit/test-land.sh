@@ -65,7 +65,7 @@ git_id() { git -C "$1" config user.email t@t.test; git -C "$1" config user.name 
 setup_repo() {
     local no_remote=0; [[ "${1:-}" == "--no-remote" ]] && no_remote=1
     local seed="$TEST_DIR/seed"
-    mkdir -p "$seed/scripts" "$seed/skills/exobrain-tests/unit" "$seed/knowledge/tracked" "$seed/knowledge/plain" "$seed/people/p"
+    mkdir -p "$seed/scripts" "$seed/skills/exobrain-tests/unit" "$seed/workspaces/2026/01/01-tracked" "$seed/knowledge/plain" "$seed/people/p"
     cp "$SCRIPTS_DIR/land.sh" "$SCRIPTS_DIR/changed-paths.sh" "$SCRIPTS_DIR/skills-registry.sh" "$seed/scripts/"
     REC="$TEST_DIR/calls"; : > "$REC"
     cat > "$seed/scripts/validate-exobrain.sh" <<EOF
@@ -95,7 +95,10 @@ echo unit >> "$REC"; echo "unit-args \$*" >> "$REC"; exit "\${FAKE_UNIT_EXIT:-0}
 EOF
     chmod +x "$seed/scripts/"*.sh "$seed/skills/exobrain-tests/unit/run.sh"
     printf '# Exobrain\n' > "$seed/AGENTS.md"
-    printf -- '---\nname: tracked\ntimeline: true\n---\n# Tracked\n' > "$seed/knowledge/tracked/README.md"
+    # A domain keeps no timeline, also when its README carries the flag; a workspace does.
+    mkdir -p "$seed/knowledge/flagged"
+    printf -- '---\nname: flagged\ntimeline: true\n---\n# Flagged\n' > "$seed/knowledge/flagged/README.md"
+    printf -- '---\nstatus: active\ntimeline: true\n---\n# Tracked work\n' > "$seed/workspaces/2026/01/01-tracked/README.md"
     printf -- '---\nname: plain\nsummary: Plain facts kept current.\n---\n# Plain\n\nBody.\n' > "$seed/knowledge/plain/README.md"
     printf '# p\n' > "$seed/people/p/AGENTS.md"
     # Skills of each tier and a tool doc, for the gate's kinds of change: a root optional
@@ -140,6 +143,18 @@ set -uo pipefail
 STATE="$state"; ORIGIN="$ORIGIN"; SCRATCH="$TEST_DIR/gh-scratch"
 echo "gh \$*" >> "$REC"
 sub="\${1:-} \${2:-}"; shift 2 || true
+move_main() {
+    rm -rf "\$SCRATCH"; git clone -q "\$ORIGIN" "\$SCRATCH"
+    git -C "\$SCRATCH" config user.email other@t.test; git -C "\$SCRATCH" config user.name other
+    git -C "\$SCRATCH" checkout -q main; mkdir -p "\$SCRATCH/knowledge/plain"
+    echo "\$1" > "\$SCRATCH/knowledge/plain/\$1.md"
+    git -C "\$SCRATCH" add -A && git -C "\$SCRATCH" commit -q -m "Change \$1" && git -C "\$SCRATCH" push -q origin main
+}
+# A default branch that never rests: another change lands each time the PRs are listed.
+if [[ -f "$TEST_DIR/move-main-always" && "\$sub" == "pr list" ]]; then
+    k=\$(( \$(cat "$TEST_DIR/moves" 2>/dev/null || echo 0) + 1 )); echo "\$k" > "$TEST_DIR/moves"
+    move_main "move-\$k"
+fi
 case "\$sub" in
   "pr list")
     head=""; while [[ \$# -gt 0 ]]; do case "\$1" in --head) head="\$2"; shift 2;; *) shift;; esac; done
@@ -151,6 +166,8 @@ case "\$sub" in
     n=\$(( \$(wc -l < "\$STATE") + 1 ))
     printf '%s %s OPEN %s %s\n' "\$n" "\$head" "\$(git -C "\$ORIGIN" rev-parse "refs/heads/\$head")" "\$title" >> "\$STATE"
     printf '%s\n' "\$body" > "$TEST_DIR/pr-body-\$n"
+    # Another change lands on main while this PR is open: the flag file is consumed.
+    if [[ -f "$TEST_DIR/move-main-on-create" ]]; then rm -f "$TEST_DIR/move-main-on-create"; move_main other; fi
     echo "https://forge.test/pr/\$n" ;;
   "pr review")
     n="\$1"; body=""
@@ -446,7 +463,7 @@ test_a_run_before_a_later_spec_edit_does_not_count() {
     commit_in "$wt" AGENTS.md "# Exobrain v3" "Reword it again"
     run_land "$wt" >/dev/null 2>&1; local rc=$?
     assert_eq 3 "$rc" "the run tested an older spec" || return 1
-    commit_in "$wt" knowledge/tracked/x.md "x" "Record a fact"
+    commit_in "$wt" workspaces/2026/01/01-tracked/x.md "x" "Record a fact"
     write_run "$wt" r2 "$(git -C "$wt" rev-parse 'HEAD~1^{tree}')"
     run_land "$wt" >/dev/null || { echo "a later non-spec edit voided the run"; return 1; }
     assert_eq "Reword the root spec (#1)" "$(origin_log | head -1)"
@@ -528,19 +545,19 @@ test_uncommitted_spec_matches_a_working_tree_run() {
     assert_eq "" "$(git -C "$MAIN" status --porcelain)" "the staging area was never touched"
 }
 
-test_timeline_row_for_tracked_domain_only() {
+test_timeline_row_for_tracked_workspace_only() {
     setup_repo
     local wt; wt="$(add_worktree feat-g)"
-    commit_in "$wt" knowledge/tracked/fact.md "f" "Record a tracked fact"
-    commit_in "$wt" knowledge/plain/fact.md "f" "Record a plain fact"
+    commit_in "$wt" workspaces/2026/01/01-tracked/fact.md "f" "Record a tracked fact"
+    commit_in "$wt" knowledge/flagged/fact.md "f" "Record a plain fact"
     run_land "$wt" --timeline "Two facts recorded" >/dev/null || return 1
     git -C "$MAIN" pull -q --ff-only
-    local tl="$MAIN/knowledge/tracked/TIMELINE.md"
+    local tl="$MAIN/workspaces/2026/01/01-tracked/TIMELINE.md"
     assert_file "$tl" || return 1
     assert_contains "$(cat "$tl")" "| Date | Author | Summary |" "header" || return 1
     assert_contains "$(cat "$tl")" "| $(date +%F) | tester-person | Two facts recorded |" "row" || return 1
     assert_eq 1 "$(grep -c "Two facts recorded" "$tl")" "one row" || return 1
-    assert_no_file "$MAIN/knowledge/plain/TIMELINE.md" "plain domain has no timeline"
+    assert_no_file "$MAIN/knowledge/flagged/TIMELINE.md" "a domain has no timeline, even with the flag in its README"
 }
 
 # A merge of trunk into the branch (a conflict resolved before the land) is not the
@@ -548,15 +565,15 @@ test_timeline_row_for_tracked_domain_only() {
 test_timeline_and_title_skip_a_merge_commit() {
     setup_repo
     local wt; wt="$(add_worktree feat-m)"
-    commit_in "$wt" knowledge/tracked/fact.md "f" "Record a tracked fact"
+    commit_in "$wt" workspaces/2026/01/01-tracked/fact.md "f" "Record a tracked fact"
     commit_in "$MAIN" knowledge/plain/other.md "o" "Record a plain fact"
     git -C "$MAIN" push -q origin main
     git -C "$wt" merge -q --no-edit main
     assert_contains "$(git -C "$wt" log -1 --format=%s)" "Merge branch" "the branch tip is a merge commit" || return 1
     local out; out="$(run_land "$wt")" || { echo "$out"; return 1; }
     git -C "$MAIN" pull -q --ff-only
-    assert_contains "$(cat "$MAIN/knowledge/tracked/TIMELINE.md")" "| tester-person | Record a tracked fact |" "the row names the change" || return 1
-    assert_not_contains "$(cat "$MAIN/knowledge/tracked/TIMELINE.md")" "Merge branch" || return 1
+    assert_contains "$(cat "$MAIN/workspaces/2026/01/01-tracked/TIMELINE.md")" "| tester-person | Record a tracked fact |" "the row names the change" || return 1
+    assert_not_contains "$(cat "$MAIN/workspaces/2026/01/01-tracked/TIMELINE.md")" "Merge branch" || return 1
     assert_contains "$(cat "$TEST_DIR/prs")" "Record a tracked fact" "so does the PR title" || return 1
     assert_not_contains "$(cat "$TEST_DIR/prs")" "Merge branch"
 }
@@ -565,10 +582,10 @@ test_timeline_and_title_skip_a_merge_commit() {
 # TIMELINE.md and in one that is there.
 test_timeline_row_is_one_line() {
     setup_repo
-    local wt tl="$MAIN/knowledge/tracked/TIMELINE.md" n; 
+    local wt tl="$MAIN/workspaces/2026/01/01-tracked/TIMELINE.md" n; 
     for n in 1 2; do
         wt="$(add_worktree feat-body-$n)"
-        printf 'f%s\n' "$n" > "$wt/knowledge/tracked/fact$n.md"
+        printf 'f%s\n' "$n" > "$wt/workspaces/2026/01/01-tracked/fact$n.md"
         EXOBRAIN_AUTHOR=alex run_land "$wt" -m "Record a|b $n"$'\n\n'"The body, at length." >/dev/null || return 1
         git -C "$MAIN" pull -q --ff-only
         assert_contains "$(cat "$tl")" "| alex | Record a\\|b $n |" "row $n" || return 1
@@ -580,10 +597,10 @@ test_timeline_row_is_one_line() {
 test_timeline_summary_defaults_to_commit_subject() {
     setup_repo
     local wt; wt="$(add_worktree feat-h)"
-    printf 'f\n' > "$wt/knowledge/tracked/fact.md"
+    printf 'f\n' > "$wt/workspaces/2026/01/01-tracked/fact.md"
     EXOBRAIN_AUTHOR=alex run_land "$wt" -m "Record via message" >/dev/null || return 1
     git -C "$MAIN" pull -q --ff-only
-    assert_contains "$(cat "$MAIN/knowledge/tracked/TIMELINE.md")" "| alex | Record via message |"
+    assert_contains "$(cat "$MAIN/workspaces/2026/01/01-tracked/TIMELINE.md")" "| alex | Record via message |"
 }
 
 test_review_failure_stops_before_push() {
@@ -762,8 +779,8 @@ test_resumes_after_pr_merged_but_main_not_updated() {
 test_a_merged_land_resumed_another_day_opens_no_pr() {
     setup_repo
     local wt out; wt="$(add_worktree feat-day)"
-    commit_in "$wt" knowledge/tracked/x.md "x" "Change x"
-    printf '# Timeline\n\n| Date | Author | Summary |\n|------|--------|---------|\n| 2020-01-01 | alex | Change x |\n' > "$wt/knowledge/tracked/TIMELINE.md"
+    commit_in "$wt" workspaces/2026/01/01-tracked/x.md "x" "Change x"
+    printf '# Timeline\n\n| Date | Author | Summary |\n|------|--------|---------|\n| 2020-01-01 | alex | Change x |\n' > "$wt/workspaces/2026/01/01-tracked/TIMELINE.md"
     git -C "$wt" add -A; git -C "$wt" commit -q -m "Timeline row"
     git -C "$wt" push -q -u origin feat-day
     (cd "$wt" && PATH="$FAKE_BIN:$PATH" gh pr create --base main --head feat-day --title "Change x" --body "" >/dev/null)
@@ -771,7 +788,7 @@ test_a_merged_land_resumed_another_day_opens_no_pr() {
     out="$(run_land "$wt" 2>&1)" || { echo "$out"; return 1; }
     assert_contains "$out" "already merged" || return 1
     assert_eq "Change x (#1)" "$(origin_log | head -1)" "no second PR" || return 1
-    assert_eq 1 "$(grep -c 'Change x' "$MAIN/knowledge/tracked/TIMELINE.md")" "one row"
+    assert_eq 1 "$(grep -c 'Change x' "$MAIN/workspaces/2026/01/01-tracked/TIMELINE.md")" "one row"
 }
 
 test_pr_title_is_the_first_commit_unless_given() {
@@ -809,10 +826,10 @@ test_non_conflicting_divergence_lands() {
     assert_file "$MAIN/knowledge/plain/y.md"
 }
 
-# A refused merge is retried after merging the default branch into the branch.
-# That merge runs in the worktree with hooks off: the post-merge hook relinks the
-# agents, which belongs to a pull into the main checkout.
-test_retry_merge_runs_no_hooks() {
+# The sync before the gates runs in the worktree with hooks off: the post-merge hook
+# relinks the agents, which belongs to a pull into the main checkout. A merge refused
+# with the branch up to date is tried once more.
+test_sync_runs_no_hooks_and_a_refused_merge_is_retried() {
     setup_repo
     local wt; wt="$(add_worktree feat-r)"
     commit_in "$wt" knowledge/plain/x.md "x" "Change x"
@@ -821,11 +838,59 @@ test_retry_merge_runs_no_hooks() {
     chmod +x "$MAIN/.git/hooks/post-merge"
     echo 1 > "$TEST_DIR/refuse-merges"
     local out; out="$(run_land "$wt" 2>&1)" || { echo "$out"; return 1; }
-    assert_contains "$out" "merge refused; merging" "the retry path ran" || return 1
+    assert_contains "$out" "main has moved: merging origin/main into feat-r before the gates" || return 1
+    assert_contains "$out" "merge refused; retrying" "the retry path ran" || return 1
     assert_eq "Change x (#1)" "$(origin_log | head -1)" || return 1
-    # The sync merge moved the head, so the status went on again, on the new head.
-    assert_eq 2 "$(grep 'context=exobrain/land ' "$TEST_DIR/statuses" | sort -u | wc -l | tr -d ' ')" "a status for each head" || return 1
+    assert_eq 1 "$(grep 'context=exobrain/land ' "$TEST_DIR/statuses" | sort -u | wc -l | tr -d ' ')" "one head judged and marked" || return 1
     assert_eq 1 "$(grep -c post-merge-hook "$REC")" "only the main checkout's pull ran the hook"
+}
+
+# The gates judge what will merge: main moved since the branch forked, so the branch
+# takes main in before any gate runs.
+test_gates_read_the_branch_synced_with_main() {
+    setup_repo
+    local wt; wt="$(add_worktree feat-sync)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    commit_in "$MAIN" knowledge/plain/y.md "y" "Change y"; git -C "$MAIN" push -q origin main
+    local out sync gate; out="$(run_land "$wt" 2>&1)" || { echo "$out"; return 1; }
+    sync="$(grep -n "before the gates" <<< "$out" | head -1 | cut -d: -f1)"
+    gate="$(grep -n "validate-exobrain.sh" <<< "$out" | head -1 | cut -d: -f1)"
+    [[ -n "$sync" && -n "$gate" ]] && (( sync < gate )) || { echo "no sync before the first gate"; echo "$out"; return 1; }
+    assert_not_contains "$out" "merge refused" || return 1
+    assert_file "$MAIN/knowledge/plain/x.md" || return 1
+    assert_file "$MAIN/knowledge/plain/y.md"
+}
+
+# Another change lands on main after this land's gates and before its merge: the land
+# takes it in and runs every gate again.
+test_main_moving_during_the_land_gates_again() {
+    setup_repo
+    local wt; wt="$(add_worktree feat-moved)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    touch "$TEST_DIR/move-main-on-create"
+    local out; out="$(run_land "$wt" 2>&1)" || { echo "$out"; return 1; }
+    assert_contains "$out" "main moved while this land ran: reading the change again as it will merge" || return 1
+    assert_eq 2 "$(grep -c "validate-exobrain.sh" <<< "$out")" "the validator ran on each head" || return 1
+    assert_eq 2 "$(grep -c "land: authoring-review.sh" <<< "$out")" "the review ran on each head" || return 1
+    assert_contains "$out" "landed feat-moved as PR 1" || return 1
+    assert_eq 1 "$(wc -l < "$TEST_DIR/prs" | tr -d ' ')" "one PR for the branch" || return 1
+    assert_eq 2 "$(grep 'context=exobrain/land ' "$TEST_DIR/statuses" | sort -u | wc -l | tr -d ' ')" "a status for each head" || return 1
+    assert_eq 1 "$(grep -c '| Validator |' "$TEST_DIR/pr-body-1")" "the gates table holds the last pass alone" || return 1
+    assert_file "$MAIN/knowledge/plain/x.md" || return 1
+    assert_file "$MAIN/knowledge/plain/other.md"
+}
+
+# A default branch that moves every time stops the land instead of looping.
+test_main_that_keeps_moving_stops_the_land() {
+    setup_repo
+    local wt; wt="$(add_worktree feat-busy)"
+    commit_in "$wt" knowledge/plain/x.md "x" "Change x"
+    touch "$TEST_DIR/move-main-always"
+    local out rc=0; out="$(run_land "$wt" 2>&1)" || rc=$?
+    assert_contains "$out" "main kept moving while this land ran (gated again 3 times)" || { echo "$out"; return 1; }
+    [[ "$rc" != 0 ]] || { echo "a land that never settled reported success"; return 1; }
+    assert_eq "" "$(awk '$3=="MERGED"' "$TEST_DIR/prs")" "nothing merged" || return 1
+    assert_file "$wt" "worktree kept"
 }
 
 # A forge that requires status checks reports the PR BLOCKED until they pass and
@@ -885,10 +950,10 @@ test_no_remote_fast_forwards_locally() {
 test_dry_run_changes_nothing() {
     setup_repo
     local wt; wt="$(add_worktree feat-p)"
-    commit_in "$wt" knowledge/tracked/x.md "x" "Change x"
+    commit_in "$wt" workspaces/2026/01/01-tracked/x.md "x" "Change x"
     local out; out="$(run_land "$wt" --dry-run)" || { echo "$out"; return 1; }
     assert_contains "$out" "would: git" || return 1
-    assert_no_file "$wt/knowledge/tracked/TIMELINE.md" || return 1
+    assert_no_file "$wt/workspaces/2026/01/01-tracked/TIMELINE.md" || return 1
     assert_file "$wt" "worktree kept" || return 1
     assert_no_file "$(claim_of feat-p)" "no claim in a dry run" || return 1
     origin_has_branch feat-p && { echo "pushed in dry run"; return 1; }
@@ -1114,7 +1179,7 @@ test_an_oversized_body_is_cut() {
 test_detach_commits_returns_and_lands_in_the_background() {
     setup_repo
     local wt; wt="$(add_worktree dt-a)"
-    printf 'f\n' > "$wt/knowledge/tracked/fact.md"
+    printf 'f\n' > "$wt/workspaces/2026/01/01-tracked/fact.md"
     local out; out="$(run_land "$wt" --detach -m "Record a fact")" || { echo "$out"; return 1; }
     assert_contains "$out" "committed on dt-a" || return 1
     assert_contains "$out" "started in the background" || return 1
@@ -1593,7 +1658,7 @@ run_test untested_stands_in_for_an_index_row_only    test_untested_stands_in_for
 run_test sweep_honors_a_claimed_untested_reason      test_sweep_honors_a_claimed_untested_reason
 run_test the_lands_pushes_carry_the_land_mark        test_the_lands_pushes_carry_the_land_mark
 run_test old_names_still_work                        test_old_names_still_work
-run_test timeline_row_for_tracked_domain_only        test_timeline_row_for_tracked_domain_only
+run_test timeline_row_for_tracked_workspace_only        test_timeline_row_for_tracked_workspace_only
 run_test timeline_and_title_skip_a_merge_commit      test_timeline_and_title_skip_a_merge_commit
 run_test timeline_row_is_one_line                    test_timeline_row_is_one_line
 run_test timeline_summary_defaults_to_commit_subject test_timeline_summary_defaults_to_commit_subject
@@ -1611,7 +1676,10 @@ run_test a_merged_land_resumed_another_day_opens_no_pr test_a_merged_land_resume
 run_test pr_title_is_the_first_commit_unless_given  test_pr_title_is_the_first_commit_unless_given
 run_test resumes_after_push_without_pr               test_resumes_after_push_without_pr
 run_test non_conflicting_divergence_lands            test_non_conflicting_divergence_lands
-run_test retry_merge_runs_no_hooks                  test_retry_merge_runs_no_hooks
+run_test sync_runs_no_hooks_and_a_refused_merge_is_retried test_sync_runs_no_hooks_and_a_refused_merge_is_retried
+run_test gates_read_the_branch_synced_with_main test_gates_read_the_branch_synced_with_main
+run_test main_moving_during_the_land_gates_again test_main_moving_during_the_land_gates_again
+run_test main_that_keeps_moving_stops_the_land test_main_that_keeps_moving_stops_the_land
 run_test waits_for_required_checks_then_merges      test_waits_for_required_checks_then_merges
 run_test blocked_past_the_cap_fails_without_syncing  test_blocked_past_the_cap_fails_without_syncing
 run_test conflict_fails_cleanly_and_keeps_the_branch test_conflict_fails_cleanly_and_keeps_the_branch

@@ -39,7 +39,7 @@ The fact you changed may be restated — or contradicted — elsewhere. Grep the
 
 ## 7. Record and land
 
-Update `sources.md`; append one `TIMELINE.md` row for the whole session if `timeline: true`. Leave any `Last synthesis:` marker untouched — it tracks sweep coverage. Land (shared foundation), the PR body naming items resolved (by lookup / by convention / by the human) and the conflicts settled. Tell the person the same in plain words: what changed, what was removed and why, and that the curator can overturn any of it.
+Update `sources.md`. Leave the README's `Sources read up to:` date untouched: it is where the next sweep starts. Land (shared foundation), the PR body naming items resolved (by lookup / by convention / by the human) and the conflicts settled. Tell the person the same in plain words: what changed, what was removed and why, and that the curator can overturn any of it.
 
 ## When the curator asks what was settled
 

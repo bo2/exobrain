@@ -32,9 +32,15 @@
 # since that is where a session started there reads them.
 #
 # Usage:
-#   scripts/exobrain-healthcheck.sh [claude|codex|openclaw] [-v]
+#   scripts/exobrain-healthcheck.sh [claude|codex|openclaw] [-v] [--session-start]
 #
 #   scripts/exobrain-healthcheck.sh --connection [claude|codex|openclaw]
+#
+# --session-start is the SessionStart hook's call. In a scripted session (`claude -p`,
+# the SDK) it prints the clock line alone, since no one is there to read a notice;
+# scratch cleanup and opted-in updates still run. In an interactive session each note
+# prints once per local day, while a connection problem and trunk behind print every
+# time. Without it, every report prints.
 #
 # With no agent argument it checks every connected agent (or reports none).
 # Always exits 0 — advisory, safe to wire into a session-start hook where a
@@ -48,10 +54,12 @@ set -uo pipefail
 VERBOSE=false
 AGENT=""
 CONNECTION_ONLY=0
+SESSION_START=0
 for a in "$@"; do
     case "$a" in
         -v|--verbose)          VERBOSE=true ;;
         --connection)          CONNECTION_ONLY=1 ;;
+        --session-start)       SESSION_START=1 ;;
         claude|codex|openclaw)  AGENT="$a" ;;
     esac
 done
@@ -316,6 +324,32 @@ clock_line() {
 }
 (( CONNECTION_ONLY )) || clock_line
 
+# A scripted session's hook ends here: housekeeping without its report.
+if (( SESSION_START && ! CONNECTION_ONLY )) && [[ "${CLAUDE_CODE_ENTRYPOINT:-}" == sdk* ]]; then
+    scratch_report >/dev/null
+    software_report >/dev/null
+    exit 0
+fi
+
+# once_a_day <note> [key] — print the note, unless a session start already printed it
+# today. Shown notes are kept by checksum (of the key, where the text varies within a
+# day) in the main checkout's tmp/, under the day they were shown; a file that cannot
+# be written leaves the note printing every time. Without --session-start, always prints.
+once_a_day() {
+    local note="$1" sum today file="$MAIN/tmp/healthcheck-notes.${AGENT:-all}"
+    [[ -n "$note" ]] || return 0
+    if (( SESSION_START )); then
+        today="$(date +%F)"; sum="$(cksum <<<"${2:-$note}")"
+        if [[ "$(head -1 "$file" 2>/dev/null)" == "$today" ]]; then
+            grep -qxF -- "$sum" "$file" && return 0
+        else
+            { mkdir -p "$MAIN/tmp" && echo "$today" > "$file"; } 2>/dev/null
+        fi
+        { echo "$sum" >> "$file"; } 2>/dev/null
+    fi
+    printf '%s\n' "$note"
+}
+
 # What the agent does with whatever this run reported: the closing line of any output.
 AGENT_LINE="  Agent: tell the person what this reports, then carry on with the task — connect-agent.sh and mounts.sh enable are theirs to run, git pull --ff-only in the main checkout is yours, and anything else is fixed only when asked."
 
@@ -327,9 +361,9 @@ if [[ ! -f "$MAIN/.exobrain.json" ]]; then
     fi
     echo "⚠ exobrain isn't set up in this checkout (no .exobrain.json)."
     echo "  Run: scripts/connect-agent.sh <claude|codex|openclaw>"
-    compat_due_report
-    security_report
-    scratch_report
+    once_a_day "$(compat_due_report)"
+    once_a_day "$(security_report)"
+    once_a_day "$(scratch_report)"
     echo "$AGENT_LINE"
     exit 0
 fi
@@ -359,9 +393,9 @@ if [[ ${#agents[@]} -eq 0 ]]; then
     fi
     echo "⚠ exobrain is configured but no agent is connected here."
     echo "  Run: scripts/connect-agent.sh <claude|codex|openclaw>"
-    compat_due_report
-    security_report
-    scratch_report
+    once_a_day "$(compat_due_report)"
+    once_a_day "$(security_report)"
+    once_a_day "$(scratch_report)"
     echo "$AGENT_LINE"
     exit 0
 fi
@@ -511,11 +545,15 @@ fi
 # Output — connection problems, the freshness advisory, mount notes, due compat shims,
 # security findings, programs behind, stale scratch and an oversized context are
 # independent; print whichever fired, else (verbose) the all-clear.
-compat="$(compat_due_report)"
-security="$(security_report)"
-software="$(software_report)"
-scratch="$(scratch_report)"
-context="$(context_report)"
+compat="$(once_a_day "$(compat_due_report)")"
+security="$(once_a_day "$(security_report)")"
+software="$(once_a_day "$(software_report)")"
+scratch="$(once_a_day "$(scratch_report)")"
+context="$(once_a_day "$(context_report)" context)"
+mount_due=()
+for p in ${mount_notes[@]+"${mount_notes[@]}"}; do
+    [[ -z "$(once_a_day "$p")" ]] || mount_due+=("$p")
+done
 
 if [[ ${#problems[@]} -gt 0 ]]; then
     echo "⚠ exobrain connection needs attention:"
@@ -524,9 +562,9 @@ if [[ ${#problems[@]} -gt 0 ]]; then
 fi
 
 [[ -n "$fresh" ]] && echo "⚠ $fresh"
-if [[ ${#mount_notes[@]} -gt 0 ]]; then
+if [[ ${#mount_due[@]} -gt 0 ]]; then
     echo "⚠ mount(s) need attention:"
-    for p in ${mount_notes[@]+"${mount_notes[@]}"}; do echo "  - $p"; done
+    for p in ${mount_due[@]+"${mount_due[@]}"}; do echo "  - $p"; done
 fi
 [[ -n "$compat" ]] && echo "$compat"
 [[ -n "$security" ]] && echo "$security"
@@ -534,7 +572,7 @@ fi
 [[ -n "$scratch" ]] && echo "$scratch"
 [[ -n "$context" ]] && echo "$context"
 
-if [[ ${#problems[@]} -eq 0 && -z "$fresh" && ${#mount_notes[@]} -eq 0 && -z "$compat" && -z "$security" && -z "$software" && -z "$scratch" && -z "$context" ]]; then
+if [[ ${#problems[@]} -eq 0 && -z "$fresh" && ${#mount_due[@]} -eq 0 && -z "$compat" && -z "$security" && -z "$software" && -z "$scratch" && -z "$context" ]]; then
     $VERBOSE && echo "✓ exobrain: ${agents[*]} connected and linked ($here), trunk current ($MAIN)."
 else
     echo "$AGENT_LINE"

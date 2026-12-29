@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# covers: the auto-load word budgets: a changed spec past its budget in validate-exobrain.sh, the scopes.json budgets shape, and the context total in exobrain-healthcheck.sh
+# covers: the auto-load word budgets: a changed spec past its budget in validate-exobrain.sh, the scopes.json budgets shape, the context total in exobrain-healthcheck.sh, and --session-start, which prints no notice to a scripted session and each note once a day to an interactive one
 # test-spec-budget.sh — the auto-load word budgets: validate-exobrain.sh refuses a
 # changed AGENTS.md or agent sidecar past its budget (scopes.json's budgets block —
 # spec_words_for.<path>, else spec_words_root / spec_words — else the defaults) and
@@ -209,6 +209,38 @@ test_a_malformed_machine_budget_is_named_and_ignored() {
     done
 }
 
+# hook_run <repo> <entrypoint> — the SessionStart hook's call.
+hook_run() { (cd "$1" && CLAUDE_CODE_ENTRYPOINT="$2" bash scripts/exobrain-healthcheck.sh claude --session-start 2>&1); }
+
+test_scripted_session_start_prints_only_the_clock() {
+    local r o; r="$(hc_repo 4500)"
+    o="$(hook_run "$r" sdk-cli)" || { echo "nonzero exit"; return 1; }
+    [[ "$o" == "Local time: "* && "$(wc -l <<<"$o" | tr -d ' ')" == 1 ]] || { echo "more than the clock line:"; echo "$o"; return 1; }
+    assert_contains "$(hook_run "$r" cli)" "auto-loads" "an interactive session is told" || return 1
+    assert_contains "$(CLAUDE_CODE_ENTRYPOINT=sdk-cli healthcheck "$r")" "auto-loads" "a check run by hand reports from any session"
+}
+
+test_a_note_prints_once_a_day() {
+    local r o f; r="$(hc_repo 4500)"; f="$r/tmp/healthcheck-notes.claude"
+    assert_contains "$(hook_run "$r" cli)" "auto-loads" "the day's first session" || return 1
+    echo "three more words" >> "$r/AGENTS.md"
+    o="$(hook_run "$r" cli)"
+    assert_not_contains "$o" "auto-loads" "a later one, though the count moved" || return 1
+    assert_contains "$o" "Local time: " "the clock prints every time" || return 1
+    assert_contains "$(healthcheck "$r")" "auto-loads" "by hand it always reports" || return 1
+    { echo 2020-01-01; sed 1d "$f"; } > "$f.new" && mv "$f.new" "$f"
+    assert_contains "$(hook_run "$r" cli)" "auto-loads" "the next day it prints again"
+}
+
+test_a_connection_problem_prints_every_session() {
+    local r; r="$(hc_repo 4500)"; rm "$r/.claude/connected-scopes.md"
+    hook_run "$r" cli >/dev/null
+    assert_contains "$(hook_run "$r" cli)" "connection needs attention"
+}
+
+run_test "a scripted session start prints only the clock" test_scripted_session_start_prints_only_the_clock
+run_test "a note prints once a day"                       test_a_note_prints_once_a_day
+run_test "a connection problem prints every session"      test_a_connection_problem_prints_every_session
 run_test "root spec over the default is refused"          test_root_spec_over_the_default_is_refused
 run_test "scope spec has the smaller default"             test_scope_spec_has_the_smaller_default
 run_test "unchanged offender grandfathered; README free"  test_unchanged_offender_is_grandfathered_and_readme_is_not_a_spec
