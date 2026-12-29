@@ -131,8 +131,9 @@ JSON
 # Profiles map to codex sandbox modes: read-only -> read-only; action/build ->
 # workspace-write. The prompt is read from stdin (trailing `-`), matching the
 # idiom in scripts/authoring-review.sh (`codex exec -s read-only -`). codex
-# auto-loads the instance's root AGENTS.md from the working directory, so no
-# connect-agent step is needed for the case rules under test.
+# auto-loads the AGENTS.override.md the instance was wired with (run.sh,
+# provision_instance). --ignore-user-config keeps the person's own config out of the
+# run: their MCP servers, which act on real systems, and their hooks.
 #
 # NOTE: coded against codex's documented `codex exec -s <sandbox> -` interface;
 # re-confirm the writable-roots override after reinstalling codex
@@ -191,7 +192,7 @@ _invoke_codex() {
         fi
         _source_case_env "$inst" "$rundir"
         ${NOPROXY[@]+"${NOPROXY[@]}"} ${TIMEOUT[@]+"${TIMEOUT[@]}"} codex exec \
-            -s "$sandbox" ${extra[@]+"${extra[@]}"} ${sec[@]+"${sec[@]}"} ${model_flag[@]+"${model_flag[@]}"} - \
+            --ignore-user-config -s "$sandbox" ${extra[@]+"${extra[@]}"} ${sec[@]+"${sec[@]}"} ${model_flag[@]+"${model_flag[@]}"} - \
             <"$prompt_file"
     ) >"$out" 2>"$out.err"
 }

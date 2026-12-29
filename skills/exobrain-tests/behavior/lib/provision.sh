@@ -102,8 +102,8 @@ make_run_copy() {
 # scope leaves through its own connector, as a real checkout connected to them loads
 # them (--wire-sandbox writes nothing outside the instance). <person> keeps owner-only
 # skills in reach, as the real connection's person id does. Wired per copy, not once
-# on the template: the connector links skills by absolute path. Without leaves the
-# instance stays unwired and loads only the global scope.
+# on the template: the connector links skills by absolute path. Without leaves
+# the instance is wired to the global scope alone.
 wire_scopes() {
     local inst="$1" agent="$2" person="$3"; shift 3
     jq -n --arg p "$person" '{connected_scopes: $ARGS.positional} + (if $p == "" then {} else {person: $p} end)' \

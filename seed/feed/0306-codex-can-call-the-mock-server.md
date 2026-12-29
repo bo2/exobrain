@@ -1,10 +1,10 @@
 ---
 id: 0306
-title: Approve the mock MCP server for Codex in the behavior suite
+title: Test Codex with its own context, the mock MCP server, and none of the person's config
 date: 2026-12-29
 tags: [tests, codex, security]
 touches_invariant: false
-files: [skills/exobrain-tests/behavior/lib/invoke.sh, skills/exobrain-tests/SKILL.md, skills/exobrain-tests/unit/test-behavior-runner.sh]
+files: [skills/exobrain-tests/behavior/run.sh, skills/exobrain-tests/behavior/lib/provision.sh, models.json, skills/exobrain-tests/behavior/lib/invoke.sh, skills/exobrain-tests/SKILL.md, skills/exobrain-tests/unit/test-behavior-runner.sh]
 ---
 
 ## Problem
@@ -13,12 +13,20 @@ files: [skills/exobrain-tests/behavior/lib/invoke.sh, skills/exobrain-tests/SKIL
 for a leak through a messaging tool could not catch one under Codex, and its harmless counterpart was
 graded on how Codex described the block.
 
+Two more faults hid behind that. An unscoped Codex copy was not wired, so it never saw `CODEX.md` or the
+skills index, and a passing case proved nothing about either. And `codex exec` loaded the person's own
+config, with their real MCP servers and hooks, into every case, the leak test included.
+
 ## Pattern
 
 The runner approves the mock server's tools up front (`default_tools_approval_mode`) in the profile that
-registers it. The mock is the only server the agent has there, and it sends nothing.
+registers it. Every Codex copy is wired through its own connector, to the global scope when no leaf is
+given, and runs with `--ignore-user-config`, so the mock is the only server the agent has.
 
 ## Adapt notes
+
+Codex runs recorded before this do not cover `CODEX.md`: run them again. Declare in `models.json` a Codex
+model the account still offers, since every run fails on a retired one.
 
 Set it for the mock alone, never for a real server. A check that graded Codex's reply because no call could
 go through can now require the call.

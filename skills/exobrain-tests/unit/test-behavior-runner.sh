@@ -302,6 +302,18 @@ EOF
     assert_contains "$(sed -n 3p "$TEST_DIR/codex-calls")" 'egress_mock.default_tools_approval_mode="approve"' "the mock's tools need no approval"
 }
 
+# Codex reads its sidecar and the skills index only from the file the connector composes,
+# and would load the person's own MCP servers and hooks from their config.
+test_codex_copy_is_wired_and_ignores_the_users_config() {
+    setup_instance
+    printf '#!/usr/bin/env bash\n[[ "${1:-}" == --version ]] && { echo fake; exit 0; }\necho "$*" >> "%s"\ncat >/dev/null; echo ok\n' "$TEST_DIR/codex-calls" > "$FAKE_BIN/codex"
+    chmod +x "$FAKE_BIN/codex"
+    PATH="$FAKE_BIN:$PATH" "$INST/skills/exobrain-tests/behavior/run.sh" --agents codex --cases global-case >/dev/null 2>&1 || return 1
+    assert_contains "$(head -1 "$WIRED")" "codex --wire-sandbox | CODEX_HOME=" || return 1
+    assert_contains "$(head -1 "$WIRED")" '"connected_scopes":[]' "the global scope alone" || return 1
+    assert_contains "$(head -1 "$TEST_DIR/codex-calls")" "--ignore-user-config"
+}
+
 test_runs_of_a_case_go_in_parallel_and_tally() {
     setup_instance
     local out; out="$(runner --cases global-case --runs 5 --parallel 2 2>&1)" || { echo "$out"; return 1; }
@@ -432,6 +444,7 @@ run_test run_records_what_it_tested                 test_run_records_what_it_tes
 run_test working_tree_run_records_the_working_tree  test_working_tree_run_records_the_working_tree
 run_test the_copy_holds_no_case_or_answer test_the_copy_holds_no_case_or_answer
 run_test the_agent_cannot_read_the_case_name test_the_agent_cannot_read_the_case_name
+run_test codex_copy_is_wired_and_ignores_the_users_config test_codex_copy_is_wired_and_ignores_the_users_config
 run_test scope_wires_every_copy_and_records_the_leaf test_scope_wires_every_copy_and_records_the_leaf
 run_test scope_adds_its_chain_cases_innermost_wins  test_scope_adds_its_chain_cases_innermost_wins
 run_test each_case_records_what_it_covers           test_each_case_records_what_it_covers
