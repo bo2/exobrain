@@ -14,7 +14,7 @@ Agents now ship memory that writes itself: the agent decides something is worth 
 5. **A conflict check.** Each changed knowledge page is read against what the knowledge areas already say. A contradiction stops the change until the pages agree, and how it was settled is recorded.
 6. **A squash-merged pull request.** The change arrives as a diff with a title, in a history you can walk backwards.
 
-Your agent runs all of it as one command, at each completed change. Each step is a place the change can be stopped, including by you. When nobody is attending, the review still has to answer, but its findings are posted on the pull request and do not stop the change. The exception is an exobrain that mounts a shared knowledge repository: there a finding always stops it.
+Your agent runs all of it as one command, at each completed change. The checks read the change with the latest default branch merged in, and run again if another change lands first. Each step is a place the change can be stopped, including by you. When nobody is attending, the review still has to answer, but its findings are posted on the pull request and do not stop the change. The exception is an exobrain that mounts a shared knowledge repository: there a finding always stops it.
 
 A change to what agents load or run has one more gate: an agent spec lands only after a recorded [behavioral run](/behavioral-tests/) that tested it.
 

@@ -9,7 +9,7 @@ Drift is what kills an agent's knowledge base: old notes look like current facts
 
 Durable areas: how a system is set up, which conventions hold, what you decided.
 
-- **Edited in place.** When a fact changes, the file changes. No "as of March" in the text. Git keeps the old version, and an area can keep a timeline of its changes.
+- **Edited in place.** When a fact changes, the file changes. No "as of March" in the text. Git keeps the old version, and the area's README says how far its sources were read.
 - **Indexed, then read on demand.** Each area's `README.md` carries a one-line summary. The summaries load every session, so the agent knows which areas exist and reads one only when the work touches it.
 
 ## `workspaces/`: what you are doing
